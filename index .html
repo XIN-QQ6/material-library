@@ -1,0 +1,2446 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>我的材料庫</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#8FA98A">
+<meta name="apple-mobile-web-app-title" content="材料庫">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+
+<style>
+:root{
+  --bg:#FAF6EE;--surface:#FFFDF8;--surface2:#F3EDE2;--line:#E6DCCB;--text:#4A4036;--muted:#8C7F70;
+  --primary:#8FA98A;--primary-ink:#fff;--accent:#B08A6E;--warn:#D9825B;--danger:#C0584A;--ok:#6E9B6A;
+  --radius:16px;--pad:14px;--gap:12px;--shadow:0 2px 10px rgba(80,60,30,.08);
+  font-size:16px;
+}
+[data-theme="milktea"]{--bg:#F5EDE4;--surface:#FFF9F3;--surface2:#EFE3D6;--line:#E2D2C1;--text:#5A4636;--muted:#957F6C;--primary:#B89478;--accent:#D9B99B}
+[data-theme="fresh"]{--bg:#F4F7F6;--surface:#FFFFFF;--surface2:#E9F0EE;--line:#D8E3E0;--text:#2F3B3A;--muted:#6F807D;--primary:#5FA8A0;--accent:#8BB8D9}
+[data-theme="pink"]{--bg:#FDF2F5;--surface:#FFFAFC;--surface2:#F8E6EC;--line:#F0D5DF;--text:#5A3E4B;--muted:#9A7C89;--primary:#E79AB4;--accent:#B9A3E3}
+[data-dark="1"]{--bg:#1E1C1A;--surface:#2A2724;--surface2:#34302C;--line:#433D37;--text:#EEE7DD;--muted:#A99E91;--shadow:0 2px 10px rgba(0,0,0,.35)}
+[data-dark="1"][data-theme="fresh"]{--bg:#18201F;--surface:#212B2A;--surface2:#2A3634;--line:#36443F}
+[data-dark="1"][data-theme="pink"]{--bg:#221B1F;--surface:#2D2428;--surface2:#372C31;--line:#46383F}
+[data-font="s"]{font-size:14px}[data-font="l"]{font-size:18px}[data-font="xl"]{font-size:20px}
+[data-density="compact"]{--pad:9px;--gap:8px}[data-density="comfy"]{--pad:18px;--gap:16px}
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;line-height:1.5}
+[data-ff="system"],[data-ff="system"] body{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{font-size:1rem}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--primary)}
+.app{max-width:980px;margin:0 auto;padding:0 14px calc(84px + env(safe-area-inset-bottom))}
+.topbar{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 0 10px;display:flex;align-items:center;gap:10px}
+.topbar h1{font-size:1.35rem;margin:0;flex:1;letter-spacing:.5px}
+.muted{color:var(--muted)}.small{font-size:.85rem}.tiny{font-size:.75rem}
+.row{display:flex;align-items:center;gap:8px}.wrap{flex-wrap:wrap}.grow{flex:1;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:var(--pad);box-shadow:var(--shadow)}
+.section{margin:18px 0}.section h2{font-size:1.05rem;margin:0 0 10px;display:flex;align-items:center;gap:6px}
+.section h2 .more{margin-left:auto;font-size:.85rem;font-weight:normal}
+
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 16px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;justify-content:center;white-space:nowrap}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--primary-ink);font-weight:600}
+.btn.danger{color:var(--danger);border-color:var(--danger)}
+.btn.ghost{background:transparent;border-color:transparent}
+.btn.sm{padding:5px 12px;font-size:.85rem}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.icon-btn{border:none;background:var(--surface2);width:40px;height:40px;border-radius:50%;cursor:pointer;font-size:1.1rem;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:4px 12px;border-radius:999px;background:var(--surface2);border:1px solid transparent;font-size:.85rem;cursor:pointer;white-space:nowrap}
+.chip.on{background:var(--primary);color:var(--primary-ink)}
+.badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.72rem;background:var(--surface2);color:var(--muted)}
+.badge.low{background:var(--warn);color:#fff}
+.tag{display:inline-block;padding:0 8px;border-radius:6px;font-size:.75rem;background:var(--surface2);color:var(--muted);margin:2px 4px 0 0}
+
+.search{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:8px 16px}
+.search input{border:none;outline:none;background:transparent;flex:1;min-width:0}
+
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--gap)}
+.stat .n{font-size:1.6rem;font-weight:700;color:var(--primary)}
+.stat .l{font-size:.85rem;color:var(--muted)}
+.catgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:var(--gap)}
+.cat{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 6px;text-align:center;cursor:pointer}
+.cat .ic{font-size:1.7rem;width:52px;height:52px;display:flex;align-items:center;justify-content:center;border-radius:14px;overflow:hidden}.cat .ic img{width:100%;height:100%;object-fit:cover}.cat .nm{font-size:.82rem;line-height:1.25}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:var(--gap)}
+[data-density="compact"] .grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+.mcard{padding:0;overflow:hidden;cursor:pointer;display:flex;flex-direction:column}
+.thumb{aspect-ratio:1/1;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:2.4rem;overflow:hidden;position:relative}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.thumb .badge{position:absolute;top:8px;left:8px}
+.mcard .body{padding:10px 12px}
+.mcard .nm{font-weight:600;line-height:1.3;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+
+.list .li{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.list .li:last-child{border-bottom:none}
+.li .mini{width:44px;height:44px;border-radius:10px;background:var(--surface2);overflow:hidden;display:flex;align-items:center;justify-content:center;flex:none}
+.li .mini img{width:100%;height:100%;object-fit:cover}
+
+.tablewrap{overflow-x:auto;border-radius:var(--radius);border:1px solid var(--line);background:var(--surface)}
+table.t{border-collapse:collapse;width:100%;font-size:.9rem;min-width:720px}
+table.t th,table.t td{padding:calc(var(--pad)*.6) 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+table.t th{background:var(--surface2);font-weight:600;position:sticky;top:0}
+table.t tr[data-act]{cursor:pointer}
+table.t td.num{text-align:right;font-variant-numeric:tabular-nums}
+
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 12px}
+.seg{display:inline-flex;background:var(--surface2);border-radius:999px;padding:3px}
+.seg button{border:none;background:transparent;padding:5px 12px;border-radius:999px;cursor:pointer}
+.seg button.on{background:var(--surface);box-shadow:var(--shadow)}
+select.sel{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 12px}
+
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
+.nav .in{display:flex;max-width:620px;width:100%}
+.nav button{flex:1;border:none;background:none;padding:8px 0 10px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.72rem;color:var(--muted);cursor:pointer}
+.nav button .i{width:52px;height:30px;border-radius:999px;display:flex;align-items:center;justify-content:center;transition:background .15s}
+.nav button .i svg{width:24px;height:24px}
+.nav button.on{color:var(--primary);font-weight:700}
+.nav button.on .i{background:var(--surface2)}
+.nav button.on .i svg{stroke-width:2.2}
+.fab{position:fixed;right:max(18px,calc(50% - 470px));bottom:calc(80px + env(safe-area-inset-bottom));z-index:15;width:58px;height:58px;border-radius:50%;border:none;background:var(--primary);color:var(--primary-ink);font-size:1.8rem;box-shadow:0 6px 18px rgba(0,0,0,.2);cursor:pointer}
+
+.overlay{position:fixed;inset:0;z-index:40;background:rgba(30,20,10,.38);display:flex;align-items:flex-end;justify-content:center;animation:fade .15s}
+.sheet{background:var(--bg);width:100%;max-width:720px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:0 16px calc(20px + env(safe-area-inset-bottom));animation:up .2s}
+.overlay.full .sheet{max-height:100vh;height:100%;border-radius:0}
+@media(min-width:760px){.overlay{align-items:center}.sheet{border-radius:22px;max-height:88vh}.overlay.full .sheet{height:auto;max-height:92vh;border-radius:22px}}
+.sheet-head{position:sticky;top:0;background:var(--bg);display:flex;align-items:center;gap:8px;padding:14px 0 10px;z-index:2}
+.sheet-head h3{margin:0;font-size:1.1rem;flex:1}
+@keyframes up{from{transform:translateY(40px);opacity:0}}@keyframes fade{from{opacity:0}}
+
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.field label{font-size:.85rem;color:var(--muted)}
+.field label .req{color:var(--danger)}
+.inp{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:10px 12px;outline:none}
+.inp:focus{border-color:var(--primary)}
+textarea.inp{min-height:80px;resize:vertical}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.cols3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 10px}
+@media(max-width:420px){.cols3{grid-template-columns:1fr 1fr}}
+.vrow{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 12px 2px;margin-bottom:10px}
+.vrow .vh{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-weight:600}
+details.more summary{cursor:pointer;color:var(--muted);font-size:.85rem;margin-bottom:10px}
+
+.photos{display:flex;gap:8px;flex-wrap:wrap}
+.ph{width:76px;height:76px;border-radius:12px;overflow:hidden;position:relative;background:var(--surface2)}
+.ph img{width:100%;height:100%;object-fit:cover}
+.ph .x{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:none;background:rgba(0,0,0,.55);color:#fff;font-size:.8rem;cursor:pointer}
+.ph .first{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.45);color:#fff;font-size:.65rem;text-align:center}
+.ph.add{display:flex;flex-direction:column;align-items:center;justify-content:center;border:2px dashed var(--line);background:transparent;cursor:pointer;font-size:.72rem;color:var(--muted)}
+.ph.add span{font-size:1.4rem}
+
+.gallery{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin-bottom:12px}
+.gallery img{height:240px;max-width:85%;border-radius:14px;object-fit:cover;scroll-snap-align:start;cursor:zoom-in}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:.92rem}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+.empty{text-align:center;padding:40px 10px;color:var(--muted)}
+.empty .big{font-size:2.6rem}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:999px;z-index:90;font-size:.9rem;max-width:90vw;box-shadow:var(--shadow)}
+.toast.err{background:var(--danger);color:#fff}
+.loading{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.35)}
+.spinner{width:42px;height:42px;border-radius:50%;border:4px solid var(--surface2);border-top-color:var(--primary);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.swatch{border:2px solid var(--line);border-radius:14px;padding:10px;cursor:pointer;background:var(--surface)}
+.swatch.on{border-color:var(--primary)}
+.swatch .dots{display:flex;gap:4px;margin-bottom:6px}.swatch .dots i{width:18px;height:18px;border-radius:50%;display:block}
+.setrow{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.setrow:last-child{border-bottom:none}.setrow .grow{font-weight:500}
+.viewer{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.9);display:flex;align-items:center;justify-content:center}
+.viewer img{max-width:96vw;max-height:92vh;border-radius:8px}
+.banner{background:var(--accent);color:#fff;border-radius:12px;padding:8px 12px;font-size:.85rem;margin-top:8px}
+.bars{display:flex;flex-direction:column;gap:6px}
+.bar{display:grid;grid-template-columns:minmax(70px,9em) 1fr auto;gap:8px;align-items:center;font-size:.85rem}
+.bar .bl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar .bt{background:var(--surface2);border-radius:6px;height:14px;overflow:hidden}
+.bar .bt i{display:block;height:100%;background:var(--primary);border-radius:6px}
+.bar .bv{font-variant-numeric:tabular-nums;color:var(--muted);text-align:right;min-width:3.5em}
+.alert{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--warn);border-left:5px solid var(--warn);border-radius:12px;padding:10px 12px;margin-bottom:8px;cursor:pointer;font-size:.92rem}
+.lockscreen{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:24px 20px calc(24px + env(safe-area-inset-bottom));overflow:auto;
+  background:radial-gradient(130% 55% at 50% 0%, color-mix(in srgb, var(--primary) 24%, transparent), transparent 72%), var(--bg)}
+.lockbox{width:100%;max-width:300px;text-align:center}
+.lklogo{width:74px;height:74px;margin:0 auto 12px;border-radius:24px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 22px color-mix(in srgb, var(--primary) 40%, transparent)}
+.lklogo svg{width:44px;height:44px;stroke-width:1.6}
+.lktitle{font-size:1.35rem;font-weight:700;letter-spacing:1px}
+.lksub{font-size:.85rem;color:var(--muted);margin-top:4px;min-height:1.3em}
+.pindots{display:flex;justify-content:center;gap:14px;margin:26px 0 6px}
+.pindots i{width:13px;height:13px;border-radius:50%;border:1.5px solid color-mix(in srgb, var(--primary) 70%, var(--muted));display:block;transition:transform .12s,background .12s}
+.pindots i.on{background:var(--primary);border-color:var(--primary);transform:scale(1.15)}
+.pindots.shake{animation:shake .35s}
+@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.lkmsg{font-size:.82rem;color:var(--danger);min-height:1.4em;margin-bottom:10px}
+.keypad{display:grid;grid-template-columns:repeat(3,72px);justify-content:center;gap:16px 26px}
+.keypad span{display:block}
+.keypad button{width:72px;height:72px;border-radius:50%;border:1px solid var(--line);background:var(--surface);font-size:1.65rem;font-weight:500;color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.05);transition:background .1s,transform .1s;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
+.keypad button:active,.keypad button.pressed{background:var(--primary);color:#fff;transform:scale(.94)}
+.keypad .kfn.pressed{background:transparent;color:var(--primary)}
+.keypad .kfn{background:transparent;border-color:transparent;box-shadow:none;color:var(--primary)}
+.keypad .kfn svg{width:30px;height:30px}
+.lkfoot{margin-top:22px;display:flex;flex-direction:column;align-items:center;gap:10px;font-size:.85rem}
+.lkfoot a{color:var(--muted)}
+.lkok{border:none;background:var(--primary);color:#fff;border-radius:999px;padding:9px 34px;font-weight:600;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.pindots.shake{animation:none}.keypad button{transition:none}}
+.slist{display:flex;flex-direction:column;gap:6px}
+.srow{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 10px;user-select:none;-webkit-user-select:none}
+.srow .handle{touch-action:none;cursor:grab;font-size:1.3rem;color:var(--muted);padding:4px 6px;line-height:1}
+.srow .scode{min-width:2.2em;color:var(--primary)}
+.srow.dragging{box-shadow:0 8px 22px rgba(0,0,0,.18);border-color:var(--primary);opacity:.95}
+.ico{width:1.2em;height:1.2em;vertical-align:-.24em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;overflow:visible}
+.ico .f{fill:currentColor;stroke:none;opacity:.16}
+.section h2 .ico,.sheet-head h3 .ico{color:var(--primary)}
+.topbar h1 .logoico{width:1.25em;height:1.25em;color:var(--primary);margin-right:.25em}
+.btn .ico{width:1.15em;height:1.15em}
+.btn.primary .ico .f{opacity:.28}
+.btn.danger .ico{color:var(--danger)}
+.btn.ghost .ico{color:var(--muted)}
+.icon-btn .ico{width:1.25em;height:1.25em}
+.chip .ico{width:1em;height:1em}
+.search>span .ico{color:var(--muted)}
+.tile{width:32px;height:32px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--primary);background:color-mix(in srgb,var(--primary) 16%,transparent)}
+.tile .ico{width:19px;height:19px}
+.tile.warn{color:var(--danger);background:color-mix(in srgb,var(--danger) 13%,transparent)}
+.setrow:nth-child(3n+2) .tile:not(.warn){color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent)}
+.empty .big .bigico,.thumb .bigico,.mini .bigico{width:46px;height:46px;color:var(--primary);stroke-width:1.5}
+.mini .ico{color:var(--primary)}
+.empty .big{color:var(--primary)}
+.alert .ico{color:var(--warn);width:1.3em;height:1.3em}
+.banner .ico{color:inherit}
+.seg .ico{width:1em;height:1em}
+.caticon{display:inline-flex;color:var(--primary)}
+.cat .ic{background:color-mix(in srgb,var(--primary) 14%,transparent)}
+.cat .ic .caticon .ico{width:30px;height:30px;stroke-width:1.6}
+.thumb .caticon .ico{width:52px;height:52px;stroke-width:1.4}
+.mini .caticon .ico{width:24px;height:24px}
+.catprev{width:72px;height:72px;border-radius:18px;background:color-mix(in srgb,var(--primary) 14%,transparent);display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;font-size:2.2rem}
+.catprev img{width:100%;height:100%;object-fit:cover}
+.catprev .ico{width:40px;height:40px;stroke-width:1.5}
+.icpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:8px}
+.icpick button{height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--primary);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.icpick button .ico{width:26px;height:26px}
+.icpick button.on{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 16%,transparent)}
+.list .li .btn.ghost.sm{padding:5px 6px}
+.list .li .grow{min-width:5em}
+.rot-left{transform:rotate(-90deg)}.rot-right{transform:rotate(-90deg)}
+.pkfoot{position:sticky;bottom:0;background:var(--bg);padding:12px 0 4px;display:flex;justify-content:flex-end}
+.pkchk{color:var(--primary);display:inline-flex}.pkchk .ico{width:1.4em;height:1.4em}
+.li.picked{background:color-mix(in srgb,var(--primary) 10%,transparent);border-radius:10px}
+.ph.add .ico{width:24px;height:24px;color:var(--muted)}
+.delta-p{color:var(--ok);font-weight:600}.delta-n{color:var(--danger);font-weight:600}
+</style>
+
+</head>
+<body>
+<div class="app">
+  <div id="main"><div class="empty"><div class="spinner" style="margin:60px auto"></div>載入中…</div></div>
+</div>
+<nav class="nav"><div class="in" id="nav"></div></nav>
+<script>window.API_MODE=true;if("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("sw.js").catch(function(){});}</script>
+<script>
+(function () {
+'use strict';
+var DEMO = !!window.DEMO_MODE;
+/* ================= 圖示（統一的雙色線條風格，顏色跟著主題） ================= */
+var IC = {
+  search: '<circle class="f" cx="11" cy="11" r="6.5"/><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  up: '<path d="M6.5 14.5 12 9l5.5 5.5"/>',
+  down: '<path d="M6.5 9.5 12 15l5.5-5.5"/>',
+  external: '<path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
+  trash: '<path class="f" d="M6.5 7h11l-1 12.6a1.5 1.5 0 0 1-1.5 1.4H9a1.5 1.5 0 0 1-1.5-1.4z"/><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.6a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4l1-12.6M10 11v6M14 11v6"/>',
+  edit: '<path class="f" d="M4 20v-4L15 5l4 4L8 20z"/><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
+  save: '<rect class="f" x="4" y="4" width="16" height="16" rx="2.5"/><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 4v4.5h7V4M8 20v-6h8v6"/>',
+  bolt: '<path class="f" d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>',
+  note: '<rect class="f" x="5" y="3.5" width="14" height="17" rx="2.5"/><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 9h6M9 12.5h6M9 16h3.5"/>',
+  undo: '<path d="M9 6.5 4.5 11 9 15.5"/><path d="M5 11h9.5a5 5 0 0 1 0 10H12"/>',
+  cloud: '<path class="f" d="M7 18.5h10a4 4 0 0 0 .7-7.9A5.6 5.6 0 0 0 6.8 9.6 4.5 4.5 0 0 0 7 18.5z"/><path d="M7 18.5h10a4 4 0 0 0 .7-7.9A5.6 5.6 0 0 0 6.8 9.6 4.5 4.5 0 0 0 7 18.5z"/>',
+  minus: '<circle class="f" cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  camera: '<rect class="f" x="3" y="7" width="18" height="13" rx="3"/><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8.5 7 10 4.5h4L15.5 7"/><circle cx="12" cy="13.5" r="3.5"/>',
+  hourglass: '<path d="M7 3.5h10M7 20.5h10"/><path class="f" d="M8 20.5c0-4 8-4.5 8-8.5H8c0 4 8 4.5 8 8.5z"/><path d="M8 3.5c0 4 8 4.5 8 8.5s-8 4.5-8 8.5M16 3.5c0 4-8 4.5-8 8.5s8 4.5 8 8.5"/>',
+  tools: '<path class="f" d="M14.7 5.3a4.2 4.2 0 0 0 5 5L11 19a2.1 2.1 0 0 1-3-3z"/><path d="M14.7 5.3a4.2 4.2 0 0 0 5 5l-1.6-1.6-.4-1.8-1.8-.4z"/><path d="M15.6 10.1 8 17.7a2.1 2.1 0 0 1-3-3l7.6-7.6"/>',
+  coin: '<circle class="f" cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="8.5"/><path d="M14.6 9.4c-.5-.9-1.5-1.4-2.6-1.4-1.5 0-2.6.8-2.6 2s1.1 1.6 2.6 2 2.6.9 2.6 2.1-1.1 1.9-2.6 1.9c-1.1 0-2.1-.5-2.6-1.4M12 6.3V8M12 16v1.7"/>',
+  chart: '<path d="M4 20h16"/><rect class="f" x="5.5" y="11" width="3.5" height="7" rx="1"/><rect class="f" x="10.3" y="6" width="3.5" height="12" rx="1"/><rect class="f" x="15" y="13.5" width="3.5" height="4.5" rx="1"/><rect x="5.5" y="11" width="3.5" height="7" rx="1"/><rect x="10.3" y="6" width="3.5" height="12" rx="1"/><rect x="15" y="13.5" width="3.5" height="4.5" rx="1"/>',
+  alert: '<path class="f" d="M10.3 4.5a2 2 0 0 1 3.4 0l7.4 12.8a2 2 0 0 1-1.7 3H4.6a2 2 0 0 1-1.7-3z"/><path d="M10.3 4.5a2 2 0 0 1 3.4 0l7.4 12.8a2 2 0 0 1-1.7 3H4.6a2 2 0 0 1-1.7-3z"/><path d="M12 9.5v4.5M12 17v.3"/>',
+  yarn: '<circle class="f" cx="12" cy="11.2" r="7.4"/><circle cx="12" cy="11.2" r="7.4"/><path d="M5.6 7.6c4-.9 8.9.4 12.1 4.4M4.7 12.3c4.2-.6 8.6 1.2 11.1 5.3M9.6 4.2c2.9 1.8 5.4 5.4 6.2 10.4M12 18.6c-.4 1.6.6 2.4 2.2 2.2 1.3-.2 2.3.4 2.8 1"/>',
+  pin: '<path class="f" d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  clipboard: '<rect class="f" x="5" y="4.6" width="14" height="16" rx="2.6"/><rect x="5" y="4.6" width="14" height="16" rx="2.6"/><path d="M9.2 4.6V3.4h5.6v1.2M8.6 10h6.8M8.6 13.4h6.8M8.6 16.8h4"/>',
+  image: '<rect class="f" x="3.5" y="5" width="17" height="14" rx="2.5"/><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 15.5l-5-5-8.5 8.5"/>',
+  palette: '<path class="f" d="M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.8-.8 1.6-1.8-.3-1.3.5-2.2 1.8-2.2h1.9a3.2 3.2 0 0 0 3.2-3.2C20.5 7.3 16.7 3.5 12 3.5z"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.8-.8 1.6-1.8-.3-1.3.5-2.2 1.8-2.2h1.9a3.2 3.2 0 0 0 3.2-3.2C20.5 7.3 16.7 3.5 12 3.5z"/><circle cx="7.8" cy="11.5" r="1"/><circle cx="10.3" cy="7.6" r="1"/><circle cx="14.8" cy="7.8" r="1"/>',
+  cart: '<path class="f" d="M6.2 7.5h13.3l-2 7.5H7.6z"/><path d="M3 4.5h2.5l2.1 10.5h9.9l2-7.5H6.2"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="16.5" cy="19" r="1.4"/>',
+  bag: '<path class="f" d="M5 8h14l-1 12H6z"/><path d="M5 8h14l-1 12H6z"/><path d="M9 10V6.5a3 3 0 0 1 6 0V10"/>',
+  lock: '<rect class="f" x="5" y="10.5" width="14" height="10" rx="2.5"/><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2.5"/>',
+  key: '<circle class="f" cx="8" cy="15" r="4.2"/><circle cx="8" cy="15" r="4.2"/><path d="M11 12l8.5-8.5M16 7l2.5 2.5M14 9l2 2"/>',
+  basket: '<path class="f" d="M3.5 10h17l-1.8 9.2a1.5 1.5 0 0 1-1.5 1.3H6.8a1.5 1.5 0 0 1-1.5-1.3z"/><path d="M3.5 10h17l-1.8 9.2a1.5 1.5 0 0 1-1.5 1.3H6.8a1.5 1.5 0 0 1-1.5-1.3zM8 10l3-5.5M16 10l-3-5.5M9.5 13.5v3.5M14.5 13.5v3.5"/>',
+  filter: '<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>',
+  adjust: '<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>',
+  grid: '<rect class="f" x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect class="f" x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>',
+  list: '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.8" cy="6.5" r="1"/><circle cx="4.8" cy="12" r="1"/><circle cx="4.8" cy="17.5" r="1"/>',
+  sort: '<path d="M8 4v16M4.5 7.5 8 4l3.5 3.5M16 20V4M12.5 16.5 16 20l3.5-3.5"/>',
+  scale: '<path d="M12 4v16M7 20h10M5 7h14"/><path class="f" d="M2.5 13a2.5 2.5 0 0 0 5 0zM16.5 13a2.5 2.5 0 0 0 5 0z"/><path d="M5 7l-2.5 6a2.5 2.5 0 0 0 5 0zM19 7l-2.5 6a2.5 2.5 0 0 0 5 0z"/>',
+  folder: '<path class="f" d="M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z"/>',
+  tag: '<path class="f" d="M3.5 12.3V4.5a1 1 0 0 1 1-1h7.8l8.7 8.7-8.8 8.8z"/><path d="M3.5 12.3V4.5a1 1 0 0 1 1-1h7.8l8.7 8.7-8.8 8.8z"/><circle cx="8" cy="8" r="1.5"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.5-4.5L4 8.2M4 4v4.2h4.2M4 13a8 8 0 0 0 14.5 4.5l1.5-1.7M20 20v-4.2h-4.2"/>',
+  sparkle: '<path class="f" d="M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1-5.1-1.9 5.1-1.9z"/><path d="M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1-5.1-1.9 5.1-1.9zM18.5 15.5v5M16 18h5"/>',
+  copy: '<rect class="f" x="8" y="8" width="12" height="12" rx="2"/><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
+  wifiOff: '<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.3a9.5 9.5 0 0 1 13 0M8.6 15.5a5 5 0 0 1 6.8 0M3.5 3.5l17 17"/><circle cx="12" cy="19" r="1"/>',
+  download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
+  block: '<circle class="f" cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>',
+  square: '<rect x="4.5" y="4.5" width="15" height="15" rx="4"/>',
+  checkSquare: '<rect class="f" x="4.5" y="4.5" width="15" height="15" rx="4"/><rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="M8.3 12.3l2.6 2.6 5-5.4"/>',
+  sheet: '<rect class="f" x="4" y="3.5" width="16" height="17" rx="2.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M4 9h16M4 14.5h16M10 3.5v17"/>',
+  swirl: '<path d="M12 12.5a1.6 1.6 0 1 1 1.6-1.6 3.2 3.2 0 0 1-3.2 3.2 4.8 4.8 0 0 1-4.8-4.8A6.4 6.4 0 0 1 12 2.9a8 8 0 0 1 8 8 9.6 9.6 0 0 1-9.6 9.6"/><circle class="f" cx="12" cy="11" r="8.5"/>',
+  gift: '<rect class="f" x="4" y="9" width="16" height="11" rx="1.5"/><rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M3 9h18M12 9v11M12 9c-1.5-3-5-4-5.5-2S9 9 12 9zM12 9c1.5-3 5-4 5.5-2S15 9 12 9z"/>',
+  ribbon: '<path class="f" d="M12 11 4.5 6.5v9zM12 11l7.5-4.5v9z"/><path d="M12 11 4.5 6.5v9zM12 11l7.5-4.5v9z"/><circle cx="12" cy="11" r="1.8"/><path d="M10.8 12.6 8.5 20l2-1 1 1.8M13.2 12.6 15.5 20l-2-1-1 1.8"/>',
+  box: '<path class="f" d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/>',
+  button: '<circle class="f" cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5.5"/><circle cx="10.4" cy="10.4" r=".7"/><circle cx="13.6" cy="10.4" r=".7"/><circle cx="10.4" cy="13.6" r=".7"/><circle cx="13.6" cy="13.6" r=".7"/>',
+  needle: '<path d="M19.5 4.5 6 18l-2 1.5L5.5 17 19 3.5z"/><ellipse cx="18" cy="5.5" rx=".6" ry="1.3" transform="rotate(45 18 5.5)"/><path d="M17.5 7c2 2 2 6-2 8.5S6 15 4.5 20"/>',
+  scissors: '<circle class="f" cx="6.5" cy="17" r="3"/><circle class="f" cx="17.5" cy="17" r="3"/><circle cx="6.5" cy="17" r="3"/><circle cx="17.5" cy="17" r="3"/><path d="M8.5 14.8 17 4M15.5 14.8 7 4"/>',
+  bead: '<circle class="f" cx="8" cy="9" r="3.5"/><circle cx="8" cy="9" r="3.5"/><circle cx="16" cy="9" r="3.5"/><circle class="f" cx="12" cy="16" r="3.5"/><circle cx="12" cy="16" r="3.5"/><path d="M2.5 9h2M11.5 9h1M19.5 9h2"/>',
+  heart: '<path class="f" d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
+  star: '<path class="f" d="M12 3.8l2.5 5.2 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8z"/><path d="M12 3.8l2.5 5.2 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8z"/>',
+  leaf: '<path class="f" d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15z"/><path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15zM5 19l8-8"/>',
+  flower: '<circle class="f" cx="12" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 9.5c-2.5-1-2.5-5.5 0-5.5s2.5 4.5 0 5.5zM12 14.5c-2.5 1-2.5 5.5 0 5.5s2.5-4.5 0-5.5zM9.5 12c-1-2.5-5.5-2.5-5.5 0s4.5 2.5 5.5 0zM14.5 12c1-2.5 5.5-2.5 5.5 0s-4.5 2.5-5.5 0z"/>',
+  bear: '<circle class="f" cx="12" cy="13" r="7"/><circle cx="6.5" cy="6.5" r="2.3"/><circle cx="17.5" cy="6.5" r="2.3"/><circle cx="12" cy="13" r="7"/><ellipse cx="12" cy="15.5" rx="2.6" ry="2"/><circle cx="9.3" cy="11.5" r=".6"/><circle cx="14.7" cy="11.5" r=".6"/>',
+  frame: '<rect class="f" x="3.8" y="3.8" width="16.4" height="16.4" rx="3.5"/><rect x="3.8" y="3.8" width="16.4" height="16.4" rx="3.5"/><path d="M12 16.4s-4-2.3-4-5a2.1 2.1 0 0 1 4-1 2.1 2.1 0 0 1 4 1c0 2.7-4 5-4 5z"/>'
+};
+function ic(n, cls) { return '<svg class="ico' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (IC[n] || '') + '</svg>'; }
+
+var API_MODE = !!window.API_MODE;
+function apiUrl() { try { return localStorage.getItem('ml_api') || ''; } catch (e) { return ''; } }
+function markNet(ok) {
+  if (ok) { if (S.syncError) S.syncError = ''; return; }
+  S.syncError = new Date().toISOString(); try { render(); } catch (x) {}
+}
+
+/* ================= 小工具 ================= */
+function $(s, el) { return (el || document).querySelector(s); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function fmt(n) { if (n === '' || n == null || isNaN(n)) return ''; return Number(n).toLocaleString('zh-TW', { maximumFractionDigits: 2 }); }
+function money(n) { if (n === '' || n == null || isNaN(n)) return ''; return '$' + Number(n).toLocaleString('zh-TW', { maximumFractionDigits: 2 }); }
+function day(iso) { return iso ? String(iso).slice(0, 10) : ''; }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+function errMsg(e) { return String((e && e.message) || e || '發生錯誤').replace(/^(Error|Exception):\s*/, ''); }
+function splitTags(s) { return String(s || '').split(/[,，、]/).map(function (t) { return t.trim(); }).filter(Boolean); }
+function photosOf(x) { if (!x) return []; if (Array.isArray(x.photos)) return x.photos; try { var a = JSON.parse(x.photos || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+
+function call(action, payload) {
+  payload = Object.assign({}, payload || {});
+  if (typeof TOKEN !== 'undefined' && TOKEN) payload.__t = TOKEN;
+  return callRaw(action, payload).catch(function (e) {
+    if (errMsg(e) === 'LOCKED' && action !== 'bootstrap') { setToken(''); showLock(); throw new Error('APP 已上鎖，請解鎖後再操作一次'); }
+    throw e;
+  });
+}
+function callRaw(action, payload) {
+  return new Promise(function (resolve, reject) {
+    if (DEMO) {
+      setTimeout(function () {
+        try { resolve(JSON.parse(JSON.stringify(window.demoApi(action, JSON.parse(JSON.stringify(payload || {})))))); }
+        catch (e) { reject(e); }
+      }, 150);
+      return;
+    }
+    if (API_MODE) {
+      fetch(apiUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: action, payload: payload || {} }) })
+        .then(function (r) {
+          return r.text().then(function (t) {
+            try { return JSON.parse(t); } catch (x) { throw new Error('後台網址不正確，或部署的「誰可以存取」不是「任何人」'); }
+          });
+        }, function () { markNet(false); throw new Error('NetworkError：連線失敗，請檢查網路'); })
+        .then(function (j) { markNet(true); if (!j.ok) throw new Error(j.error); resolve(j.data); })
+        .catch(reject);
+      return;
+    }
+    google.script.run.withSuccessHandler(function (r) { markNet(true); resolve(r); }).withFailureHandler(function (e) {
+      if (/NetworkError|HTTP 0|network|Failed to fetch/i.test(String((e && e.message) || e))) markNet(false);
+      reject(e);
+    }).api(action, payload || {});
+  });
+}
+
+/* ================= 狀態與偏好 ================= */
+var S = { cats: [], locs: [], mats: [], vars: [], shop: [], links: {}, page: 'home', q: '',
+  f: { cats: [], locs: [], color: '', tag: '', low: false }, sort: 'new',
+  tx: { type: '', items: [], total: 0, loading: false } };
+var PREF_DEFAULT = { theme: 'cream', dark: false, font: 'm', density: 'normal', view: 'card', quality: 'std', lockAfter: 'open', ff: 'system' };
+var P = Object.assign({}, PREF_DEFAULT);
+try { Object.assign(P, JSON.parse(localStorage.getItem('ml_prefs') || '{}')); } catch (e) {}
+var VBY = {}, MBY = {};
+
+function applyPrefs() {
+  var d = document.documentElement;
+  d.setAttribute('data-theme', P.theme); d.setAttribute('data-dark', P.dark ? '1' : '0');
+  d.setAttribute('data-font', P.font); d.setAttribute('data-density', P.density); d.setAttribute('data-ff', P.ff || 'system');
+}
+function setPref(k, v) {
+  P[k] = v; applyPrefs();
+  try { localStorage.setItem('ml_prefs', JSON.stringify(P)); } catch (e) {}
+  clearTimeout(setPref.t);
+  setPref.t = setTimeout(function () { call('savePrefs', { prefs: P }).catch(function () {}); }, 800);
+  render();
+}
+applyPrefs();
+
+function reindex() {
+  VBY = {}; MBY = {};
+  S.mats.forEach(function (m) { MBY[m.id] = m; });
+  S.vars.forEach(function (v) { if (v.deletedAt) return; (VBY[v.materialId] = VBY[v.materialId] || []).push(v); });
+  Object.keys(VBY).forEach(function (k) { VBY[k].sort(function (a, b) { return a.sort - b.sort; }); });
+}
+function catById(id) { return S.cats.filter(function (c) { return c.id === id; })[0]; }
+function locById(id) { return S.locs.filter(function (l) { return l.id === id; })[0]; }
+function matById(id) { return S.mats.filter(function (m) { return m.id === id; })[0]; }
+function activeMats() { return S.mats.filter(function (m) { return !m.deletedAt; }); }
+function varsOf(mid) { return VBY[mid] || []; }
+function unitOf(v, m) { return v.unit || m.unit || ''; }
+function conv(v, m) {
+  var f = Number(m && m.unitFactor);
+  if (!m || !m.useUnit || !(f > 0) || (v.unit && v.unit !== m.unit)) return null;
+  return { use: m.useUnit, f: f };
+}
+function qtyHtml(v, m, q) {
+  if (q == null) q = v.quantity;
+  var c = conv(v, m);
+  return fmt(q) + ' ' + esc(unitOf(v, m)) + (c ? ' <span class="muted small">（約 ' + fmt(Number(q) * c.f) + ' ' + esc(c.use) + '）</span>' : '');
+}
+function lowText(v, m) {
+  if (v.lowStock === '' || v.lowStock == null) return '';
+  var c = conv(v, m);
+  return fmt(v.lowStock) + ' ' + (v.lowStockUnit === 'use' && c ? c.use : unitOf(v, m));
+}
+function costText(v, m) {
+  if (v.unitCost === '' || v.unitCost == null) return '';
+  var c = conv(v, m);
+  return money(v.unitCost) + '／' + (unitOf(v, m) || '單位') + (c ? '（' + money(Number(v.unitCost) / c.f) + '／' + c.use + '）' : '');
+}
+function locOf(v, m) { return v.locationId || m.locationId || ''; }
+function isLow(v) {
+  if (v.lowStock === '' || v.lowStock == null) return false;
+  var m = MBY[v.materialId], c = conv(v, m), limit = Number(v.lowStock);
+  if (v.lowStockUnit === 'use' && c) limit = limit / c.f;
+  return Number(v.quantity) <= limit + 1e-9;
+}
+function vLabel(v) { return [v.code, v.name || v.color, v.spec].filter(Boolean).join(' '); }
+function coverOf(m) {
+  var p = photosOf(m)[0]; if (p) return p;
+  var vs = varsOf(m.id);
+  for (var i = 0; i < vs.length; i++) { var q = photosOf(vs[i])[0]; if (q) return q; }
+  return '';
+}
+/* 分類圖示：可用照片、線條圖示（ic:名稱），或自己輸入的表情符號；舊的預設表情符號會自動換成線條圖示 */
+var CAT_ICONS = ['yarn', 'swirl', 'sparkle', 'gift', 'ribbon', 'box', 'button', 'needle', 'scissors', 'bead', 'heart', 'star', 'leaf', 'flower', 'bear', 'tag'];
+var EMOJI_TO_IC = { '🧶': 'yarn', '🌀': 'swirl', '✨': 'sparkle', '🎁': 'gift', '🎀': 'ribbon', '📦': 'box', '🧸': 'bear', '🧵': 'needle', '✂️': 'scissors', '⭐': 'star', '🌸': 'flower', '❤️': 'heart', '🍃': 'leaf' };
+function catIconName(c) {
+  var v = (c && c.icon) || 'ic:box';
+  if (v.indexOf('ic:') === 0) return v.slice(3);
+  return EMOJI_TO_IC[v] || EMOJI_TO_IC[v.replace(/\ufe0f/g, '')] || '';
+}
+function catVisual(c, size) {
+  if (c && c.photo) return img(c.photo, size || 200);
+  var n = catIconName(c);
+  return n ? '<span class="caticon">' + ic(n) + '</span>' : esc(c.icon);
+}
+function catText(c) { return c ? c.name : '未分類'; }
+function catIcon(m) { return catVisual(catById(m.categoryId), 400); }
+
+/* ================= 照片 ================= */
+var photoCache = {};
+function purl(id, size) {
+  if (!id) return '';
+  if (id.indexOf('data:') === 0) return id;
+  if (DEMO) return window.demoPhoto(id);
+  return photoCache[id] || ('https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + (size || 400));
+}
+window.__phErr = function (img) {
+  var id = img.getAttribute('data-pid');
+  if (!id || img.getAttribute('data-tried')) return;
+  img.setAttribute('data-tried', '1');
+  if (photoCache[id]) { img.src = photoCache[id]; return; }
+  call('photoData', { id: id }).then(function (r) { photoCache[id] = r.dataUrl; img.src = r.dataUrl; })
+    .catch(function () { img.style.visibility = 'hidden'; });
+};
+function img(id, size, extra) {
+  return id ? '<img loading="lazy" src="' + esc(purl(id, size)) + '" data-pid="' + esc(id) + '" onerror="__phErr(this)" alt="" ' + (extra || '') + '>' : '';
+}
+var QUALITY = { low: [960, 0.72, '省空間'], std: [1440, 0.8, '標準'], high: [2048, 0.88, '高畫質'] };
+function resizeImage(file) {
+  var q = QUALITY[P.quality] || QUALITY.std;
+  return new Promise(function (resolve, reject) {
+    var url = URL.createObjectURL(file);
+    var im = new Image();
+    im.onload = function () {
+      var w = im.naturalWidth, h = im.naturalHeight, s = Math.min(1, q[0] / Math.max(w, h));
+      var c = document.createElement('canvas');
+      c.width = Math.round(w * s); c.height = Math.round(h * s);
+      var ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);  // 透明底改成白底，避免變黑
+      ctx.drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', q[1]));
+    };
+    im.onerror = function () { URL.revokeObjectURL(url); reject(new Error('無法讀取這張照片')); };
+    im.src = url;
+  });
+}
+
+/* ================= 介面小元件 ================= */
+function toast(msg, isErr) {
+  var t = document.createElement('div');
+  t.className = 'toast' + (isErr ? ' err' : ''); t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(function () { t.remove(); }, isErr ? 4200 : 2200);
+}
+var loadingEl = null;
+function loading(on) {
+  if (on && !loadingEl) { loadingEl = document.createElement('div'); loadingEl.className = 'loading'; loadingEl.innerHTML = '<div class="spinner"></div>'; document.body.appendChild(loadingEl); }
+  if (!on && loadingEl) { loadingEl.remove(); loadingEl = null; }
+}
+
+var stack = [];
+function openOverlay(key, renderFn, full) {
+  closeOverlay(key);
+  var el = document.createElement('div');
+  el.className = 'overlay' + (full ? ' full' : '');
+  el.innerHTML = '<div class="sheet"></div>';
+  el.addEventListener('click', function (e) { if (e.target === el && !full) { closeOverlay(key); if (key === 'filter') render(); } });
+  document.body.appendChild(el);
+  stack.push({ key: key, el: el, render: renderFn });
+  refreshOverlay(key);
+  document.body.style.overflow = 'hidden';
+}
+function refreshOverlay(key) {
+  stack.forEach(function (o) {
+    if (key && o.key !== key) return;
+    var sheet = o.el.querySelector('.sheet'), top = sheet.scrollTop;
+    sheet.innerHTML = o.render();
+    sheet.scrollTop = top;
+  });
+}
+function closeOverlay(key) {
+  for (var i = stack.length - 1; i >= 0; i--) {
+    if (!key || stack[i].key === key) { stack[i].el.remove(); stack.splice(i, 1); if (!key) break; }
+  }
+  if (!stack.length) document.body.style.overflow = '';
+}
+function head(title, extra) {
+  return '<div class="sheet-head"><h3>' + title + '</h3>' + (extra || '') + '<button class="icon-btn" data-act="close">' + ic('x') + '</button></div>';
+}
+
+function ask(opts) {
+  return new Promise(function (resolve) {
+    var key = 'ask' + uid();
+    ACT['_ok_' + key] = function () { closeOverlay(key); resolve(true); };
+    ACT['_no_' + key] = function () { closeOverlay(key); resolve(false); };
+    openOverlay(key, function () {
+      return '<div class="sheet-head"><h3>' + esc(opts.title) + '</h3></div>' +
+        '<p>' + (opts.html || esc(opts.body || '')) + '</p>' +
+        '<div class="row" style="justify-content:flex-end;margin-top:16px">' +
+        '<button class="btn" data-act="_no_' + key + '">取消</button>' +
+        '<button class="btn ' + (opts.danger ? 'danger' : 'primary') + '" data-act="_ok_' + key + '">' + esc(opts.ok || '確定') + '</button></div>';
+    });
+  });
+}
+function formDialog(opts) {
+  return new Promise(function (resolve) {
+    var key = 'form' + uid();
+    ACT['_ok_' + key] = function () {
+      var out = {};
+      opts.fields.forEach(function (f) { out[f.key] = $('#fd_' + f.key).value; });
+      closeOverlay(key); resolve(out);
+    };
+    ACT['_no_' + key] = function () { closeOverlay(key); resolve(null); };
+    openOverlay(key, function () {
+      return '<div class="sheet-head"><h3>' + esc(opts.title) + '</h3></div>' +
+        opts.fields.map(function (f) {
+          var input = f.type === 'pin'
+            ? '<input class="inp" id="fd_' + f.key + '" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="' + esc(f.placeholder || '') + '">'
+            : f.type === 'textarea'
+            ? '<textarea class="inp" id="fd_' + f.key + '" placeholder="' + esc(f.placeholder || '') + '" rows="8">' + esc(f.value || '') + '</textarea>'
+            : '<input class="inp" id="fd_' + f.key + '" value="' + esc(f.value || '') + '" placeholder="' + esc(f.placeholder || '') + '">';
+          return '<div class="field"><label>' + esc(f.label) + '</label>' + input + (f.hint ? '<div class="tiny muted">' + esc(f.hint) + '</div>' : '') + '</div>';
+        }).join('') +
+        '<div class="row" style="justify-content:flex-end"><button class="btn" data-act="_no_' + key + '">取消</button>' +
+        '<button class="btn primary" data-act="_ok_' + key + '">' + esc(opts.ok || '確定') + '</button></div>';
+    });
+    setTimeout(function () { var i = $('#fd_' + opts.fields[0].key); if (i) i.focus(); }, 50);
+  });
+}
+
+/* ================= 導覽 ================= */
+function svgIcon(d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; }
+var NAV_ICONS = {
+  home: '<path d="M3.5 11 12 4.2l8.5 6.8"/><path d="M5.8 9.6v9.6a1 1 0 0 0 1 1h10.4a1 1 0 0 0 1-1V9.6"/><path d="M12 17.2s-2.6-1.5-2.6-3.3a1.4 1.4 0 0 1 2.6-.8 1.4 1.4 0 0 1 2.6.8c0 1.8-2.6 3.3-2.6 3.3z"/>',
+  library: '<circle cx="12" cy="11.2" r="7.4"/><path d="M5.6 7.6c4-.9 8.9.4 12.1 4.4"/><path d="M4.7 12.3c4.2-.6 8.6 1.2 11.1 5.3"/><path d="M9.6 4.2c2.9 1.8 5.4 5.4 6.2 10.4"/><path d="M12 18.6c-.4 1.6.6 2.4 2.2 2.2 1.3-.2 2.3.4 2.8 1"/>',
+  projects: '<rect x="3.8" y="3.8" width="16.4" height="16.4" rx="3.5"/><path d="M12 16.4s-4-2.3-4-5a2.1 2.1 0 0 1 4-1 2.1 2.1 0 0 1 4 1c0 2.7-4 5-4 5z"/>',
+  logs: '<rect x="5" y="4.6" width="14" height="16" rx="2.6"/><path d="M9.2 4.6V3.4h5.6v1.2"/><path d="M8.6 10h6.8M8.6 13.4h6.8M8.6 16.8h4"/>',
+  settings: '<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>'
+};
+var NAV = [['home', NAV_ICONS.home, '首頁'], ['library', NAV_ICONS.library, '材料庫'], ['projects', NAV_ICONS.projects, '作品專案'], ['logs', NAV_ICONS.logs, '庫存紀錄'], ['settings', NAV_ICONS.settings, '設定']];
+function renderNav() {
+  $('#nav').innerHTML = NAV.map(function (n) {
+    return '<button class="' + (S.page === n[0] ? 'on' : '') + '" data-act="go" data-page="' + n[0] + '"><span class="i">' + svgIcon(n[1]) + '</span>' + n[2] + '</button>';
+  }).join('');
+}
+function render() {
+  renderNav();
+  var main = $('#main');
+  main.innerHTML = ({ home: renderHome, library: renderLibrary, projects: renderProjects, logs: renderLogs, settings: renderSettings }[S.page])();
+  if (S.page === 'library') renderResults();
+  if (S.page === 'projects') renderPjList();
+  refreshOverlay();
+}
+
+/* ================= 首頁 ================= */
+function allRows() {
+  var rows = [];
+  activeMats().forEach(function (m) { varsOf(m.id).forEach(function (v) { rows.push({ m: m, v: v }); }); });
+  return rows;
+}
+function renderHome() {
+  var mats = activeMats(), rows = allRows();
+  var low = rows.filter(function (r) { return isLow(r.v); });
+  var value = rows.reduce(function (s, r) { return s + (Number(r.v.quantity) || 0) * (Number(r.v.unitCost) || 0); }, 0);
+  var recent = mats.slice().sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; }).slice(0, 6);
+  var counts = {};
+  mats.forEach(function (m) { counts[m.categoryId] = (counts[m.categoryId] || 0) + 1; });
+
+  return '<div class="topbar"><h1>' + ic('yarn', 'logoico') + '我的材料庫</h1>' + (DEMO ? '<span class="badge">示範模式</span>' : '') + '</div>' +
+    '<div class="search" data-act="goSearch" style="cursor:text"><span>' + ic('search') + '</span><span class="muted">搜尋我的材料……</span></div>' +
+    alertsHtml() +
+    '<div class="section"><h2>' + ic('chart') + ' 統計 <a class="more" href="javascript:void 0" data-act="editBlocks">' + ic('edit') + ' 自訂</a></h2><div class="stats">' +
+      homeBlocks().map(function (k) { return BLOCKS[k][1](); }).join('') +
+    '</div><div style="margin-top:8px"><a href="javascript:void 0" class="small" data-act="openStats">查看完整統計報表 ›</a></div></div>' +
+    '<div class="section"><h2>快速分類</h2><div class="catgrid">' +
+      S.cats.map(function (c) {
+        return '<div class="card cat" data-act="goCat" data-id="' + c.id + '"><div class="ic">' + catVisual(c) + '</div><div class="nm">' + esc(c.name) + '</div><div class="tiny muted">' + (counts[c.id] || 0) + ' 筆</div></div>';
+      }).join('') +
+    '</div></div>' +
+    '<div class="section"><h2>快速操作</h2><div class="row wrap">' +
+      '<button class="btn primary" data-act="quickAdd">' + ic('bolt') + ' 快速新增</button><button class="btn" data-act="newFull">' + ic('note') + ' 完整新增</button>' +
+      '<button class="btn" data-act="pickMove" data-t="手動使用">' + ic('minus') + ' 快速扣庫存</button><button class="btn" data-act="pickMove" data-t="購買補貨">' + ic('cart') + ' 補貨</button>' +
+      '<button class="btn" data-act="openShop">' + ic('bag') + ' 待購清單' + (S.shop.filter(function (x) { return !x.done; }).length ? '（' + S.shop.filter(function (x) { return !x.done; }).length + '）' : '') + '</button></div></div>' +
+    '<div class="section"><h2>' + ic('alert') + ' 低庫存提醒 <a class="more" href="javascript:void 0" data-act="goLow">查看全部</a></h2>' +
+      (low.length ? '<div class="card list">' + low.slice(0, 6).map(function (r) { return varRow(r.m, r.v); }).join('') + '</div>'
+        : '<div class="card muted small">目前沒有低庫存的材料 ' + ic('check') + '</div>') + '</div>' +
+    '<div class="section"><h2>' + ic('sparkle') + ' 最近新增</h2>' +
+      (recent.length ? '<div class="grid">' + recent.map(function (m) { return matCard(m, varsOf(m.id)); }).join('') + '</div>'
+        : '<div class="card empty"><div class="big">' + ic('basket', 'bigico') + '</div>還沒有材料，按「快速新增」建立第一筆吧！</div>') + '</div>';
+}
+function stat(n, label, style) { return '<div class="card stat"><div class="n" ' + (style || '') + '>' + n + '</div><div class="l">' + label + '</div></div>'; }
+function varRow(m, v) {
+  var p = photosOf(v)[0] || coverOf(m);
+  return '<div class="li" data-act="openMat" data-id="' + m.id + '"><div class="mini">' + (p ? img(p, 120) : catIcon(m)) + '</div>' +
+    '<div class="grow"><div style="font-weight:600">' + esc(m.name) + '</div><div class="small muted">' + esc(vLabel(v) || '—') + '</div></div>' +
+    '<div style="text-align:right"><div>' + qtyHtml(v, m) + '</div>' +
+    (isLow(v) ? '<span class="badge low">門檻 ' + esc(lowText(v, m)) + '</span>' : '') + '</div></div>';
+}
+
+/* ================= 材料庫 ================= */
+var SORTS = { new: '新增日期（新→舊）', old: '新增日期（舊→新）', name: '名稱', qtyAsc: '數量（少→多）', qtyDesc: '數量（多→少）', priceDesc: '價格（高→低）', priceAsc: '價格（低→高）' };
+function filterCount() { var f = S.f; return f.cats.length + f.locs.length + (f.color ? 1 : 0) + (f.tag ? 1 : 0) + (f.low ? 1 : 0); }
+function renderLibrary() {
+  var f = S.f, chips = [];
+  f.cats.forEach(function (id) { var c = catById(id); if (c) chips.push(['cats', id, catText(c)]); });
+  f.locs.forEach(function (id) { var l = locById(id); if (l) chips.push(['locs', id, l.name]); });
+  if (f.color) chips.push(['color', '', f.color]);
+  if (f.tag) chips.push(['tag', '', '#' + f.tag]);
+  if (f.low) chips.push(['low', '', '低庫存']);
+  return '<div class="topbar"><h1>材料庫</h1><button class="btn sm" data-act="quickAdd">' + ic('bolt') + ' 快速新增</button><button class="btn sm primary" data-act="newFull">' + ic('plus') + ' 新增</button></div>' +
+    '<div class="search"><span>' + ic('search') + '</span><input id="q" placeholder="搜尋名稱、顏色、品牌、標籤、位置…" value="' + esc(S.q) + '" autocomplete="off">' +
+    (S.q ? '<button class="btn ghost sm" data-act="clearQ">' + ic('x') + '</button>' : '') + '</div>' +
+    '<div class="toolbar">' +
+      '<button class="btn sm" data-act="openFilter">' + ic('filter') + ' 篩選' + (filterCount() ? '（' + filterCount() + '）' : '') + '</button>' +
+      '<select class="sel" id="sortSel">' + Object.keys(SORTS).map(function (k) { return '<option value="' + k + '"' + (S.sort === k ? ' selected' : '') + '>' + SORTS[k] + '</option>'; }).join('') + '</select>' +
+      '<span class="grow"></span>' +
+      '<div class="seg"><button class="' + (P.view === 'card' ? 'on' : '') + '" data-act="view" data-v="card">' + ic('grid') + ' 卡片</button><button class="' + (P.view === 'table' ? 'on' : '') + '" data-act="view" data-v="table">' + ic('list') + ' 表格</button></div>' +
+    '</div>' +
+    (chips.length ? '<div class="row wrap" style="margin-bottom:12px">' + chips.map(function (c) {
+      return '<span class="chip on" data-act="rmFilter" data-k="' + c[0] + '" data-id="' + c[1] + '">' + ({ locs: ic('pin'), color: ic('palette'), tag: ic('tag'), low: ic('alert') }[c[0]] || '') + esc(c[2]) + ic('x') + '</span>';
+    }).join('') + '<a href="javascript:void 0" class="small" data-act="clearFilters">全部清除</a></div>' : '') +
+    '<div id="results"></div>';
+}
+function filteredRows() {
+  var toks = S.q.toLowerCase().split(/\s+/).filter(Boolean), f = S.f, color = f.color.toLowerCase(), rows = [];
+  activeMats().forEach(function (m) {
+    if (f.cats.length && f.cats.indexOf(m.categoryId) < 0) return;
+    if (f.tag && splitTags(m.tags).indexOf(f.tag) < 0) return;
+    var c = catById(m.categoryId), ml = locById(m.locationId);
+    var hm = [m.name, m.brand, m.spec, m.color, m.tags, m.notes, c && c.name, ml && ml.name].join(' ').toLowerCase();
+    varsOf(m.id).forEach(function (v) {
+      if (f.locs.length && f.locs.indexOf(locOf(v, m)) < 0) return;
+      if (color && (v.color + ' ' + v.name + ' ' + m.color).toLowerCase().indexOf(color) < 0) return;
+      if (f.low && !isLow(v)) return;
+      if (toks.length) {
+        var vl = locById(v.locationId);
+        var h = hm + ' ' + [v.code, v.name, v.color, v.spec, v.notes, vl && vl.name].join(' ').toLowerCase();
+        for (var i = 0; i < toks.length; i++) if (h.indexOf(toks[i]) < 0) return;
+      }
+      rows.push({ m: m, v: v });
+    });
+  });
+  return rows;
+}
+function cmpBy(sort, get) {
+  return function (a, b) {
+    var x = get(a), y = get(b);
+    switch (sort) {
+      case 'old': return x.c < y.c ? -1 : x.c > y.c ? 1 : 0;
+      case 'name': return x.n.localeCompare(y.n, 'zh-Hant');
+      case 'qtyAsc': return x.q - y.q;
+      case 'qtyDesc': return y.q - x.q;
+      case 'priceAsc': return (x.p === '' ? Infinity : x.p) - (y.p === '' ? Infinity : y.p);
+      case 'priceDesc': return (y.p === '' ? -1 : y.p) - (x.p === '' ? -1 : x.p);
+      default: return x.c < y.c ? 1 : x.c > y.c ? -1 : 0;
+    }
+  };
+}
+function renderResults() {
+  var box = $('#results'); if (!box) return;
+  var rows = filteredRows();
+  if (!rows.length) {
+    box.innerHTML = '<div class="card empty"><div class="big">' + ic('search', 'bigico') + '</div>' + (activeMats().length ? '找不到符合條件的材料' : '還沒有材料，按右下角 ＋ 新增吧！') + '</div>';
+    return;
+  }
+  if (P.view === 'table') {
+    rows.sort(cmpBy(S.sort, function (r) {
+      return { c: r.m.createdAt + r.v.sort, n: r.m.name + ' ' + vLabel(r.v), q: Number(r.v.quantity) || 0, p: r.v.unitCost === '' ? '' : Number(r.v.unitCost) };
+    }));
+    box.innerHTML = '<div class="small muted" style="margin-bottom:6px">共 ' + rows.length + ' 個品項</div><div class="tablewrap"><table class="t"><thead><tr>' +
+      '<th></th><th>材料</th><th>規格／顏色</th><th>分類</th><th class="num">數量</th><th>單位</th><th class="num">單價</th><th>存放位置</th><th>品牌</th><th>購買日期</th></tr></thead><tbody>' +
+      rows.map(function (r) {
+        var m = r.m, v = r.v, c = catById(m.categoryId), l = locById(locOf(v, m)), p = photosOf(v)[0] || coverOf(m);
+        return '<tr data-act="openMat" data-id="' + m.id + '"><td><div class="li" style="padding:0;border:none"><div class="mini" style="width:32px;height:32px">' + (p ? img(p, 80) : catIcon(m)) + '</div></div></td>' +
+          '<td><b>' + esc(m.name) + '</b></td><td>' + esc(vLabel(v) || m.color || '—') + '</td><td>' + esc(c ? c.name : '') + '</td>' +
+          '<td class="num">' + fmt(v.quantity) + (isLow(v) ? ' <span class="badge low">低</span>' : '') + '</td><td>' + esc(unitOf(v, m)) + (conv(v, m) ? ' <span class="muted small">≈' + fmt(v.quantity * conv(v, m).f) + esc(conv(v, m).use) + '</span>' : '') + '</td>' +
+          '<td class="num">' + money(v.unitCost) + '</td><td>' + esc(l ? l.name : '') + '</td><td>' + esc(m.brand) + '</td><td>' + esc(v.purchaseDate) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    return;
+  }
+  var map = {}, order = [];
+  rows.forEach(function (r) { if (!map[r.m.id]) { map[r.m.id] = { m: r.m, vs: [] }; order.push(r.m.id); } map[r.m.id].vs.push(r.v); });
+  var groups = order.map(function (id) { return map[id]; });
+  groups.sort(cmpBy(S.sort, function (g) {
+    var q = 0, p = '';
+    g.vs.forEach(function (v) { q += Number(v.quantity) || 0; if (v.unitCost !== '' && (p === '' || Number(v.unitCost) > p)) p = Number(v.unitCost); });
+    return { c: g.m.createdAt, n: g.m.name, q: q, p: p };
+  }));
+  box.innerHTML = '<div class="small muted" style="margin-bottom:6px">共 ' + groups.length + ' 筆材料</div><div class="grid">' +
+    groups.map(function (g) { return matCard(g.m, g.vs); }).join('') + '</div>';
+}
+function matCard(m, vs) {
+  var all = varsOf(m.id), c = catById(m.categoryId), p = coverOf(m);
+  var low = all.some(isLow), units = {}, q = 0;
+  all.forEach(function (v) { units[unitOf(v, m)] = 1; q += Number(v.quantity) || 0; });
+  var uk = Object.keys(units);
+  var qtyText = (all.length > 1 ? all.length + ' 種規格' + (uk.length === 1 ? ' · 共 ' + fmt(q) + ' ' + esc(uk[0]) : '') : fmt(q) + ' ' + esc(uk[0] || ''));
+  if (vs && vs.length < all.length && S.page === 'library') qtyText += '<br><span class="tiny">符合 ' + vs.length + ' 種</span>';
+  return '<div class="card mcard" data-act="openMat" data-id="' + m.id + '"><div class="thumb">' + (p ? img(p, 400) : catIcon(m)) +
+    (low ? '<span class="badge low">低庫存</span>' : '') + '</div><div class="body"><div class="nm">' + esc(m.name) + '</div>' +
+    '<div class="tiny muted">' + esc(c ? c.name : '未分類') + '</div><div class="small" style="margin-top:4px">' + qtyText + '</div></div></div>';
+}
+
+function renderFilter() {
+  var f = S.f, tags = {}, colors = {};
+  activeMats().forEach(function (m) {
+    splitTags(m.tags).forEach(function (t) { tags[t] = 1; });
+    if (m.color) colors[m.color] = 1;
+    varsOf(m.id).forEach(function (v) { if (v.color) colors[v.color] = 1; });
+  });
+  function chip(k, id, label, on) { return '<span class="chip' + (on ? ' on' : '') + '" data-act="tglFilter" data-k="' + k + '" data-id="' + esc(id) + '">' + esc(label) + '</span>'; }
+  return head('篩選條件') +
+    '<div class="field"><label>分類（可多選）</label><div class="row wrap">' + S.cats.map(function (c) { return chip('cats', c.id, catText(c), f.cats.indexOf(c.id) >= 0); }).join('') + '</div></div>' +
+    '<div class="field"><label>存放位置（可多選）</label><div class="row wrap">' + S.locs.map(function (l) { return chip('locs', l.id, l.name, f.locs.indexOf(l.id) >= 0); }).join('') + '</div></div>' +
+    '<div class="field"><label>顏色（包含文字即可）</label><input class="inp" id="fColor" list="colorList" value="' + esc(f.color) + '" placeholder="例如：粉、白、奶茶"><datalist id="colorList">' +
+      Object.keys(colors).map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist></div>' +
+    (Object.keys(tags).length ? '<div class="field"><label>標籤</label><div class="row wrap">' + Object.keys(tags).sort().map(function (t) { return chip('tag', t, '#' + t, f.tag === t); }).join('') + '</div></div>' : '') +
+    '<div class="field"><label>庫存狀態</label><div class="row wrap">' + chip('low', '1', '只看低庫存', f.low) + '</div></div>' +
+    '<div class="row" style="justify-content:space-between;margin-top:8px"><button class="btn" data-act="clearFilters">清除全部</button><button class="btn primary" data-act="close">查看結果</button></div>';
+}
+
+/* ================= 材料詳細 ================= */
+var detailId = null;
+function renderDetail() {
+  var m = matById(detailId);
+  if (!m) return head('材料') + '<div class="empty">這筆材料已不存在</div>';
+  var c = catById(m.categoryId), l = locById(m.locationId), vs = varsOf(m.id), ph = photosOf(m);
+  var total = 0, units = {};
+  vs.forEach(function (v) { total += Number(v.quantity) || 0; units[unitOf(v, m)] = 1; });
+  return head(esc(m.name)) +
+    (m.deletedAt ? '<div class="banner">這筆材料在回收桶中</div>' : '') +
+    (ph.length ? '<div class="gallery">' + ph.map(function (p) { return img(p, 1000, 'data-act="viewPhoto" data-pid2="' + esc(p) + '"'); }).join('') + '</div>' : '') +
+    '<div class="card"><dl class="kv">' +
+      kv('分類', catText(c)) + kv('品牌', m.brand) + kv('規格', m.spec) + kv('顏色', m.color) +
+      kv('存放位置', l ? l.name : '') +
+      (Object.keys(units).length === 1 && vs.length ? '<dt>總數量</dt><dd>' + qtyHtml(vs[0], m, total) + '</dd>' : '') +
+      (m.useUnit ? kv('單位換算', '1 ' + (m.unit || '單位') + ' ＝ ' + fmt(m.unitFactor) + ' ' + m.useUnit) : '') +
+      (m.tags ? '<dt>標籤</dt><dd>' + splitTags(m.tags).map(function (t) { return '<span class="tag">#' + esc(t) + '</span>'; }).join('') + '</dd>' : '') +
+      kv('備註', m.notes) + kv('建立日期', day(m.createdAt)) +
+    '</dl></div>' +
+    '<div class="section"><h2>' + (vs.length > 1 ? '顏色／規格（' + vs.length + '）' : '庫存') + '</h2>' +
+      (m.deletedAt ? '' : vs.length === 1 ? moveButtons(vs[0].id) : '<p class="small muted" style="margin:0 0 8px">點選顏色／規格，可以補貨、使用、報廢或盤點。</p>') + '<div class="card list">' +
+      vs.map(function (v) {
+        var vl = locById(v.locationId), p = photosOf(v)[0];
+        return '<div class="li" data-act="openVar" data-id="' + v.id + '">' + (p ? '<div class="mini">' + img(p, 120) + '</div>' : '') +
+          '<div class="grow"><div style="font-weight:600">' + esc(vLabel(v) || (vs.length > 1 ? '（未命名規格）' : m.name)) + '</div>' +
+          '<div class="tiny muted">' + [v.unitCost !== '' ? '單價 ' + costText(v, m) : '', v.purchaseDate ? '購於 ' + v.purchaseDate : '', vl ? '' + ic('pin') + ' ' + vl.name : ''].filter(Boolean).join(' · ') + '</div></div>' +
+          '<div style="text-align:right">' + qtyHtml(v, m) + (isLow(v) ? '<br><span class="badge low">低庫存</span>' : '') + '</div></div>';
+      }).join('') + '</div></div>' +
+    '<div class="row wrap" style="justify-content:space-between">' +
+      (m.deletedAt
+        ? '<button class="btn" data-act="restore" data-id="' + m.id + '">' + ic('undo') + ' 還原</button>'
+        : '<button class="btn danger" data-act="softDelete" data-id="' + m.id + '">' + ic('trash') + ' 移到回收桶</button><button class="btn primary" data-act="edit" data-id="' + m.id + '">' + ic('edit') + ' 編輯</button>') +
+    '</div>' +
+    '';
+}
+function kv(k, v) { return v === '' || v == null ? '' : '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>'; }
+
+var varTx = { id: null, items: null, batches: null };
+function renderVar() {
+  var v = S.vars.filter(function (x) { return x.id === varTx.id; })[0];
+  if (!v) return head('規格') + '<div class="empty">已不存在</div>';
+  var m = matById(v.materialId), l = locById(locOf(v, m)), ph = photosOf(v);
+  return head(esc(m.name) + (vLabel(v) ? ' · ' + esc(vLabel(v)) : '')) +
+    (ph.length ? '<div class="gallery">' + ph.map(function (p) { return img(p, 1000, 'data-act="viewPhoto" data-pid2="' + esc(p) + '"'); }).join('') + '</div>' : '') +
+    '<div class="card"><dl class="kv">' + '<dt>目前數量</dt><dd>' + qtyHtml(v, m) + '</dd>' + kv('編號', v.code) + kv('名稱／顏色', v.name || v.color) +
+    kv('規格', v.spec) + kv('單價', costText(v, m)) + kv('購買日期', v.purchaseDate) + kv('低庫存門檻', lowText(v, m)) +
+    kv('存放位置', l ? l.name : '') + kv('備註', v.notes) + '</dl></div>' +
+    (m.deletedAt ? '' : '<div style="margin-top:12px">' + moveButtons(v.id) + '</div>') +
+    (varTx.batches && varTx.batches.length ? '<div class="section"><h2>購買批次</h2><div class="tablewrap"><table class="t" style="min-width:420px"><thead><tr><th>日期</th><th class="num">數量</th><th class="num">單價</th><th class="num">總價</th><th class="num">平均成本</th></tr></thead><tbody>' +
+      varTx.batches.map(function (b) { return '<tr><td>' + esc(b.date) + (b.note ? ' <span class="muted small">' + esc(b.note) + '</span>' : '') + '</td><td class="num">' + fmt(b.qty) + '</td><td class="num">' + money(b.unitPrice) + '</td><td class="num">' + money(b.total) + '</td><td class="num">' + money(b.avgCostAfter) + '</td></tr>'; }).join('') +
+      '</tbody></table></div><p class="tiny muted">每次補貨獨立記錄，平均成本用加權平均計算。</p></div>' : '') +
+    '<div class="section"><h2>庫存紀錄</h2>' +
+    (varTx.items == null ? '<div class="card muted small">載入中…</div>' :
+      varTx.items.length ? '<div class="card list">' + varTx.items.map(txRow).join('') + '</div>' : '<div class="card muted small">尚無紀錄</div>') + '</div>';
+}
+
+/* ================= 新增／編輯 ================= */
+var F = null;
+var UNITS = ['卷', '球', '公尺', '公分', '碼', '克', '支', '根', '包', '顆', '個', '片', '條', '張', '組', '盒', '罐'];
+function blankVar() { return { id: '', code: '', name: '', color: '', spec: '', quantity: '', unit: '', unitCost: '', purchaseDate: '', lowStock: '', lowStockUnit: '', locationId: '', notes: '', photos: [] }; }
+function openEditor(mid, preset) {
+  if (mid) {
+    var m = matById(mid), vs = varsOf(mid);
+    F = { id: m.id, base: m.updatedAt, req: uid(),
+      m: Object.assign({}, m, { photos: photosOf(m), tagsText: splitTags(m.tags).join('、') }),
+      vs: vs.map(function (v) { return Object.assign({}, v, { photos: photosOf(v) }); }),
+      multi: vs.length > 1 || !!(vs[0] && (vs[0].name || vs[0].code)),
+      autoCode: vs.every(function (v) { return !v.code || /^\d+$/.test(v.code); }) };
+    if (!F.vs.length) F.vs = [blankVar()];
+  } else {
+    preset = preset || {};
+    var v0 = blankVar(); v0.quantity = preset.quantity || ''; v0.purchaseDate = new Date().toISOString().slice(0, 10);
+    F = { id: '', base: '', req: uid(), multi: false, autoCode: true, vs: [v0],
+      m: { name: preset.name || '', categoryId: preset.categoryId || (S.f.cats.length === 1 ? S.f.cats[0] : ''), brand: '', spec: '', color: '', unit: preset.unit || '', useUnit: '', unitFactor: '', locationId: preset.locationId || '', tagsText: '', notes: '', photos: [] } };
+  }
+  openOverlay('editor', renderEditor, true);
+}
+function opt(list, sel, empty) {
+  return '<option value="">' + empty + '</option>' + list.map(function (x) { return '<option value="' + x.id + '"' + (x.id === sel ? ' selected' : '') + '>' + esc((x.icon && !x.photo ? x.icon + ' ' : '') + x.name) + '</option>'; }).join('');
+}
+function inp(bind, val, attrs) { return '<input class="inp" data-bind="' + bind + '" value="' + esc(val) + '" ' + (attrs || '') + '>'; }
+function fld(label, html, req) { return '<div class="field"><label>' + label + (req ? ' <span class="req">*</span>' : '') + '</label>' + html + '</div>'; }
+function photoEditor(scope, list) {
+  return '<div class="photos">' + list.map(function (p, i) {
+    return '<div class="ph">' + img(p, 200) + '<button class="x" data-act="rmPhoto" data-scope="' + scope + '" data-i="' + i + '">' + ic('x') + '</button>' + (i === 0 ? '<div class="first">代表照片</div>' : '') + '</div>';
+  }).join('') + (list.length < 5
+    ? '<label class="ph add">' + ic('camera') + '拍照/相簿<input type="file" accept="image/*" multiple hidden data-photo="' + scope + '"></label>'
+    : '') + '</div><div class="tiny muted" style="margin:4px 0 12px">最多 5 張，第一張為代表縮圖。畫質：' + QUALITY[P.quality][2] + '（可在設定調整）</div>';
+}
+function renderEditor() {
+  var m = F.m, v0 = F.vs[0];
+  var unitList = '<datalist id="unitList">' + UNITS.map(function (u) { return '<option value="' + u + '">'; }).join('') + '</datalist>';
+  var html = head(F.id ? '編輯材料' : '完整新增') + unitList +
+    fld('材料名稱', inp('m.name', m.name, 'placeholder="例如：四股毛線－蘇禾"'), true) +
+    '<div class="cols2">' +
+      fld('分類', '<select class="inp" data-bind="m.categoryId">' + opt(S.cats, m.categoryId, '（未分類）') + '</select>') +
+      fld('存放位置', '<select class="inp" data-bind="m.locationId">' + opt(S.locs, m.locationId, '（未指定）') + '</select>') +
+      fld('品牌', inp('m.brand', m.brand)) + fld('規格', inp('m.spec', m.spec, 'placeholder="例如：4股 / 50g"')) +
+      fld('庫存單位（購買時的單位）', inp('m.unit', m.unit, 'list="unitList" placeholder="球、卷、包…"')) +
+      fld('使用單位（選填）', inp('m.useUnit', m.useUnit, 'list="unitList" placeholder="例如：克、公分、支"')) +
+      (m.useUnit ? fld('換算：1 ' + esc(m.unit || '庫存單位') + ' ＝ 幾 ' + esc(m.useUnit) + '？', inp('m.unitFactor', m.unitFactor, 'type="number" step="any" min="0" inputmode="decimal" placeholder="例如：50"'), true) : '') +
+      (F.multi ? '' : fld('顏色', inp('m.color', m.color))) +
+    '</div>' +
+    fld('照片', photoEditor('m', m.photos)) +
+    fld('自訂標籤', inp('m.tagsText', m.tagsText, 'placeholder="用逗號或頓號分隔，例如：日系、柔軟"')) +
+    fld('備註', '<textarea class="inp" data-bind="m.notes">' + esc(m.notes) + '</textarea>') +
+    '<div class="section"><h2>庫存與規格</h2>' +
+    '<label class="row small" style="margin-bottom:12px"><input type="checkbox" data-act="toggleMulti"' + (F.multi ? ' checked' : '') + '> 這個材料有多個顏色／規格（例如 52 色毛線）</label>';
+
+  if (!F.multi) {
+    html += '<div class="cols2">' +
+      fld('數量' + (m.unit ? '（' + esc(m.unit) + '）' : ''), inp('v.0.quantity', v0.quantity, 'type="number" step="any" min="0" inputmode="decimal"') + useQtyHelp(0)) +
+      fld('購買單價（每單位）', inp('v.0.unitCost', v0.unitCost, 'type="number" step="any" min="0" inputmode="decimal"')) +
+      fld('購買日期', inp('v.0.purchaseDate', v0.purchaseDate, 'type="date"')) +
+      fld('低庫存提醒門檻', lowInput(0, '數量 ≤ 此值時提醒')) +
+    '</div><button class="btn sm" data-act="batchVar">' + ic('clipboard') + ' 一次加入多個顏色／規格</button>';
+  } else if (F.sortMode) {
+    html += '<div class="card small" style="margin-bottom:10px">按住左邊的 <b>⠿</b> 上下拖動來調整順序' + (F.autoCode ? '，編號會自動依順序重新排列' : '') + '。</div>' +
+      '<div class="slist" id="slist">' + F.vs.map(function (v, i) {
+        return '<div class="srow" data-i="' + i + '"><span class="handle" data-drag="1">⠿</span><b class="scode">' + esc(v.code || '—') + '</b><span class="grow">' + esc(v.name || v.color || '（未命名）') + '</span>' +
+          '<span class="muted small">' + (v.quantity !== '' ? fmt(v.quantity) + ' ' + esc(v.unit || F.m.unit || '') : '') + '</span></div>';
+      }).join('') + '</div>' +
+      '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn primary sm" data-act="sortDone">' + ic('check') + ' 完成排序</button></div>';
+  } else {
+    html += '<div class="row wrap" style="margin-bottom:10px"><button class="btn sm" data-act="addVar">' + ic('plus') + ' 新增一個規格</button><button class="btn sm" data-act="batchVar">' + ic('clipboard') + ' 批次新增規格</button>' +
+      (F.vs.length > 1 ? '<button class="btn sm" data-act="sortMode">' + ic('sort') + ' 拖動調整順序</button>' : '') + '</div><div class="row wrap" style="margin-bottom:10px">' +
+      '<label class="row small"><input type="checkbox" data-act="toggleAutoCode"' + (F.autoCode ? ' checked' : '') + '> 編號依順序自動排列（01、02…）</label></div>';
+    html += F.vs.map(function (v, i) {
+      return '<div class="vrow"><div class="vh"><span class="grow">規格 ' + (i + 1) + '</span>' +
+        (i > 0 ? '<button class="btn ghost sm" data-act="mvVar" data-i="' + i + '" data-d="-1">' + ic('up') + '</button>' : '') +
+        (F.vs.length > 1 ? '<button class="btn ghost sm" data-act="rmVar" data-i="' + i + '">' + ic('trash') + '</button>' : '') + '</div>' +
+        '<div class="cols3">' +
+          fld('編號', inp('v.' + i + '.code', v.code, 'placeholder="01"' + (F.autoCode ? ' readonly style="background:var(--surface2)"' : ''))) +
+          '<div style="grid-column:span 2">' + fld('名稱／顏色', inp('v.' + i + '.name', v.name, 'placeholder="白色"')) + '</div>' +
+          fld('數量', inp('v.' + i + '.quantity', v.quantity, 'type="number" step="any" min="0" inputmode="decimal"') + useQtyHelp(i)) +
+          fld('單價', inp('v.' + i + '.unitCost', v.unitCost, 'type="number" step="any" min="0" inputmode="decimal"')) +
+          fld('低庫存門檻', lowInput(i, '')) +
+        '</div>' +
+        '<details class="more"><summary>更多：購買日期、色系、單位、位置、照片</summary><div class="cols2">' +
+          fld('購買日期', inp('v.' + i + '.purchaseDate', v.purchaseDate, 'type="date"')) +
+          fld('色系（篩選用）', inp('v.' + i + '.color', v.color, 'placeholder="例如：粉色系"')) +
+          fld('規格', inp('v.' + i + '.spec', v.spec)) +
+          fld('單位（不同時才填）', inp('v.' + i + '.unit', v.unit, 'list="unitList"')) +
+          fld('存放位置（不同時才選）', '<select class="inp" data-bind="v.' + i + '.locationId">' + opt(S.locs, v.locationId, '（同主材料）') + '</select>') +
+          fld('備註', inp('v.' + i + '.notes', v.notes)) +
+        '</div>' + photoEditor('v' + i, v.photos) + '</details></div>';
+    }).join('') +
+    '<div class="row wrap"><button class="btn sm" data-act="addVar">' + ic('plus') + ' 新增一個規格</button><button class="btn sm" data-act="batchVar">' + ic('clipboard') + ' 批次新增規格</button></div>';
+  }
+  html += '</div><div class="row" style="justify-content:flex-end;gap:10px;margin:18px 0 6px;position:sticky;bottom:0;background:var(--bg);padding:10px 0">' +
+    '<button class="btn" data-act="close">取消</button><button class="btn primary" data-act="saveEditor">' + ic('save') + ' 儲存</button></div>';
+  return html;
+}
+function fConv(i) {
+  var v = F.vs[i], f = Number(F.m.unitFactor);
+  return F.m.useUnit && f > 0 && (!v.unit || v.unit === F.m.unit) ? { use: F.m.useUnit, f: f } : null;
+}
+function useQtyHelp(i) {
+  var c = fConv(i); if (!c) return '';
+  var q = F.vs[i].quantity;
+  return '<div class="tiny muted" style="margin-top:2px"><span id="uqv_' + i + '">' + (q !== '' && !isNaN(q) ? '≈ ' + fmt(Number(q) * c.f) + ' ' + esc(c.use) + ' · ' : '') + '</span>' +
+    '<a href="javascript:void 0" data-act="qtyByUse" data-i="' + i + '">' + ic('scale') + ' 改用' + esc(c.use) + '輸入</a></div>';
+}
+function lowInput(i, ph) {
+  var v = F.vs[i], c = fConv(i);
+  var box = inp('v.' + i + '.lowStock', v.lowStock, 'type="number" step="any" min="0" inputmode="decimal" placeholder="' + ph + '"');
+  if (!c) return box;
+  return '<div class="row">' + box + '<select class="inp" style="width:auto" data-bind="v.' + i + '.lowStockUnit">' +
+    '<option value="">' + esc(F.m.unit || '庫存單位') + '</option><option value="use"' + (v.lowStockUnit === 'use' ? ' selected' : '') + '>' + esc(c.use) + '</option></select></div>';
+}
+function renumber() {
+  if (!F || !F.autoCode || !F.multi) return;
+  var w = Math.max(2, String(F.vs.length).length);
+  F.vs.forEach(function (v, i) { var c = String(i + 1); while (c.length < w) c = '0' + c; v.code = c; });
+}
+/* 拖動排序（滑鼠、手指都可以） */
+var DR = null;
+document.addEventListener('pointerdown', function (e) {
+  var h = e.target.closest('[data-drag]'); if (!h || !F) return;
+  e.preventDefault();
+  var row = h.closest('.srow');
+  DR = { row: row, list: row.parentNode, sheet: row.closest('.sheet'), y: e.clientY, timer: null };
+  row.classList.add('dragging');
+  try { h.setPointerCapture(e.pointerId); } catch (x) {}
+  DR.timer = setInterval(function () {
+    if (!DR) return;
+    var r = DR.sheet.getBoundingClientRect();
+    if (DR.y < r.top + 70) DR.sheet.scrollTop -= 14; else if (DR.y > r.bottom - 70) DR.sheet.scrollTop += 14; else return;
+    dragTo(DR.y);
+  }, 30);
+});
+function dragTo(y) {
+  var kids = Array.prototype.slice.call(DR.list.children).filter(function (c) { return c !== DR.row; });
+  var before = null;
+  for (var i = 0; i < kids.length; i++) { var r = kids[i].getBoundingClientRect(); if (y < r.top + r.height / 2) { before = kids[i]; break; } }
+  if (before) { if (DR.row.nextSibling !== before) DR.list.insertBefore(DR.row, before); }
+  else if (DR.list.lastChild !== DR.row) DR.list.appendChild(DR.row);
+  if (F.autoCode) {
+    var w = Math.max(2, String(DR.list.children.length).length);
+    Array.prototype.forEach.call(DR.list.children, function (c, k) { var n = String(k + 1); while (n.length < w) n = '0' + n; c.querySelector('.scode').textContent = n; });
+  }
+}
+document.addEventListener('pointermove', function (e) { if (!DR) return; e.preventDefault(); DR.y = e.clientY; dragTo(e.clientY); }, { passive: false });
+function dragEnd() {
+  if (!DR) return;
+  clearInterval(DR.timer);
+  var order = Array.prototype.map.call(DR.list.children, function (c) { return Number(c.getAttribute('data-i')); });
+  DR.row.classList.remove('dragging'); DR = null;
+  F.vs = order.map(function (i) { return F.vs[i]; });
+  renumber(); refreshOverlay('editor');
+}
+document.addEventListener('pointerup', dragEnd);
+document.addEventListener('pointercancel', dragEnd);
+function photoList(scope) { return scope === 'p' ? PF.p.photos : scope === 'm' ? F.m.photos : F.vs[Number(scope.slice(1))].photos; }
+
+async function saveEditor() {
+  if (!String(F.m.name).trim()) { toast('請填寫材料名稱', true); return; }
+  loading(true);
+  try {
+    var scopes = ['m'].concat(F.vs.map(function (_, i) { return 'v' + i; }));
+    for (var s = 0; s < scopes.length; s++) {
+      var list = photoList(scopes[s]);
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].indexOf('data:') === 0) {
+          var r = await call('uploadPhoto', { dataUrl: list[i], name: (F.m.name || 'photo') + '.jpg' });
+          photoCache[r.id] = list[i];
+          list[i] = r.id;
+        }
+      }
+    }
+    var mat = Object.assign({}, F.m, { id: F.id, tags: splitTags(F.m.tagsText) });
+    delete mat.tagsText;
+    var res = await call('saveMaterial', { material: mat, variants: F.vs, baseUpdatedAt: F.base, requestId: F.req });
+    mergeMaterial(res);
+    closeOverlay('editor');
+    toast(F.id ? '已更新' : '已新增「' + res.material.name + '」');
+    F = null;
+    render();
+  } catch (e) { toast(errMsg(e), true); }
+  finally { loading(false); }
+}
+function mergeMaterial(res) {
+  var m = res.material;
+  S.mats = S.mats.filter(function (x) { return x.id !== m.id; }).concat([m]);
+  S.vars = S.vars.filter(function (x) { return x.materialId !== m.id; }).concat(res.variants);
+  reindex();
+}
+
+/* ================= 快速新增 ================= */
+var Q = null;
+function renderQuick() {
+  return head('' + ic('bolt') + ' 快速新增') +
+    '<datalist id="unitList2">' + UNITS.map(function (u) { return '<option value="' + u + '">'; }).join('') + '</datalist>' +
+    fld('材料名稱', '<input class="inp" id="qa_name" value="' + esc(Q.name) + '" placeholder="例如：金色毛根">', true) +
+    fld('分類', '<select class="inp" id="qa_cat">' + opt(S.cats, Q.categoryId, '（未分類）') + '</select>') +
+    '<div class="cols2">' + fld('數量', '<input class="inp" id="qa_qty" type="number" step="any" min="0" inputmode="decimal" value="' + esc(Q.quantity) + '">') +
+    fld('單位', '<input class="inp" id="qa_unit" list="unitList2" value="' + esc(Q.unit) + '" placeholder="支、卷…">') + '</div>' +
+    fld('存放位置', '<select class="inp" id="qa_loc">' + opt(S.locs, Q.locationId, '（未指定）') + '</select>') +
+    '<p class="tiny muted">之後可以再進入材料補上顏色、品牌、價格、照片等資料。</p>' +
+    '<div class="row" style="justify-content:space-between;margin-top:10px"><button class="btn" data-act="quickToFull">' + ic('note') + ' 改用完整新增</button><button class="btn primary" data-act="saveQuick">儲存</button></div>';
+}
+function readQuick() {
+  Q = { name: $('#qa_name').value.trim(), categoryId: $('#qa_cat').value, quantity: $('#qa_qty').value, unit: $('#qa_unit').value.trim(), locationId: $('#qa_loc').value, req: Q.req };
+  return Q;
+}
+
+/* ================= 作品專案（第 3 階段） ================= */
+
+/* ================= 庫存紀錄 ================= */
+var TX_TYPES = ['期初庫存', '購買補貨', '手動使用', '作品專案使用', '報廢', '盤點調整'];
+function txRow(t) {
+  var d = Number(t.delta);
+  return '<div class="li" style="cursor:default"><div class="grow"><div><span class="badge">' + esc(t.type) + '</span> <b>' + esc(t.materialName) + '</b>' +
+    (t.variantName ? ' <span class="muted">· ' + esc(t.variantName) + '</span>' : '') + '</div>' +
+    '<div class="tiny muted">' + esc(t.date) + (t.reason ? ' · ' + esc(t.reason) : '') + (t.note ? ' · ' + esc(t.note) : '') + '</div></div>' +
+    '<div style="text-align:right"><div class="' + (d >= 0 ? 'delta-p' : 'delta-n') + '">' + (d > 0 ? '+' : '') + fmt(d) + ' ' + esc(t.unit) + '</div>' +
+    '<div class="tiny muted">結餘 ' + fmt(t.qtyAfter) + '</div></div></div>';
+}
+function renderLogs() {
+  var tx = S.tx;
+  return '<div class="topbar"><h1>庫存紀錄</h1></div>' +
+    '<div class="row wrap" style="margin-bottom:12px">' + [''].concat(TX_TYPES).map(function (t) {
+      return '<span class="chip' + (tx.type === t ? ' on' : '') + '" data-act="txType" data-t="' + esc(t) + '">' + (t || '全部') + '</span>';
+    }).join('') + '</div>' +
+    (tx.loading && !tx.items.length ? '<div class="card muted">載入中…</div>' :
+      tx.items.length ? '<div class="card list">' + tx.items.map(txRow).join('') + '</div>' +
+        (tx.items.length < tx.total ? '<div style="text-align:center;margin:12px"><button class="btn" data-act="txMore">載入更多</button></div>' : '')
+      : '<div class="card empty"><div class="big">' + ic('clipboard', 'bigico') + '</div>還沒有庫存紀錄</div>') +
+    ''
+}
+function loadTx(reset) {
+  var tx = S.tx;
+  if (reset) { tx.items = []; tx.total = 0; }
+  tx.loading = true;
+  call('listTransactions', { type: tx.type, offset: tx.items.length, limit: 50 }).then(function (r) {
+    tx.items = tx.items.concat(r.items); tx.total = r.total; tx.loading = false;
+    if (S.page === 'logs') render();
+  }).catch(function (e) { tx.loading = false; toast(errMsg(e), true); });
+}
+
+/* ================= 設定 ================= */
+var THEMES = [['cream', '奶油自然風', ['#FAF6EE', '#8FA98A', '#B08A6E']], ['milktea', '奶茶療癒風', ['#F5EDE4', '#B89478', '#D9B99B']],
+  ['fresh', '清新簡約風', ['#F4F7F6', '#5FA8A0', '#8BB8D9']], ['pink', '夢幻粉嫩風', ['#FDF2F5', '#E79AB4', '#B9A3E3']]];
+function seg(key, opts) {
+  return '<div class="seg">' + opts.map(function (o) {
+    return '<button class="' + (String(P[key]) === String(o[0]) ? 'on' : '') + '" data-act="pref" data-k="' + key + '" data-v="' + o[0] + '">' + o[1] + '</button>';
+  }).join('') + '</div>';
+}
+function renderSettings() {
+  var trash = S.mats.filter(function (m) { return m.deletedAt; }).length + S.projects.filter(function (p) { return p.deletedAt; }).length;
+  return '<div class="topbar"><h1>設定</h1></div>' +
+    '<div class="section"><h2>' + ic('palette') + ' 外觀主題</h2><div class="swatches">' + THEMES.map(function (t) {
+      return '<div class="swatch' + (P.theme === t[0] ? ' on' : '') + '" data-act="pref" data-k="theme" data-v="' + t[0] + '"><div class="dots">' +
+        t[2].map(function (c) { return '<i style="background:' + c + ';border:1px solid #0001"></i>'; }).join('') + '</div><div class="small">' + t[1] + '</div></div>';
+    }).join('') + '</div></div>' +
+    '<div class="section"><h2>' + ic('adjust') + ' 個人化</h2><div class="card">' +
+      '<div class="setrow" style="cursor:default"><span class="grow">深色模式</span>' + seg('dark', [[false, '關'], [true, '開']]) + '</div>' +
+      '<div class="setrow" style="cursor:default"><span class="grow">字型</span>' + seg('ff', [['system', '系統預設'], ['app', 'APP 字型']]) + '</div>' +
+      '<div class="setrow" style="cursor:default"><span class="grow">字體大小</span>' + seg('font', [['s', '小'], ['m', '中'], ['l', '大'], ['xl', '特大']]) + '</div>' +
+      '<div class="setrow" style="cursor:default"><span class="grow">列表密度</span>' + seg('density', [['compact', '緊湊'], ['normal', '標準'], ['comfy', '寬鬆']]) + '</div>' +
+      '<div class="setrow" style="cursor:default"><span class="grow">照片畫質</span>' + seg('quality', [['low', '省空間'], ['std', '標準'], ['high', '高畫質']]) + '</div>' +
+    '</div></div>' +
+    '<div class="section"><h2>' + ic('folder') + ' 管理</h2><div class="card">' +
+      '<div class="setrow" data-act="manage" data-t="Categories"><span class="tile">' + ic('tag') + '</span><span class="grow">分類管理</span><span class="muted">' + S.cats.length + ' ›</span></div>' +
+      '<div class="setrow" data-act="manage" data-t="Locations"><span class="tile">' + ic('pin') + '</span><span class="grow">存放位置管理</span><span class="muted">' + S.locs.length + ' ›</span></div>' +
+      '<div class="setrow" data-act="openShop"><span class="tile">' + ic('bag') + '</span><span class="grow">待購清單</span><span class="muted">' + S.shop.filter(function (x) { return !x.done; }).length + ' ›</span></div>' +
+      '<div class="setrow" data-act="openTrash"><span class="tile warn">' + ic('trash') + '</span><span class="grow">回收桶</span><span class="muted">' + trash + ' ›</span></div>' +
+    '</div></div>' +
+    renderSecurity() +
+    '<div class="section"><h2>' + ic('save') + ' 資料</h2><div class="card">' +
+      '<div class="setrow" data-act="openStats"><span class="tile">' + ic('chart') + '</span><span class="grow">統計報表</span><span class="muted">›</span></div>' +
+      '<div class="setrow" data-act="openBackup"><span class="tile">' + ic('cloud') + '</span><span class="grow">備份與還原</span><span class="muted">' + (S.bstatus && S.bstatus.lastBackupError ? '<span class="badge low">失敗</span> ' : '') + '›</span></div>' +
+      (DEMO ? '<div class="small muted">示範模式：資料只存在這個瀏覽器，正式版會存在你的 Google 試算表與雲端硬碟。</div>' +
+        '<div class="setrow" data-act="demoReset"><span class="tile">' + ic('refresh') + '</span><span class="grow">重設示範資料</span></div>'
+        : '<a class="setrow" href="' + esc(S.links.sheet) + '" target="_blank" style="color:inherit;text-decoration:none"><span class="tile">' + ic('chart') + '</span><span class="grow">開啟資料試算表</span><span class="muted">' + ic('external') + '</span></a>' +
+          '<a class="setrow" href="' + esc(S.links.photos) + '" target="_blank" style="color:inherit;text-decoration:none"><span class="tile">' + ic('image') + '</span><span class="grow">開啟照片資料夾</span><span class="muted">' + ic('external') + '</span></a>') +
+    '</div></div>' +
+
+    '<p class="tiny muted" style="text-align:center">我的材料庫 · 第 5 階段 v5.0</p>';
+}
+
+var manageTable = 'Categories';
+function renderManage() {
+  var isCat = manageTable === 'Categories', list = isCat ? S.cats : S.locs, field = isCat ? 'categoryId' : 'locationId';
+  var used = {};
+  S.mats.forEach(function (m) { used[m[field]] = (used[m[field]] || 0) + 1; });
+  if (!isCat) S.vars.forEach(function (v) { if (!v.deletedAt && v.locationId) used[v.locationId] = (used[v.locationId] || 0) + 1; });
+  return head(isCat ? '分類管理' : '存放位置管理') +
+    '<div class="card list">' + (list.length ? list.map(function (x, i) {
+      return '<div class="li" style="cursor:default">' + (isCat ? '<div class="mini" style="font-size:1.4rem">' + catVisual(x, 120) + '</div>' : '<span>' + ic('pin') + '</span>') +
+        '<div class="grow">' + esc(x.name) + '<div class="tiny muted">' + (used[x.id] || 0) + ' 筆使用中</div></div>' +
+        (i > 0 ? '<button class="btn ghost sm" data-act="mvItem" data-id="' + x.id + '" data-d="-1">' + ic('up') + '</button>' : '') +
+        (i < list.length - 1 ? '<button class="btn ghost sm" data-act="mvItem" data-id="' + x.id + '" data-d="1">' + ic('down') + '</button>' : '') +
+        '<button class="btn ghost sm" data-act="editItem" data-id="' + x.id + '">' + ic('edit') + '</button>' +
+        '<button class="btn ghost sm" data-act="delItem" data-id="' + x.id + '">' + ic('trash') + '</button></div>';
+    }).join('') : '<div class="muted small">尚無資料</div>') + '</div>' +
+    '<div style="margin-top:12px"><button class="btn primary" data-act="editItem" data-id="">' + ic('plus') + ' 新增' + (isCat ? '分類' : '存放位置') + '</button></div>' +
+    (isCat ? '' : '<p class="tiny muted">仍有材料使用的位置不能刪除，請先把材料改到其他位置。</p>');
+}
+
+var CE = null;
+function syncCE() { var n = $('#ce_name'), i = $('#ce_icon'); if (n) CE.name = n.value; if (i && i.value.trim()) CE.icon = i.value.trim(); }
+function renderCatEdit() {
+  var cur = CE.icon && CE.icon.indexOf('ic:') === 0 ? CE.icon.slice(3) : (EMOJI_TO_IC[CE.icon] || '');
+  var custom = CE.icon && CE.icon.indexOf('ic:') !== 0 && !EMOJI_TO_IC[CE.icon] ? CE.icon : '';
+  return head(CE.id ? '編輯分類' : '新增分類') +
+    fld('名稱', '<input class="inp" id="ce_name" value="' + esc(CE.name) + '">', true) +
+    '<div class="field"><label>圖示</label><div class="row" style="gap:14px;align-items:center;margin-bottom:10px">' +
+      '<div class="catprev">' + (CE.photo ? img(CE.photo, 300) : catVisual({ icon: CE.icon })) + '</div>' +
+      '<div class="grow small muted">選一個線條圖示，或上傳自己的照片。' + (CE.photo ? '目前使用照片。' : '') + '</div></div>' +
+      '<div class="icpick">' + CAT_ICONS.map(function (n) {
+        return '<button class="' + (!CE.photo && cur === n ? 'on' : '') + '" data-act="ceIcon" data-n="' + n + '">' + ic(n) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="row wrap" style="margin-top:10px"><label class="btn sm">' + ic('camera') + ' ' + (CE.photo ? '更換照片' : '改用照片') + '<input type="file" accept="image/*" hidden data-catphoto="1"></label>' +
+        (CE.photo ? '<button class="btn sm" data-act="rmCatPhoto">' + ic('undo') + ' 不用照片</button>' : '') + '</div>' +
+      '<details class="more" style="margin-top:10px"' + (custom ? ' open' : '') + '><summary>想用表情符號？</summary>' +
+        '<input class="inp" id="ce_icon" value="' + esc(custom) + '" placeholder="輸入一個表情符號" style="width:160px;text-align:center"></details>' +
+    '</div>' +
+    '<p class="tiny muted">照片會自動裁成正方形。沒有自己照片的材料，會用分類圖示當縮圖。</p>' +
+    '<div class="row" style="justify-content:flex-end"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="saveCat">儲存</button></div>';
+}
+function squareImage(file, side) {
+  return new Promise(function (resolve, reject) {
+    var url = URL.createObjectURL(file), im = new Image();
+    im.onload = function () {
+      var s = Math.min(im.naturalWidth, im.naturalHeight), c = document.createElement('canvas');
+      c.width = c.height = side;
+      var ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, side, side);
+      ctx.drawImage(im, (im.naturalWidth - s) / 2, (im.naturalHeight - s) / 2, s, s, 0, 0, side, side);
+      URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', 0.85));
+    };
+    im.onerror = function () { URL.revokeObjectURL(url); reject(new Error('無法讀取這張照片')); };
+    im.src = url;
+  });
+}
+
+function renderTrash() {
+  var plist = S.projects.filter(function (p) { return p.deletedAt; }).sort(function (a, b) { return a.deletedAt < b.deletedAt ? 1 : -1; });
+  var list = S.mats.filter(function (m) { return m.deletedAt; }).sort(function (a, b) { return a.deletedAt < b.deletedAt ? 1 : -1; });
+  var pHtml = plist.length ? '<div class="section"><h2>' + ic('frame') + ' 作品專案</h2><div class="card list">' + plist.map(function (p) {
+    var ph = photosOf(p)[0];
+    return '<div class="li" style="cursor:default"><div class="mini">' + (ph ? img(ph, 120) : ic('frame', 'bigico')) + '</div><div class="grow"><b>' + esc(p.name) + '</b><div class="tiny muted">刪除於 ' + day(p.deletedAt) + '</div></div>' +
+      '<button class="btn sm" data-act="restoreProject" data-id="' + p.id + '">還原</button><button class="btn sm danger" data-act="purgeProject" data-id="' + p.id + '">永久刪除</button></div>';
+  }).join('') + '</div></div>' : '';
+  return head('' + ic('trash') + ' 回收桶') +
+    '<p class="small muted">刪除的材料會先放在這裡，不會自動清除。永久刪除不會影響過去的庫存紀錄。</p>' +
+    (list.length ? '<div class="card list">' + list.map(function (m) {
+      var p = coverOf(m);
+      return '<div class="li" style="cursor:default"><div class="mini">' + (p ? img(p, 120) : catIcon(m)) + '</div>' +
+        '<div class="grow"><b>' + esc(m.name) + '</b><div class="tiny muted">刪除於 ' + day(m.deletedAt) + '</div></div>' +
+        '<button class="btn sm" data-act="restore" data-id="' + m.id + '">還原</button>' +
+        '<button class="btn sm danger" data-act="purge" data-id="' + m.id + '">永久刪除</button></div>';
+    }).join('') + '</div>' : plist.length ? '' : '<div class="card empty"><div class="big">' + ic('sparkle', 'bigico') + '</div>回收桶是空的</div>') + pHtml;
+}
+
+/* ================= 作品專案（第 3 階段） ================= */
+var PSTATUS = ['尚未開始', '製作中', '已完成', '已取消'];
+var PCOLOR = { '尚未開始': 'var(--surface2)', '製作中': 'var(--accent)', '已完成': 'var(--primary)', '已取消': '#9a9a9a' };
+var TOOLS = ['鉤針', '棒針', '剪刀', '熱熔膠槍', '尖嘴鉗', '縫針', '記號扣', '捲尺', '錐子', '鑷子'];
+var PMBY = {}, SBY = {};
+S.projects = []; S.pm = []; S.sales = [];
+S.pj = { tab: 'list', status: '', q: '', albumSort: 'date' };
+function reindexProjects() {
+  PMBY = {}; SBY = {};
+  S.pm.forEach(function (r) { (PMBY[r.projectId] = PMBY[r.projectId] || []).push(r); });
+  Object.keys(PMBY).forEach(function (k) { PMBY[k].sort(function (a, b) { return a.sort - b.sort; }); });
+  S.sales.forEach(function (s) { (SBY[s.projectId] = SBY[s.projectId] || []).push(s); });
+}
+function projById(id) { return S.projects.filter(function (p) { return p.id === id; })[0]; }
+function pchip(st) { return '<span class="badge" style="background:' + PCOLOR[st] + ';color:' + (st === '尚未開始' ? 'var(--text)' : '#fff') + '">' + esc(st) + '</span>'; }
+function rowEstimate(r) {
+  var v = varById(r.variantId), rest = (Number(r.qty) || 0) - (Number(r.deductedQty) || 0);
+  return (Number(r.costAmount) || 0) + (rest > 0 && v ? rest * (Number(v.unitCost) || 0) : 0);
+}
+function projCost(p) {
+  var rows = PMBY[p.id] || [], sales = SBY[p.id] || [];
+  function sum(kind) {
+    return rows.filter(function (r) { return (r.kind === 'pack') === (kind === 'pack'); }).reduce(function (s, r) {
+      return s + (p.status === '已完成' ? Number(r.costAmount) || 0 : p.status === '已取消' ? 0 : rowEstimate(r));
+    }, 0);
+  }
+  var mat = sum(''), packRows = sum('pack'), pack = packRows + (Number(p.packCost) || 0);
+  var total = mat + pack + (Number(p.laborCost) || 0) + (Number(p.otherCost) || 0);
+  var n = Number(p.qty) || 0, unit = n ? total / n : total;
+  var sold = sales.reduce(function (s, x) { return s + (Number(x.qty) || 0); }, 0);
+  var income = sales.reduce(function (s, x) { return s + (Number(x.qty) || 0) * (Number(x.price) || 0); }, 0);
+  return { mat: mat, pack: pack, packRows: packRows, total: total, unit: unit, sold: sold, income: income, profit: income - unit * sold, left: n - sold, estimate: p.status !== '已完成' };
+}
+function projShort(p) {
+  if (p.status === '已完成' || p.status === '已取消') return [];
+  return (PMBY[p.id] || []).filter(function (r) {
+    var v = varById(r.variantId), rest = (Number(r.qty) || 0) - (Number(r.deductedQty) || 0);
+    return v && rest > (Number(v.quantity) || 0) + 1e-9;
+  });
+}
+function activeProjects() { return S.projects.filter(function (p) { return !p.deletedAt; }); }
+
+function renderProjects() {
+  var pj = S.pj;
+  var h = '<div class="topbar"><h1>作品專案</h1><button class="btn sm primary" data-act="newProject">' + ic('plus') + ' 新增專案</button></div>' +
+    '<div class="toolbar"><div class="seg"><button class="' + (pj.tab === 'list' ? 'on' : '') + '" data-act="pjTab" data-v="list">' + ic('folder') + ' 專案列表</button><button class="' + (pj.tab === 'album' ? 'on' : '') + '" data-act="pjTab" data-v="album">' + ic('image') + ' 作品相簿</button></div></div>';
+  if (pj.tab === 'list') {
+    h += '<div class="search" style="margin-bottom:10px"><span>' + ic('search') + '</span><input id="pj_q" placeholder="搜尋專案名稱、備註" value="' + esc(pj.q) + '" autocomplete="off"></div>' +
+      '<div class="row wrap" style="margin-bottom:12px">' + [''].concat(PSTATUS).map(function (s) {
+        var n = activeProjects().filter(function (p) { return !s || p.status === s; }).length;
+        return '<span class="chip' + (pj.status === s ? ' on' : '') + '" data-act="pjStatus" data-v="' + s + '">' + (s || '全部') + ' ' + n + '</span>';
+      }).join('') + '</div><div id="pjList"></div>' +
+      ''
+  } else {
+    var done = activeProjects().filter(function (p) { return p.status === '已完成'; })
+      .sort(function (a, b) { return pj.albumSort === 'name' ? a.name.localeCompare(b.name, 'zh-Hant') : (a.endDate < b.endDate ? 1 : -1); });
+    h += '<div class="row" style="margin-bottom:12px"><span class="small muted grow">共 ' + done.length + ' 件已完成作品</span><div class="seg">' +
+      '<button class="' + (pj.albumSort === 'date' ? 'on' : '') + '" data-act="pjAlbumSort" data-v="date">依日期</button><button class="' + (pj.albumSort === 'name' ? 'on' : '') + '" data-act="pjAlbumSort" data-v="name">依名稱</button></div></div>' +
+      (done.length ? '<div class="grid">' + done.map(function (p) {
+        var ph = photosOf(p)[0];
+        return '<div class="card mcard" data-act="openProject" data-id="' + p.id + '"><div class="thumb">' + (ph ? img(ph, 400) : ic('frame', 'bigico')) + '</div>' +
+          '<div class="body"><div class="nm">' + esc(p.name) + '</div><div class="tiny muted">完成於 ' + esc(p.endDate) + '</div></div></div>';
+      }).join('') + '</div>' : '<div class="card empty"><div class="big">' + ic('image', 'bigico') + '</div>還沒有已完成的作品</div>');
+  }
+  return h;
+}
+function renderPjList() {
+  var box = $('#pjList'); if (!box) return;
+  var pj = S.pj, q = pj.q.toLowerCase();
+  var list = activeProjects().filter(function (p) {
+    return (!pj.status || p.status === pj.status) && (!q || (p.name + ' ' + p.notes).toLowerCase().indexOf(q) >= 0);
+  }).sort(function (a, b) { return a.updatedAt < b.updatedAt ? 1 : -1; });
+  box.innerHTML = list.length ? '<div class="card list">' + list.map(function (p) {
+    var c = projCost(p), ph = photosOf(p)[0], sh = projShort(p).length;
+    return '<div class="li" data-act="openProject" data-id="' + p.id + '"><div class="mini" style="width:56px;height:56px">' + (ph ? img(ph, 160) : ic('frame', 'bigico')) + '</div>' +
+      '<div class="grow"><div><b>' + esc(p.name) + '</b> ' + pchip(p.status) + (p.asMaterial ? ' <span class="badge">可當材料</span>' : '') + (sh ? ' <span class="badge low">材料不足</span>' : '') + '</div>' +
+      '<div class="tiny muted">' + [p.startDate ? '開始 ' + p.startDate : '', p.endDate ? '完成 ' + p.endDate : '', p.qty !== '' ? '做 ' + fmt(p.qty) + ' 件' : ''].filter(Boolean).join(' · ') + '</div></div>' +
+      '<div style="text-align:right"><div>' + money(Math.round(c.total)) + '</div><div class="tiny muted">' + (c.estimate ? '預估成本' : '總成本') + '</div></div></div>';
+  }).join('') + '</div>' : '<div class="card empty"><div class="big">' + ic('frame', 'bigico') + '</div>' + (activeProjects().length ? '沒有符合的專案' : '還沒有作品專案，按「＋ 新增專案」開始吧！') + '</div>';
+}
+
+/* 專案詳細 */
+var pdId = null;
+function renderProjectDetail() {
+  var p = projById(pdId);
+  if (!p) return head('作品專案') + '<div class="empty">這個專案已不存在</div>';
+  var c = projCost(p), rows = PMBY[p.id] || [], sales = (SBY[p.id] || []).slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+  var tools = []; try { tools = JSON.parse(p.tools || '[]'); } catch (e) {}
+  var ph = photosOf(p), prod = p.producedMaterialId ? matById(p.producedMaterialId) : null, n = Number(p.qty) || 0;
+  return head(esc(p.name)) +
+    (p.deletedAt ? '<div class="banner">這個專案在回收桶中</div>' : '') +
+    (ph.length ? '<div class="gallery">' + ph.map(function (x) { return img(x, 1000, 'data-act="viewPhoto" data-pid2="' + esc(x) + '"'); }).join('') + '</div>' : '') +
+    '<div class="card"><dl class="kv">' + '<dt>狀態</dt><dd>' + pchip(p.status) + '</dd>' + kv('製作日期', p.startDate) + kv('完成日期', p.endDate) +
+      kv('製作數量', p.qty !== '' ? fmt(p.qty) + ' 件' : '') +
+      (p.asMaterial ? '<dt>完成後當材料</dt><dd>' + (prod ? '已轉入材料庫：<a href="javascript:void 0" data-act="openMat" data-id="' + prod.id + '">' + esc(prod.name) + '</a>' : '是（完成時會自動加入材料庫）') + '</dd>' : '') +
+      kv('備註', p.notes) + '</dl></div>' +
+    matTable(p, rows.filter(function (r) { return r.kind !== 'pack'; }), ic('yarn') + ' 使用材料', '尚未加入材料') +
+    matTable(p, rows.filter(function (r) { return r.kind === 'pack'; }), ic('gift') + ' 包裝材料', '沒有使用材料庫的包裝材料') +
+    '<div class="section"><h2>' + ic('tools') + ' 工具紀錄</h2><div class="card">' + (tools.length ? '<dl class="kv">' + tools.map(function (t) { return '<dt>' + esc(t.name || '工具') + '</dt><dd>' + esc([t.spec, t.note].filter(Boolean).join(' · ') || '—') + '</dd>'; }).join('') + '</dl>' : '<span class="muted small">沒有紀錄</span>') + '</div></div>' +
+    projCostAndRest(p, c, sales, prod, n);
+}
+function matTable(p, rows, title, empty) {
+  return '<div class="section"><h2>' + title + '</h2>' + (rows.length ? '<div class="tablewrap"><table class="t" style="min-width:520px"><thead><tr><th>材料</th><th class="num">用量</th><th class="num">成本</th><th>扣庫存</th></tr></thead><tbody>' +
+      rows.map(function (r) {
+        var v = varById(r.variantId), m = v ? MBY[v.materialId] : null, ded = Number(r.deductedQty) || 0, q = Number(r.qty) || 0;
+        var st = p.status === '已取消' ? '已退回' : ded >= q - 1e-9 && q > 0 ? '' + ic('check') + ' 已扣除' : ded > 0 ? '部分扣除 ' + fmt(ded) : '' + ic('hourglass') + ' 待確認';
+        if (projShort(p).indexOf(r) >= 0) st += ' <span class="badge low">不足</span>';
+        return '<tr><td>' + esc(r.materialName) + (r.variantName ? ' · ' + esc(r.variantName) : '') + '</td><td class="num">' + (v && m ? qtyHtml(v, m, q) : fmt(q) + ' ' + esc(r.unit)) + '</td>' +
+          '<td class="num">' + money(Math.round(rowEstimate(r) * 100) / 100) + '</td><td>' + st + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '<div class="card muted small">' + empty + '</div>') + '</div>';
+}
+function projCostAndRest(p, c, sales, prod, n) { return '' +
+    '<div class="section"><h2>' + ic('coin') + ' 成本</h2><div class="card"><dl class="kv">' + kv('材料成本', money(Math.round(c.mat * 100) / 100)) + kv('包裝成本', money(Math.round(c.pack * 100) / 100) + (c.packRows && Number(p.packCost) ? '（材料庫 ' + money(Math.round(c.packRows * 100) / 100) + '＋其他 ' + money(p.packCost) + '）' : '')) +
+      kv('人工成本', money(p.laborCost || 0)) + kv('其他費用', money(p.otherCost || 0)) +
+      '<dt><b>總成本</b></dt><dd><b>' + money(Math.round(c.total * 100) / 100) + '</b>' + (c.estimate ? ' <span class="tiny muted">（預估）</span>' : '') + '</dd>' +
+      (n > 1 ? kv('每件成本', money(Math.round(c.unit * 100) / 100)) : '') + '</dl>' +
+      '<p class="tiny muted" style="margin:8px 0 0">' + (c.estimate ? '尚未完成：未確認的材料用目前平均成本預估。' : '已完成：保存當時的成本快照，之後材料價格變動不會改到這裡。') + '</p></div></div>' +
+    '<div class="section"><h2>' + ic('bag') + ' 販售紀錄' + (p.deletedAt ? '' : ' <a class="more" href="javascript:void 0" data-act="newSale">' + ic('plus') + ' 新增販售</a>') + '</h2><div class="card">' +
+      (sales.length ? '<div class="list">' + sales.map(function (s) {
+        return '<div class="li" style="cursor:default"><div class="grow">' + esc(s.date) + (s.note ? ' · ' + esc(s.note) : '') + '<div class="tiny muted">售價 ' + money(s.price) + ' × ' + fmt(s.qty) + '</div></div><b>' + money((Number(s.qty) || 0) * (Number(s.price) || 0)) + '</b>' +
+          (p.deletedAt ? '' : '<button class="btn ghost sm" data-act="delSale" data-id="' + s.id + '">' + ic('trash') + '</button>') + '</div>';
+      }).join('') + '</div>' : '<span class="muted small">尚未販售</span>') +
+      '<dl class="kv" style="margin-top:10px">' + kv('已售', fmt(c.sold) + ' 件' + (p.qty !== '' ? '，剩 ' + fmt(c.left) + ' 件' : '')) + kv('販售收入', money(c.income)) +
+      '<dt>利潤</dt><dd><b style="color:' + (c.profit >= 0 ? 'var(--ok)' : 'var(--danger)') + '">' + money(Math.round(c.profit * 100) / 100) + '</b> <span class="tiny muted">＝收入－每件成本×已售</span></dd></dl></div></div>' +
+    (p.process ? '<div class="section"><h2>' + ic('note') + ' 製作過程</h2><div class="card" style="white-space:pre-wrap">' + esc(p.process) + '</div></div>' : '') +
+    '<div class="row wrap" style="justify-content:space-between">' + (p.deletedAt
+      ? '<button class="btn" data-act="restoreProject" data-id="' + p.id + '">' + ic('undo') + ' 還原</button>'
+      : '<button class="btn danger" data-act="delProject" data-id="' + p.id + '">' + ic('trash') + ' 移到回收桶</button><span class="row"><button class="btn" data-act="copyProject" data-id="' + p.id + '">' + ic('copy') + ' 複製專案</button><button class="btn primary" data-act="editProject" data-id="' + p.id + '">' + ic('edit') + ' 編輯</button></span>') + '</div>';
+}
+
+/* 專案編輯 */
+var PF = null;
+function openProjectEditor(id) {
+  if (id) {
+    var p = projById(id), tools = [];
+    try { tools = JSON.parse(p.tools || '[]'); } catch (e) {}
+    PF = { id: p.id, base: p.updatedAt, req: uid(),
+      p: { name: p.name, status: p.status, startDate: p.startDate, endDate: p.endDate, qty: p.qty === '' ? '' : String(p.qty), photos: photosOf(p).slice(), tools: tools,
+        packCost: p.packCost === '' ? '' : String(p.packCost), laborCost: p.laborCost === '' ? '' : String(p.laborCost), otherCost: p.otherCost === '' ? '' : String(p.otherCost),
+        process: p.process, notes: p.notes, asMaterial: !!p.asMaterial, asMaterialCategoryId: p.asMaterialCategoryId, producedMaterialId: p.producedMaterialId },
+      rows: (PMBY[p.id] || []).map(function (r) { return { id: r.id, kind: r.kind || '', variantId: r.variantId, inQty: String(r.qty), inUnit: '', confirmed: !!r.confirmed, deductedQty: Number(r.deductedQty) || 0, note: r.note, materialName: r.materialName, variantName: r.variantName, unit: r.unit }; }) };
+  } else {
+    PF = { id: '', base: '', req: uid(), rows: [],
+      p: { name: '', status: '尚未開始', startDate: localDay(), endDate: '', qty: '1', photos: [], tools: [], packCost: '', laborCost: '', otherCost: '', process: '', notes: '', asMaterial: false, asMaterialCategoryId: '' } };
+  }
+  openOverlay('peditor', renderProjectEditor, true);
+}
+function pfRowStock(r) {
+  var v = varById(r.variantId), m = v ? MBY[v.materialId] : null, c = v ? conv(v, m) : null;
+  var q = r.inQty === '' || isNaN(r.inQty) ? 0 : Number(r.inQty);
+  return { v: v, m: m, c: c, qty: r.inUnit === 'use' && c ? q / c.f : q };
+}
+function renderProjectEditor() {
+  var p = PF.p, est = 0;
+  var est = 0, estPack = 0;
+  function rowHtml(r, i) {
+    var x = pfRowStock(r), v = x.v, m = x.m;
+    if (!v) return '<div class="vrow"><div class="vh"><span class="grow">' + esc(r.materialName) + '（材料已刪除）</span><button class="btn ghost sm" data-act="pfRmRow" data-i="' + i + '">' + ic('trash') + '</button></div></div>';
+    var willDeduct = p.status === '已取消' ? 0 : (p.status === '已完成' || r.confirmed ? x.qty : 0);
+    var need = willDeduct - (r.deductedQty || 0), short = need > (Number(v.quantity) || 0) + 1e-9;
+    var cost = x.qty * (Number(v.unitCost) || 0); if (r.kind === 'pack') estPack += cost; else est += cost;
+    return '<div class="vrow"><div class="vh"><span class="grow">' + esc(m.name) + (vLabel(v) ? ' · ' + esc(vLabel(v)) : '') + '</span><button class="btn ghost sm" data-act="pfRmRow" data-i="' + i + '">' + ic('trash') + '</button></div>' +
+      '<div class="small muted" style="margin:-4px 0 8px">庫存 ' + qtyHtml(v, m) + (r.deductedQty ? '　·　此專案已扣 ' + fmt(r.deductedQty) + ' ' + esc(unitOf(v, m)) : '') + '</div>' +
+      '<div class="field"><label>實際用量</label><div class="row"><input class="inp" type="number" step="any" min="0" inputmode="decimal" data-pr="' + i + '" data-f="inQty" value="' + esc(r.inQty) + '">' +
+        (x.c ? '<select class="inp" style="width:auto" data-pr="' + i + '" data-f="inUnit"><option value="">' + esc(unitOf(v, m)) + '</option><option value="use"' + (r.inUnit === 'use' ? ' selected' : '') + '>' + esc(x.c.use) + '</option></select>' : '<span>' + esc(unitOf(v, m)) + '</span>') +
+        '</div><div class="tiny muted">約 ' + money(Math.round(cost * 100) / 100) + (x.c && r.inUnit === 'use' ? '　·　＝ ' + fmt(Math.round(x.qty * 10000) / 10000) + ' ' + esc(unitOf(v, m)) : '') + '</div></div>' +
+      '<label class="row small" style="margin-bottom:10px"><input type="checkbox" data-pr="' + i + '" data-f="confirmed"' + (r.confirmed || p.status === '已完成' ? ' checked' : '') + (p.status === '已完成' ? ' disabled' : '') + '> 已確認實際用量，扣除庫存</label>' +
+      (short ? '<div class="banner" style="background:var(--danger);margin:-4px 0 10px">' + ic('alert') + ' 庫存不足，需要再扣 ' + fmt(Math.round(need * 10000) / 10000) + ' ' + esc(unitOf(v, m)) + '</div>' : '') + '</div>';
+  }
+  var rowsHtml = '', packHtml = '';
+  PF.rows.forEach(function (r, i) { if (r.kind === 'pack') packHtml += rowHtml(r, i); else rowsHtml += rowHtml(r, i); });
+  var packAll = estPack + (Number(p.packCost) || 0);
+  var total = est + packAll + (Number(p.laborCost) || 0) + (Number(p.otherCost) || 0);
+  return head(PF.id ? '編輯專案' : '新增專案') +
+    '<datalist id="toolList">' + TOOLS.map(function (t) { return '<option value="' + t + '">'; }).join('') + '</datalist>' +
+    fld('專案名稱', '<input class="inp" data-pb="name" value="' + esc(p.name) + '" placeholder="例如：粉色小兔吊飾">', true) +
+    '<div class="cols2">' +
+      fld('專案狀態', '<select class="inp" data-pb="status">' + PSTATUS.map(function (s) { return '<option' + (s === p.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>') +
+      fld('製作數量（件）', '<input class="inp" type="number" min="0" step="any" data-pb="qty" value="' + esc(p.qty) + '">') +
+      fld('製作日期', '<input class="inp" type="date" data-pb="startDate" value="' + esc(p.startDate) + '">') +
+      fld('完成日期', '<input class="inp" type="date" data-pb="endDate" value="' + esc(p.endDate) + '">') + '</div>' +
+    (p.status === '已完成' ? '<div class="banner" style="margin:-4px 0 12px">儲存時會確認所有材料用量並扣除庫存，同時保存成本快照。</div>' : '') +
+    (p.status === '已取消' ? '<div class="banner" style="margin:-4px 0 12px">儲存時會把這個專案已扣的材料全部退回庫存。</div>' : '') +
+    fld('作品照片', photoEditor('p', p.photos)) +
+    '<label class="row small" style="margin:0 0 8px"><input type="checkbox" data-pb="asMaterial"' + (p.asMaterial ? ' checked' : '') + '> 完成後可以當作材料，用在其他作品（例如鉤好的小花）</label>' +
+    (p.asMaterial ? (p.producedMaterialId ? '<p class="tiny muted">已轉入材料庫。</p>' : fld('完成後放到哪個材料分類', '<select class="inp" data-pb="asMaterialCategoryId">' + opt(S.cats, p.asMaterialCategoryId, '（未分類）') + '</select>') +
+      '<p class="tiny muted" style="margin-top:-6px">完成時會在材料庫新增一筆：數量＝製作數量，單價＝每件成本。</p>') : '') +
+    '<div class="section"><h2>' + ic('yarn') + ' 使用材料</h2>' + rowsHtml +
+      '<button class="btn sm" data-act="pfAddRow">' + ic('plus') + ' 從材料庫加入</button></div>' +
+    '<div class="section"><h2>' + ic('gift') + ' 包裝材料</h2>' + packHtml +
+      '<button class="btn sm" data-act="pfAddPack">' + ic('plus') + ' 從材料庫加入</button></div>' +
+    '<div class="section"><h2>' + ic('tools') + ' 工具紀錄</h2>' + p.tools.map(function (t, i) {
+      return '<div class="cols3"><div class="field"><input class="inp" list="toolList" data-pt="' + i + '" data-f="name" value="' + esc(t.name) + '" placeholder="工具名稱"></div>' +
+        '<div class="field"><input class="inp" data-pt="' + i + '" data-f="spec" value="' + esc(t.spec) + '" placeholder="尺寸／規格"></div>' +
+        '<div class="field row"><input class="inp" data-pt="' + i + '" data-f="note" value="' + esc(t.note) + '" placeholder="備註"><button class="btn ghost sm" data-act="pfRmTool" data-i="' + i + '">' + ic('trash') + '</button></div></div>';
+    }).join('') + '<button class="btn sm" data-act="pfAddTool">' + ic('plus') + ' 新增工具</button></div>' +
+    '<div class="section"><h2>' + ic('coin') + ' 其他成本</h2><div class="cols3">' +
+      fld('其他包裝費', '<input class="inp" type="number" step="any" min="0" data-pb="packCost" value="' + esc(p.packCost) + '" placeholder="材料庫以外">') +
+      fld('人工成本', '<input class="inp" type="number" step="any" min="0" data-pb="laborCost" value="' + esc(p.laborCost) + '">') +
+      fld('其他費用', '<input class="inp" type="number" step="any" min="0" data-pb="otherCost" value="' + esc(p.otherCost) + '">') + '</div>' +
+      '<div class="card small" id="pf_total">材料 ' + money(Math.round(est * 100) / 100) + ' ＋ 包裝 ' + money(Math.round(packAll * 100) / 100) + ' ＋ 人工 ' + money(p.laborCost || 0) + ' ＋ 其他 ' + money(p.otherCost || 0) + ' ＝ <b>預估總成本 ' + money(Math.round(total * 100) / 100) + '</b></div></div>' +
+    fld('製作過程', '<textarea class="inp" data-pb="process" rows="4">' + esc(p.process) + '</textarea>') +
+    fld('備註', '<textarea class="inp" data-pb="notes">' + esc(p.notes) + '</textarea>') +
+    '<div class="row" style="justify-content:flex-end;gap:10px;position:sticky;bottom:0;background:var(--bg);padding:10px 0"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="saveProject">' + ic('save') + ' 儲存</button></div>';
+}
+async function saveProjectEditor() {
+  var p = PF.p;
+  if (!String(p.name).trim()) { toast('請填寫專案名稱', true); return; }
+  loading(true);
+  try {
+    for (var i = 0; i < p.photos.length; i++) {
+      if (p.photos[i].indexOf('data:') === 0) {
+        var up = await call('uploadPhoto', { dataUrl: p.photos[i], name: p.name + '.jpg' });
+        photoCache[up.id] = p.photos[i]; p.photos[i] = up.id;
+      }
+    }
+    var mats = PF.rows.map(function (r) { var x = pfRowStock(r); return { id: r.id || '', kind: r.kind || '', variantId: r.variantId, qty: Math.round(x.qty * 10000) / 10000, confirmed: r.confirmed, note: r.note || '' }; });
+    var res = await call('saveProject', { project: Object.assign({}, p, { id: PF.id }), materials: mats, baseUpdatedAt: PF.base, requestId: PF.req });
+    mergeProject(res);
+    closeOverlay('peditor');
+    toast(res.produced ? '已儲存，並把作品加入材料庫' : res.project.status === '已完成' ? '已儲存，已加入作品相簿' : '已儲存');
+    PF = null; pdId = res.project.id;
+    if (!stack.some(function (o) { return o.key === 'pdetail'; })) openOverlay('pdetail', renderProjectDetail);
+    render();
+  } catch (e) { toast(errMsg(e), true); }
+  finally { loading(false); }
+}
+function mergeProject(res) {
+  var p = res.project;
+  S.projects = S.projects.filter(function (x) { return x.id !== p.id; }).concat([p]);
+  S.pm = S.pm.filter(function (x) { return x.projectId !== p.id; }).concat(res.materials || []);
+  S.sales = S.sales.filter(function (x) { return x.projectId !== p.id; }).concat(res.sales || []);
+  (res.variants || []).forEach(function (v) { S.vars = S.vars.filter(function (x) { return x.id !== v.id; }).concat([v]); });
+  if (res.produced) { S.mats.push(res.produced.material); S.vars = S.vars.concat(res.produced.variants); }
+  reindex(); reindexProjects();
+}
+
+/* 販售 */
+function renderSale() {
+  return head('' + ic('bag') + ' 新增販售') +
+    '<div class="cols2">' + fld('販售日期', '<input class="inp" type="date" id="sa_date" value="' + localDay() + '">') +
+    fld('數量', '<input class="inp" type="number" step="any" min="0" id="sa_qty" value="1">') +
+    fld('每件售價', '<input class="inp" type="number" step="any" min="0" id="sa_price" placeholder="例如：180">') +
+    fld('備註', '<input class="inp" id="sa_note" placeholder="例如：市集、網路訂單">') + '</div>' +
+    '<div class="row" style="justify-content:flex-end"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="saveSale">加入</button></div>';
+}
+
+/* ================= 第 4 階段：統計、首頁區塊、提醒、備份 ================= */
+function monthKey(d) { return String(d || '').slice(0, 7); }
+function thisMonth() { return localDay().slice(0, 7); }
+function stockValueOf(rows) { return rows.reduce(function (s, r) { return s + (Number(r.v.quantity) || 0) * (Number(r.v.unitCost) || 0); }, 0); }
+function bars(items, fmtFn) {
+  var max = Math.max.apply(null, items.map(function (x) { return x.value; }).concat([0])) || 1;
+  return '<div class="bars">' + items.map(function (x) {
+    return '<div class="bar"><span class="bl">' + esc(x.label) + '</span><span class="bt"><i style="width:' + Math.max(2, x.value / max * 100) + '%"></i></span><span class="bv">' + (fmtFn ? fmtFn(x.value) : fmt(x.value)) + '</span></div>';
+  }).join('') + '</div>';
+}
+function catStats() {
+  var rows = allRows(), out = S.cats.map(function (c) { return { id: c.id, label: catText(c), count: 0, value: 0 }; });
+  var other = { id: '', label: '未分類', count: 0, value: 0 }, map = {};
+  out.forEach(function (x) { map[x.id] = x; });
+  activeMats().forEach(function (m) { (map[m.categoryId] || other).count++; });
+  rows.forEach(function (r) { (map[r.m.categoryId] || other).value += (Number(r.v.quantity) || 0) * (Number(r.v.unitCost) || 0); });
+  if (other.count) out.push(other);
+  return out;
+}
+function monthlyDone() {
+  var d = new Date(), months = [];
+  for (var i = 11; i >= 0; i--) { var x = new Date(d.getFullYear(), d.getMonth() - i, 1); months.push(x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2)); }
+  var cnt = {}, qty = {};
+  activeProjects().forEach(function (p) { if (p.status !== '已完成') return; var k = monthKey(p.endDate); cnt[k] = (cnt[k] || 0) + 1; qty[k] = (qty[k] || 0) + (Number(p.qty) || 0); });
+  return months.map(function (k) { return { label: k, value: cnt[k] || 0, qty: qty[k] || 0 }; });
+}
+
+var BLOCKS = {
+  matCount: ['材料總數', function () { return stat(activeMats().length, '材料總數'); }],
+  varCount: ['規格／品項數', function () { return stat(allRows().length, '規格／品項'); }],
+  lowCount: ['低庫存數', function () { var n = allRows().filter(function (r) { return isLow(r.v); }).length; return stat(n, '低庫存', n ? 'style="color:var(--warn)"' : ''); }],
+  stockValue: ['目前庫存價值', function () { return stat(money(Math.round(stockValueOf(allRows()))) || '$0', '目前庫存價值'); }],
+  activeProjects: ['進行中專案', function () { return stat(activeProjects().filter(function (p) { return p.status === '尚未開始' || p.status === '製作中'; }).length, '進行中專案'); }],
+  monthDone: ['本月完成作品', function () { return stat(activeProjects().filter(function (p) { return p.status === '已完成' && monthKey(p.endDate) === thisMonth(); }).length, '本月完成作品'); }],
+  monthIncome: ['本月販售收入', function () {
+    var live = {}; activeProjects().forEach(function (p) { live[p.id] = 1; });
+    var v = S.sales.filter(function (s) { return live[s.projectId] && monthKey(s.date) === thisMonth(); }).reduce(function (a, s) { return a + (Number(s.qty) || 0) * (Number(s.price) || 0); }, 0);
+    return stat(money(Math.round(v)) || '$0', '本月販售收入');
+  }],
+  shopCount: ['待購項目', function () { return stat(S.shop.filter(function (x) { return !x.done; }).length, '待購項目'); }],
+  catBars: ['各分類材料數（長條圖）', function () {
+    return '<div class="card" style="grid-column:1/-1"><div class="l small muted" style="margin-bottom:6px">各分類材料數</div>' + bars(catStats().map(function (x) { return { label: x.label, value: x.count }; })) + '</div>';
+  }]
+};
+var DEFAULT_BLOCKS = ['matCount', 'varCount', 'lowCount', 'stockValue'];
+function homeBlocks() { return (Array.isArray(P.homeBlocks) ? P.homeBlocks : DEFAULT_BLOCKS).filter(function (k) { return BLOCKS[k]; }); }
+function renderBlocksEditor() {
+  var cur = homeBlocks(), rest = Object.keys(BLOCKS).filter(function (k) { return cur.indexOf(k) < 0; });
+  return head('自訂首頁統計區塊') +
+    '<div class="card list">' + (cur.length ? cur.map(function (k, i) {
+      return '<div class="li" style="cursor:default"><span class="grow">' + BLOCKS[k][0] + '</span>' +
+        (i > 0 ? '<button class="btn ghost sm" data-act="blkMv" data-i="' + i + '" data-d="-1">' + ic('up') + '</button>' : '') +
+        (i < cur.length - 1 ? '<button class="btn ghost sm" data-act="blkMv" data-i="' + i + '" data-d="1">' + ic('down') + '</button>' : '') +
+        '<button class="btn ghost sm" data-act="blkRm" data-k="' + k + '">移除</button></div>';
+    }).join('') : '<div class="muted small">目前沒有區塊</div>') + '</div>' +
+    (rest.length ? '<div class="section"><h2>可以加入</h2><div class="row wrap">' + rest.map(function (k) { return '<button class="btn sm" data-act="blkAdd" data-k="' + k + '">' + ic('plus') + ' ' + BLOCKS[k][0] + '</button>'; }).join('') + '</div></div>' : '') +
+    '<div class="row" style="justify-content:space-between;margin-top:14px"><button class="btn" data-act="blkReset">恢復預設</button><button class="btn primary" data-act="close">完成</button></div>';
+}
+
+/* 提醒 */
+function alertsHtml() {
+  var a = [];
+  if (S.syncError) a.push(['' + ic('wifiOff') + '', '最近一次連線失敗，剛才的操作可能沒有儲存。請確認網路後重新整理。', 'clearSync']);
+  if (S.bstatus && S.bstatus.lastBackupError) a.push(['' + ic('cloud') + '', '雲端備份失敗：' + S.bstatus.lastBackupError.split('｜').slice(1).join('｜'), 'openBackup']);
+  var sp = activeProjects().filter(function (p) { return projShort(p).length; }).length;
+  if (sp) a.push([ic('frame'), sp + ' 個作品專案材料不足', 'goProjects']);
+  var low = allRows().filter(function (r) { return isLow(r.v); }).length;
+  if (low) a.push(['' + ic('alert') + '', low + ' 項材料低庫存', 'goLow']);
+  return a.length ? '<div class="section">' + a.map(function (x) {
+    return '<div class="alert" data-act="' + x[2] + '"><span>' + x[0] + '</span><span class="grow">' + esc(x[1]) + '</span><span class="muted">›</span></div>';
+  }).join('') + '</div>' : '';
+}
+
+/* 統計報表 */
+function reportData() {
+  var cs = catStats(), md = monthlyDone();
+  var done = activeProjects().filter(function (p) { return p.status === '已完成'; }).sort(function (a, b) { return a.endDate < b.endDate ? 1 : -1; });
+  var pr = done.map(function (p) { var c = projCost(p); return { p: p, c: c }; });
+  return { cs: cs, md: md, pr: pr, value: stockValueOf(allRows()), mats: activeMats().length, rows: allRows().length };
+}
+function renderStats() {
+  var d = reportData(), tot = { total: 0, income: 0, profit: 0, sold: 0 };
+  d.pr.forEach(function (x) { tot.total += x.c.total; tot.income += x.c.income; tot.profit += x.c.profit; tot.sold += x.c.sold; });
+  function m2(n) { return money(Math.round(n * 100) / 100); }
+  return head('' + ic('chart') + ' 統計報表', DEMO ? '' : '<button class="btn sm" data-act="exportReport">' + ic('download') + ' 匯出 Excel</button>') +
+    '<div class="section"><h2>A. 材料總數與各分類數量</h2><div class="stats" style="margin-bottom:10px">' + stat(d.mats, '材料總數') + stat(d.rows, '規格／品項') + '</div>' +
+      '<div class="card">' + bars(d.cs.map(function (x) { return { label: x.label, value: x.count }; })) + '</div></div>' +
+    '<div class="section"><h2>C. 目前庫存價值</h2><div class="stats" style="margin-bottom:10px">' + stat(m2(d.value), '庫存總價值') + '</div>' +
+      '<div class="card">' + bars(d.cs.map(function (x) { return { label: x.label, value: Math.round(x.value) }; }), function (v) { return money(v); }) + '</div>' +
+      '<p class="tiny muted">庫存價值＝各規格數量 × 平均成本。沒有填價格的材料不計入。</p></div>' +
+    '<div class="section"><h2>E. 每月作品製作數量（近 12 個月）</h2><div class="card">' + bars(d.md.map(function (x) { return { label: x.label, value: x.value }; }), function (v) { return v + ' 個專案'; }) + '</div>' +
+      '<p class="tiny muted">依完成日期統計「已完成」的專案。</p></div>' +
+    '<div class="section"><h2>F. 作品專案成本統計</h2>' + (d.pr.length ? '<div class="stats" style="margin-bottom:10px">' + stat(m2(tot.total), '總成本') + stat(m2(tot.income), '販售收入') +
+      stat(m2(tot.profit), '利潤', tot.profit < 0 ? 'style="color:var(--danger)"' : '') + '</div>' +
+      '<div class="tablewrap"><table class="t" style="min-width:640px"><thead><tr><th>作品</th><th>完成日</th><th class="num">數量</th><th class="num">總成本</th><th class="num">每件成本</th><th class="num">已售</th><th class="num">收入</th><th class="num">利潤</th></tr></thead><tbody>' +
+      d.pr.map(function (x) {
+        return '<tr data-act="openProject" data-id="' + x.p.id + '"><td>' + esc(x.p.name) + '</td><td>' + esc(x.p.endDate) + '</td><td class="num">' + fmt(x.p.qty) + '</td><td class="num">' + m2(x.c.total) + '</td><td class="num">' + m2(x.c.unit) +
+          '</td><td class="num">' + fmt(x.c.sold) + '</td><td class="num">' + m2(x.c.income) + '</td><td class="num" style="color:' + (x.c.profit < 0 ? 'var(--danger)' : 'var(--ok)') + '">' + m2(x.c.profit) + '</td></tr>';
+      }).join('') + '</tbody></table></div><p class="tiny muted">只統計「已完成」的專案，使用完成時保存的成本快照。</p>'
+      : '<div class="card muted small">還沒有已完成的作品專案</div>') + '</div>';
+}
+function reportSheets() {
+  var d = reportData();
+  return [
+    { name: 'A_材料分類', rows: [['分類', '材料數']].concat(d.cs.map(function (x) { return [x.label, x.count]; })).concat([['合計', d.mats]]) },
+    { name: 'C_庫存價值', rows: [['分類', '庫存價值']].concat(d.cs.map(function (x) { return [x.label, Math.round(x.value * 100) / 100]; })).concat([['合計', Math.round(d.value * 100) / 100]]) },
+    { name: 'E_每月作品數', rows: [['月份', '完成專案數', '製作件數']].concat(d.md.map(function (x) { return [x.label, x.value, x.qty]; })) },
+    { name: 'F_專案成本', rows: [['作品', '完成日', '數量', '材料成本', '包裝', '人工', '其他', '總成本', '每件成本', '已售', '收入', '利潤']].concat(d.pr.map(function (x) {
+      var r2 = function (n) { return Math.round((Number(n) || 0) * 100) / 100; };
+      return [x.p.name, x.p.endDate, Number(x.p.qty) || 0, r2(x.c.mat), r2(x.c.pack), r2(x.p.laborCost), r2(x.p.otherCost), r2(x.c.total), r2(x.c.unit), x.c.sold, r2(x.c.income), r2(x.c.profit)];
+    })) }
+  ];
+}
+
+/* 備份與還原 */
+var BK = { busy: '', result: null };
+function loadScript(url) {
+  return new Promise(function (resolve, reject) {
+    var s = document.createElement('script'); s.src = url; s.onload = resolve; s.onerror = function () { reject(new Error('無法載入工具，請確認網路')); };
+    document.head.appendChild(s);
+  });
+}
+function loadBackupStatus() {
+  if (DEMO) { S.bstatus = { demo: true, backups: [] }; return Promise.resolve(); }
+  return call('backupStatus').then(function (r) { S.bstatus = r; refreshOverlay('backup'); if (S.page === 'home') render(); }).catch(function () {});
+}
+function linkOut(r) {
+  return '<div class="card small" style="margin-top:8px">' + ic('check') + ' 已存到雲端硬碟「我的材料庫_備份」資料夾：' + (r.files || [r]).map(function (f) {
+    return '<div><a href="' + esc(f.url) + '" target="_blank">' + esc(f.name) + '</a>　<a href="' + esc(f.downloadUrl) + '" target="_blank">下載</a></div>';
+  }).join('') + '</div>';
+}
+function renderBackup() {
+  var b = S.bstatus || {}, dis = DEMO || BK.busy ? ' disabled' : '';
+  return head('' + ic('save') + ' 備份與還原') +
+    (DEMO ? '<div class="banner" style="margin-bottom:12px">示範版沒有連到 Google 雲端硬碟，這裡的功能只能在正式版使用。</div>' : '') +
+    '<div class="card small"><b>自動備份</b><br>有資料異動時，1 小時內會自動備份一次；另外每天凌晨 3 點做一次完整備份。雲端硬碟「我的材料庫_備份」資料夾會保留最近 30 份。只有在備份失敗時才會提醒你。' +
+      (b.lastBackupAt ? '<div style="margin-top:6px">上次備份：' + esc(b.lastBackupAt.slice(0, 16).replace('T', ' ')) + '（UTC）</div>' : '') +
+      (b.lastBackupError ? '<div class="banner" style="background:var(--danger);margin-top:8px">備份失敗：' + esc(b.lastBackupError) + '</div>' : '') + '</div>' +
+    (BK.busy ? '<div class="card small" style="margin-top:10px">' + ic('hourglass') + ' ' + esc(BK.busy) + '</div>' : '') +
+    (BK.result ? BK.result : '') +
+    '<div class="section"><h2>立即備份／匯出</h2><div class="row wrap">' +
+      '<button class="btn primary"' + dis + ' data-act="bkNow">' + ic('cloud') + ' 立即備份</button>' +
+      '<button class="btn"' + dis + ' data-act="bkExcel">' + ic('sheet') + ' 匯出 Excel（全部資料）</button>' +
+      '<button class="btn"' + dis + ' data-act="bkPhotos">' + ic('image') + ' 匯出照片（壓縮檔）</button></div>' +
+      '<p class="tiny muted">Excel 資料和照片分開打包，檔案會存在雲端硬碟，也可以下載到自己的電腦保存。</p></div>' +
+    '<div class="section"><h2>從雲端備份還原</h2>' + ((b.backups || []).length ? '<div class="card list">' + b.backups.slice(0, 10).map(function (x) {
+      return '<div class="li" style="cursor:default"><div class="grow">' + esc(x.name) + '<div class="tiny muted">' + esc(x.note || '') + '</div></div>' +
+        '<button class="btn sm"' + dis + ' data-act="bkRestore" data-id="' + esc(x.id) + '">還原</button></div>';
+    }).join('') + '</div>' : '<div class="card muted small">' + (DEMO ? '示範版沒有雲端備份' : '還沒有備份，可以按「立即備份」') + '</div>') + '</div>' +
+    '<div class="section"><h2>從自己保存的檔案還原</h2>' +
+      '<p class="small muted" style="margin-top:0">適合換新帳號，或用自己保留的備份檔還原。先還原 Excel 資料，再還原照片。還原前，系統會自動先備份目前的資料。</p>' +
+      '<div class="row wrap"><label class="btn' + (DEMO ? '' : '') + '"' + (DEMO ? ' style="opacity:.5;pointer-events:none"' : '') + '>' + ic('sheet') + ' 選擇 Excel 備份檔<input type="file" accept=".xlsx" hidden data-restore="xlsx"></label>' +
+      '<label class="btn"' + (DEMO ? ' style="opacity:.5;pointer-events:none"' : '') + '>' + ic('image') + ' 選擇照片壓縮檔<input type="file" accept=".zip" hidden data-restore="zip"></label></div></div>';
+}
+function bkRun(label, fn) {
+  BK.busy = label; BK.result = null; refreshOverlay('backup');
+  return fn().then(function (r) { BK.busy = ''; return r; }, function (e) { BK.busy = ''; toast(errMsg(e), true); refreshOverlay('backup'); throw e; });
+}
+function reloadAll() {
+  return call('bootstrap').then(function (d) { applyBootstrap(d); render(); });
+}
+function restoreXlsx(file) {
+  ask({ title: '用 Excel 檔還原？', html: '目前 APP 裡的資料會被<b>整個換成</b>「' + esc(file.name) + '」裡的資料。<br>還原前會自動先備份目前的資料。', ok: '開始還原', danger: true }).then(function (ok) {
+    if (!ok) return;
+    bkRun('正在讀取 Excel 檔…', function () {
+      return loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js').then(function () { return file.arrayBuffer(); }).then(function (buf) {
+        var wb = XLSX.read(buf, { type: 'array' }), tables = {};
+        wb.SheetNames.forEach(function (n) { tables[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { defval: '', raw: false }); });
+        BK.busy = '正在還原資料（請不要關閉畫面）…'; refreshOverlay('backup');
+        return call('restoreFromRows', { tables: tables });
+      });
+    }).then(function () { return reloadAll(); }).then(function () { BK.result = '<div class="card small" style="margin-top:8px">' + ic('check') + ' 資料已還原。如果照片沒有顯示，請再還原照片壓縮檔。</div>'; refreshOverlay('backup'); toast('已還原'); }).catch(function () {});
+  });
+}
+function restoreZip(file) {
+  ask({ title: '還原照片？', body: '會把壓縮檔裡的照片上傳到你的雲端硬碟，並自動對應回材料和作品。照片多時需要幾分鐘。', ok: '開始還原' }).then(function (ok) {
+    if (!ok) return;
+    var map = {}, done = 0;
+    bkRun('正在讀取壓縮檔…', function () {
+      return loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js').then(function () { return JSZip.loadAsync(file); }).then(function (zip) {
+        var entries = Object.keys(zip.files).filter(function (n) { return !zip.files[n].dir && /\.(jpe?g|png|webp)$/i.test(n); });
+        var chain = Promise.resolve();
+        entries.forEach(function (n) {
+          chain = chain.then(function () {
+            return zip.files[n].async('base64').then(function (b64) {
+              var ext = n.split('.').pop().toLowerCase(), mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+              return call('uploadPhoto', { dataUrl: 'data:' + mime + ';base64,' + b64, name: n.split('/').pop() });
+            }).then(function (r) {
+              map[n.split('/').pop().replace(/\.\w+$/, '')] = r.id; done++;
+              BK.busy = '正在上傳照片 ' + done + ' / ' + entries.length + '…'; refreshOverlay('backup');
+            });
+          });
+        });
+        return chain.then(function () { return call('remapPhotos', { map: map }); });
+      });
+    }).then(function (r) { return reloadAll().then(function () { return r; }); }).then(function (r) {
+      BK.result = '<div class="card small" style="margin-top:8px">' + ic('check') + ' 已還原 ' + done + ' 張照片，更新 ' + r.changed + ' 筆資料。</div>'; refreshOverlay('backup');
+    }).catch(function () {});
+  });
+}
+
+/* ================= 第 5 階段：APP 密碼與生物辨識 ================= */
+var TOKEN = '';
+try { TOKEN = sessionStorage.getItem('ml_tok') || ''; } catch (e) {}
+function setToken(t) { TOKEN = t || ''; try { if (TOKEN) sessionStorage.setItem('ml_tok', TOKEN); else sessionStorage.removeItem('ml_tok'); } catch (e) {} }
+var LK = { pin: '', msg: '', onDone: null, busy: false };
+function devInfo() { try { return JSON.parse(localStorage.getItem('ml_dev') || 'null'); } catch (e) { return null; } }
+function setDevInfo(v) { try { if (v) localStorage.setItem('ml_dev', JSON.stringify(v)); else localStorage.removeItem('ml_dev'); } catch (e) {} }
+function showLock(onDone) {
+  LK.pin = ''; LK.msg = ''; LK.onDone = onDone || null;
+  var el = $('#lock');
+  if (!el) { el = document.createElement('div'); el.id = 'lock'; el.className = 'lockscreen'; document.body.appendChild(el); }
+  drawLock();
+}
+var LOCK_ICONS = {
+  finger: '<path d="M12 11v3.2c0 2.2-.6 4.2-1.7 5.8"/><path d="M8.6 9.4A3.6 3.6 0 0 1 15.6 11v2.6c0 1.6-.2 3.1-.7 4.5"/><path d="M5.6 15.6c.4-1.4.6-2.8.6-4.3a5.8 5.8 0 0 1 9.4-4.6"/><path d="M18.2 10.3c.2.7.2 1.4.2 2.1 0 1.3-.1 2.6-.4 3.8"/><path d="M4 9.2A8.4 8.4 0 0 1 16.4 4.6"/><path d="M8.7 20.2c.8-1.4 1.3-2.9 1.4-4.5"/>',
+  del: '<path d="M9 5h10.5A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/>'
+};
+function pinLen() { try { return Number(localStorage.getItem('ml_pinlen')) || 0; } catch (e) { return 0; } }
+function drawLock() {
+  var el = $('#lock'); if (!el) return;
+  var d = devInfo(), known = pinLen(), n = known || Math.max(6, LK.pin.length);
+  var dots = ''; for (var i = 0; i < n; i++) dots += '<i class="' + (i < LK.pin.length ? 'on' : '') + '"></i>';
+  var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'bio', '0', 'del'].map(function (k) {
+    if (k === 'bio') return d && d.credId ? '<button class="kfn" data-act="lkBio" aria-label="指紋／臉部解鎖">' + svgIcon(LOCK_ICONS.finger) + '</button>' : '<span></span>';
+    if (k === 'del') return '<button class="kfn" data-act="lkDel" aria-label="刪除">' + svgIcon(LOCK_ICONS.del) + '</button>';
+    return '<button data-act="lkKey" data-k="' + k + '">' + k + '</button>';
+  }).join('');
+  var needOk = !known && LK.pin.length >= 6;
+  el.innerHTML = '<div class="lockbox">' +
+    '<div class="lklogo">' + svgIcon(NAV_ICONS.library) + '</div>' +
+    '<div class="lktitle">我的材料庫</div>' +
+    '<div class="lksub">' + (LK.busy ? '驗證中…' : d && d.credId ? '輸入密碼，或使用指紋／臉部解鎖' : '請輸入 APP 密碼') + '</div>' +
+    (matchMedia('(hover: hover) and (pointer: fine)').matches ? '<div class="tiny muted" style="margin-top:2px">可以直接用鍵盤輸入數字，Enter 確定</div>' : '') +
+    '<div class="pindots' + (LK.shake ? ' shake' : '') + '">' + dots + '</div>' +
+    '<div class="lkmsg">' + esc(LK.msg) + '</div>' +
+    '<div class="keypad">' + keys + '</div>' +
+    '<div class="lkfoot">' + (needOk ? '<button class="lkok" data-act="lkOk">確定</button>' : '') +
+      '<a href="javascript:void 0" data-act="lkHelp">忘記密碼？</a></div>' +
+    (LK.help ? '<p class="tiny muted" style="margin:8px 0 0">' + (DEMO ? '示範版：<a href="javascript:void 0" data-act="demoForget">按這裡關閉密碼</a>'
+      : '打開 Apps Script 編輯器，執行 resetAppPin，再用新的配對碼重新設定密碼。資料不受影響。') + '</p>' : '') +
+    '</div>';
+  LK.shake = false;
+}
+/* 電腦鍵盤：數字鍵（含右邊數字鍵盤）輸入、Backspace 刪除、Enter 確定、Esc 清除 */
+document.addEventListener('keydown', function (e) {
+  if (!$('#lock') || e.ctrlKey || e.metaKey || e.altKey) return;
+  var k = e.key, btn = null;
+  if (/^[0-9]$/.test(k)) {
+    e.preventDefault();
+    btn = $('#lock [data-act="lkKey"][data-k="' + k + '"]');
+    ACT.lkKey({ getAttribute: function () { return k; } });
+  } else if (k === 'Backspace') { e.preventDefault(); btn = $('#lock [data-act="lkDel"]'); ACT.lkDel(); }
+  else if (k === 'Enter') { e.preventDefault(); lkSubmit(); }
+  else if (k === 'Escape') { e.preventDefault(); LK.pin = ''; drawLock(); }
+  else return;
+  btn = btn && $('#lock ' + (btn.getAttribute('data-k') !== null ? '[data-act="lkKey"][data-k="' + btn.getAttribute('data-k') + '"]' : '[data-act="lkDel"]'));
+  if (btn) { btn.classList.add('pressed'); setTimeout(function () { btn.classList.remove('pressed'); }, 120); }
+});
+function lockDone(token) {
+  try { localStorage.setItem('ml_pinlen', String(LK.pin.length)); } catch (e) {}
+  setToken(token); LK.busy = false;
+  var el = $('#lock'); if (el) el.remove();
+  var f = LK.onDone; LK.onDone = null; if (f) f();
+}
+function lkSubmit() {
+  if (LK.pin.length < 4 || LK.busy) return;
+  LK.busy = true; drawLock();
+  call('unlock', { pin: LK.pin }).then(function (r) { lockDone(r.token); })
+    .catch(function (e) {
+      LK.busy = false; LK.pin = ''; LK.msg = errMsg(e); LK.shake = true;
+      if (/錯誤/.test(LK.msg) && pinLen()) { try { localStorage.removeItem('ml_pinlen'); } catch (x) {} }
+      if (navigator.vibrate) try { navigator.vibrate(120); } catch (x) {}
+      drawLock();
+    });
+}
+function b64u(buf) { return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function unb64u(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+function rand(n) { var a = new Uint8Array(n); crypto.getRandomValues(a); return a; }
+function bioSupported() {
+  if (!window.PublicKeyCredential || !navigator.credentials || !PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) return Promise.resolve(false);
+  return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(function () { return false; });
+}
+function bioUnlock() {
+  var d = devInfo(); if (!d || !d.credId) return;
+  navigator.credentials.get({ publicKey: { challenge: rand(32), allowCredentials: [{ type: 'public-key', id: unb64u(d.credId) }], userVerification: 'required', timeout: 60000 } })
+    .then(function () { LK.busy = true; drawLock(); return call('unlockDevice', { id: d.id, key: d.key }); })
+    .then(function (r) { lockDone(r.token); })
+    .catch(function (e) { LK.busy = false; LK.msg = /LOCKED|失效/.test(errMsg(e)) ? errMsg(e) : '指紋／臉部解鎖沒有成功，請輸入密碼'; drawLock(); });
+}
+function bioEnable() {
+  bioSupported().then(function (ok) {
+    if (!ok) throw new Error('這台裝置或瀏覽器不支援指紋／臉部解鎖');
+    return navigator.credentials.create({ publicKey: {
+      challenge: rand(32), rp: { name: '我的材料庫' }, user: { id: rand(16), name: 'me', displayName: '我的材料庫' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000 } });
+  }).then(function (cred) {
+    return call('registerDevice').then(function (r) { setDevInfo({ id: r.id, key: r.key, credId: b64u(cred.rawId) }); });
+  }).then(function () { toast('這台裝置已可以用指紋／臉部解鎖'); render(); })
+    .catch(function (e) {
+      var m = errMsg(e);
+      if (/NotAllowed|SecurityError|not allowed|permissions policy|publickey-credentials/i.test(m)) m = '這個瀏覽器不允許在 APP 裡使用指紋／臉部解鎖，請繼續用密碼解鎖';
+      toast(m, true);
+    });
+}
+var lastHidden = 0;
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) { lastHidden = Date.now(); return; }
+  if (!S.lock || !S.lock.enabled || !TOKEN || $('#lock')) return;
+  // open＝只有重新開啟 APP（完全關掉再開）才上鎖；切到別的 APP 再回來不會上鎖
+  var lim = { open: Infinity, m1: 60000, m5: 5 * 60000, m30: 30 * 60000 }[P.lockAfter || 'open'];
+  if (lim === undefined) lim = Infinity;
+  if (lastHidden && Date.now() - lastHidden >= lim) { setToken(''); showLock(); }
+});
+function renderSecurity() {
+  var on = S.lock && S.lock.enabled, d = devInfo();
+  return '<div class="section"><h2>' + ic('lock') + ' 安全</h2><div class="card">' +
+    (on
+      ? '<div class="setrow" style="cursor:default"><span class="grow">APP 密碼</span><span class="badge" style="background:var(--primary);color:#fff">已開啟</span></div>' +
+        '<div class="setrow" style="cursor:default;flex-wrap:wrap"><span class="grow">自動上鎖</span>' + seg('lockAfter', [['m1', '1 分鐘'], ['m5', '5 分鐘'], ['m30', '30 分鐘'], ['open', '只在重開時']]) + '</div>' +
+        '<div class="setrow" style="cursor:default"><span class="grow">指紋／臉部解鎖<div class="tiny muted">' + (d ? '這台裝置已啟用' : '只對這台裝置有效') + '</div></span>' +
+          (d ? '<button class="btn sm" data-act="bioOff">停用</button>' : '<button class="btn sm" data-act="bioOn">啟用</button>') + '</div>' +
+        '<div class="setrow" data-act="lockNow"><span class="tile">' + ic('lock') + '</span><span class="grow">立即上鎖</span></div>' +
+        '<div class="setrow" data-act="pinChange"><span class="tile">' + ic('key') + '</span><span class="grow">變更密碼</span><span class="muted">›</span></div>' +
+        (S.lock.required ? '' : '<div class="setrow" data-act="pinOff"><span class="tile warn">' + ic('block') + '</span><span class="grow">關閉 APP 密碼</span><span class="muted">›</span></div>') +
+        (API_MODE ? '<div class="setrow" data-act="gApiChange"><span class="tile">' + ic('link') + '</span><span class="grow">後台網址<div class="tiny muted" style="word-break:break-all">' + esc(apiUrl()) + '</div></span><span class="muted">›</span></div>' : '')
+      : '<div class="setrow" data-act="pinSet"><span class="tile">' + ic('key') + '</span><span class="grow">設定 APP 密碼<div class="tiny muted">開啟 APP 時要先輸入 4～8 位數字密碼</div></span><span class="muted">›</span></div>') +
+    '</div><p class="tiny muted">' + (S.lock && S.lock.required ? '這個版本靠 APP 密碼和指紋／臉部解鎖保護資料，請不要把密碼和後台網址告訴別人。' : 'APP 本身已經需要登入你的 Google 帳號；APP 密碼是多一層保護，適合手機借給別人用時。') + '</p></div>';
+}
+
+/* ================= 第 2 階段：庫存異動 ================= */
+function localDay() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function varById(id) { return S.vars.filter(function (v) { return v.id === id; })[0]; }
+function r4(n) { return Math.round(n * 10000) / 10000; }
+var MOVE_META = { '購買補貨': ['' + ic('cart') + '', '補貨'], '手動使用': ['' + ic('minus') + '', '使用'], '報廢': ['' + ic('trash') + '', '報廢'], '盤點調整': ['' + ic('clipboard') + '', '盤點'] };
+var MV = null;
+function openMove(vid, type, shopId) {
+  var v = varById(vid); if (!v) return;
+  var sh = shopId ? S.shop.filter(function (x) { return x.id === shopId; })[0] : null;
+  MV = { vid: vid, type: type, mode: 'actual', qty: sh && sh.qty !== '' ? String(sh.qty) : '', unit: '', priceMode: 'unit', price: '', date: localDay(), note: '', req: uid(), shopId: shopId || '' };
+  openOverlay('move', renderMove);
+  setTimeout(function () { var q = $('#mv_qty'); if (q) q.focus(); }, 60);
+}
+function syncMV() {
+  ['qty', 'unit', 'price', 'date', 'note'].forEach(function (k) { var el = $('#mv_' + k); if (el) MV[k] = el.value; });
+}
+function computeMove() {
+  var v = varById(MV.vid), m = MBY[v.materialId], c = conv(v, m), cur = Number(v.quantity) || 0;
+  var useU = MV.unit === 'use' && c, q = MV.qty === '' ? NaN : Number(MV.qty);
+  var out = { v: v, m: m, c: c, cur: cur, ok: !isNaN(q) };
+  if (!out.ok) return out;
+  var sq = useU ? q / c.f : q;
+  out.stockQty = r4(sq);
+  if (MV.type === '購買補貨') {
+    out.after = cur + sq;
+    if (MV.price !== '' && !isNaN(MV.price) && sq > 0) {
+      var p = Number(MV.price);
+      out.unitPrice = MV.priceMode === 'total' ? p / sq : (useU ? p * c.f : p);
+      var base = Math.max(cur, 0), old = v.unitCost === '' ? out.unitPrice : Number(v.unitCost);
+      out.avg = base > 0 ? (base * old + sq * out.unitPrice) / (base + sq) : out.unitPrice;
+    }
+  } else if (MV.type === '盤點調整') {
+    out.after = MV.mode === 'actual' ? sq : cur + sq;
+  } else out.after = cur - sq;
+  return out;
+}
+function movePreview() {
+  var r = computeMove();
+  if (!r.ok) return '<span class="muted">輸入數量後會顯示異動結果</span>';
+  var d = r4(r.after - r.cur);
+  var h = '異動 <b class="' + (d >= 0 ? 'delta-p' : 'delta-n') + '">' + (d > 0 ? '+' : '') + fmt(d) + ' ' + esc(unitOf(r.v, r.m)) + '</b>　→　異動後 <b>' + qtyHtml(r.v, r.m, r4(r.after)) + '</b>';
+  if (r.after < -1e-9) h += '<div style="color:var(--danger)">' + ic('alert') + ' 超過目前庫存</div>';
+  if (r.avg != null) h += '<div class="small">本次單價 ' + money(r4(r.unitPrice)) + '／' + esc(unitOf(r.v, r.m)) + '　·　平均成本 ' + (r.v.unitCost === '' ? '—' : money(r.v.unitCost)) + ' → <b>' + money(r4(r.avg)) + '</b></div>';
+  return h;
+}
+function renderMove() {
+  var v = varById(MV.vid), m = MBY[v.materialId], c = conv(v, m), u = unitOf(v, m) || '單位', t = MV.type;
+  var unitSel = c ? '<select class="inp" id="mv_unit" style="width:auto"><option value="">' + esc(u) + '</option><option value="use"' + (MV.unit === 'use' ? ' selected' : '') + '>' + esc(c.use) + '</option></select>' : '';
+  var qLabel = t === '盤點調整' ? (MV.mode === 'actual' ? '實際盤點數量' : '增減數量（減少請輸入負數，例如 -2）') : MOVE_META[t][1] + '數量';
+  return head(MOVE_META[t][0] + ' ' + MOVE_META[t][1]) +
+    '<div class="card" style="margin-bottom:12px"><b>' + esc(m.name) + '</b>' + (vLabel(v) ? ' · ' + esc(vLabel(v)) : '') +
+      '<div class="small muted">目前庫存：' + qtyHtml(v, m) + (v.unitCost !== '' ? '　·　平均成本 ' + costText(v, m) : '') + '</div></div>' +
+    '<div class="row wrap" style="margin-bottom:12px">' + Object.keys(MOVE_META).map(function (k) {
+      return '<span class="chip' + (k === t ? ' on' : '') + '" data-act="mvType" data-t="' + k + '">' + MOVE_META[k][0] + ' ' + MOVE_META[k][1] + '</span>';
+    }).join('') + '</div>' +
+    (t === '盤點調整' ? '<div class="seg" style="margin-bottom:12px"><button class="' + (MV.mode === 'actual' ? 'on' : '') + '" data-act="mvMode" data-v="actual">輸入實際數量</button><button class="' + (MV.mode === 'delta' ? 'on' : '') + '" data-act="mvMode" data-v="delta">直接增減</button></div>' : '') +
+    fld(qLabel, '<div class="row"><input class="inp" id="mv_qty" type="number" step="any" inputmode="decimal" value="' + esc(MV.qty) + '">' + unitSel + '</div>', true) +
+    (t === '購買補貨' ? '<div class="field"><label>購買價格（可留白）</label><div class="row"><div class="seg" style="flex:none"><button class="' + (MV.priceMode === 'unit' ? 'on' : '') + '" data-act="mvPrice" data-v="unit">單價</button><button class="' + (MV.priceMode === 'total' ? 'on' : '') + '" data-act="mvPrice" data-v="total">總價</button></div>' +
+      '<input class="inp" id="mv_price" type="number" step="any" min="0" inputmode="decimal" value="' + esc(MV.price) + '" placeholder="' + (MV.priceMode === 'unit' ? '每' + esc(MV.unit === 'use' && c ? c.use : u) + '多少錢' : '這次總共花多少') + '"></div></div>' : '') +
+    '<div class="cols2">' + fld(t === '購買補貨' ? '購買日期' : '日期', '<input class="inp" id="mv_date" type="date" value="' + esc(MV.date) + '">') +
+      fld('備註', '<input class="inp" id="mv_note" value="' + esc(MV.note) + '" placeholder="' + (t === '購買補貨' ? '例如：蝦皮、手藝行' : t === '報廢' ? '例如：受潮、褪色' : '') + '">') + '</div>' +
+    '<div class="card small" id="mv_prev" style="margin-bottom:12px">' + movePreview() + '</div>' +
+    '<div class="row" style="justify-content:flex-end"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="saveMove">確認' + MOVE_META[t][1] + '</button></div>';
+}
+function saveMove() {
+  syncMV();
+  var r = computeMove();
+  if (!r.ok || MV.qty === '') { toast('請輸入數量', true); return; }
+  var payload = { variantId: MV.vid, type: MV.type, mode: MV.mode, qty: r.stockQty, date: MV.date, note: MV.note, requestId: MV.req };
+  if (MV.type === '購買補貨' && r.unitPrice != null) payload.unitPrice = r4(r.unitPrice);
+  var shopId = MV.shopId, label = MOVE_META[MV.type][1];
+  loading(true);
+  call('stockMove', payload).then(function (res) {
+    S.vars = S.vars.map(function (x) { return x.id === res.variant.id ? res.variant : x; }); reindex();
+    closeOverlay('move');
+    toast('已' + label + '，目前 ' + fmt(res.variant.quantity) + ' ' + unitOf(res.variant, MBY[res.variant.materialId]));
+    if (varTx.id === res.variant.id) loadVarTx(res.variant.id);
+    if (S.page === 'logs') loadTx(true);
+    render();
+    if (shopId) return call('toggleShopping', { id: shopId }).then(function (it) { S.shop = S.shop.map(function (x) { return x.id === it.id ? it : x; }); render(); });
+  }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+}
+
+/* 選擇材料（快速扣庫存、加入待購） */
+var PK = null;
+function openPicker(purpose, type, kind) {
+  PK = { purpose: purpose, type: type || '手動使用', q: '', mid: null, sel: [], kind: kind || '' };
+  openOverlay('picker', renderPicker);
+  renderPickerList();
+  setTimeout(function () { var q = $('#pk_q'); if (q) q.focus(); }, 60);
+}
+function renderPicker() {
+  var m = PK.mid ? MBY[PK.mid] : null;
+  var title = m ? esc(m.name) : PK.purpose === 'proj' ? (PK.kind === 'pack' ? ic('gift') + ' 選擇包裝材料' : ic('yarn') + ' 選擇使用的材料') : PK.purpose === 'shop' ? ic('cart') + ' 選擇要買的材料' : MOVE_META[PK.type][0] + ' 選擇材料';
+  return '<div class="sheet-head">' + (m ? '<button class="icon-btn" data-act="pickBack" aria-label="返回">' + ic('up', 'rot-left') + '</button>' : '') +
+      '<h3>' + title + '</h3><button class="icon-btn" data-act="close">' + ic('x') + '</button></div>' +
+    '<div class="search" style="margin-bottom:10px"><span>' + ic('search') + '</span><input id="pk_q" placeholder="' + (m ? '搜尋顏色、編號…' : '搜尋材料') + '" autocomplete="off" value="' + esc(PK.q) + '"></div>' +
+    '<div class="card list" id="pk_list"></div>' +
+    (m && PK.purpose === 'proj' ? '<div class="pkfoot"><button class="btn primary" data-act="pickAddSel"' + (PK.sel.length ? '' : ' disabled') + '>' + ic('plus') + ' 加入' + (PK.sel.length ? '（' + PK.sel.length + '）' : '') + '</button></div>' : '');
+}
+function renderPickerList() {
+  var box = $('#pk_list'); if (!box) return;
+  var toks = PK.q.toLowerCase().split(/\s+/).filter(Boolean);
+  function hit(h) { h = h.toLowerCase(); for (var i = 0; i < toks.length; i++) if (h.indexOf(toks[i]) < 0) return false; return true; }
+  if (!PK.mid) {
+    var isPack = function (m) { var c = catById(m.categoryId); return c && /包裝/.test(c.name) ? 0 : 1; };
+    var mats = activeMats().slice().sort(function (a, b) {
+      return (PK.kind === 'pack' ? isPack(a) - isPack(b) : 0) || a.name.localeCompare(b.name, 'zh-Hant');
+    }).filter(function (m) {
+      var c = catById(m.categoryId);
+      return hit([m.name, m.brand, m.color, m.tags, c && c.name].concat(varsOf(m.id).map(function (v) { return [v.code, v.name, v.color].join(' '); })).join(' '));
+    });
+    box.innerHTML = mats.length ? mats.map(function (m) {
+      var vs = varsOf(m.id), p = coverOf(m);
+      return '<div class="li" data-act="pickMat" data-id="' + m.id + '"><div class="mini">' + (p ? img(p, 120) : catIcon(m)) + '</div>' +
+        '<div class="grow"><b>' + esc(m.name) + '</b><div class="small muted">' + esc(catText(catById(m.categoryId))) + '</div></div>' +
+        '<div class="small muted" style="text-align:right">' + (vs.length > 1 ? vs.length + ' 種規格 ' + ic('down', 'rot-right') : qtyHtml(vs[0], m)) + '</div></div>';
+    }).join('') : '<div class="muted small">找不到符合的材料</div>';
+    return;
+  }
+  var m = MBY[PK.mid], vs = varsOf(m.id).filter(function (v) { return hit([v.code, v.name, v.color, v.spec, v.notes].join(' ')); });
+  box.innerHTML = vs.length ? vs.map(function (v) {
+    var p = photosOf(v)[0], on = PK.sel.indexOf(v.id) >= 0;
+    return '<div class="li' + (on ? ' picked' : '') + '" data-act="pick" data-id="' + v.id + '">' +
+      (PK.purpose === 'proj' ? '<span class="pkchk">' + ic(on ? 'checkSquare' : 'square') + '</span>' : '') +
+      (p ? '<div class="mini">' + img(p, 120) + '</div>' : '') +
+      '<div class="grow"><b>' + esc(vLabel(v) || m.name) + '</b>' + (isLow(v) ? ' <span class="badge low">低庫存</span>' : '') + '</div>' +
+      '<div style="text-align:right">' + qtyHtml(v, m) + '</div></div>';
+  }).join('') : '<div class="muted small">找不到符合的規格</div>';
+}
+function pickVariant(id) {
+  var purpose = PK.purpose;
+  closeOverlay('picker');
+  if (purpose === 'proj') { addProjRows([id], PK.kind); return; }
+  if (purpose === 'shop') shopCall('saveShopping', { variantId: id, unit: unitOf(varById(id), MBY[varById(id).materialId]) }, '已加入待購清單');
+  else openMove(id, PK.type);
+}
+function addProjRows(ids, kind) {
+  ids.forEach(function (id) {
+    var pv = varById(id), pc = conv(pv, MBY[pv.materialId]);
+    PF.rows.push({ id: '', kind: kind || '', variantId: id, inQty: kind === 'pack' ? '1' : '', inUnit: pc && kind !== 'pack' ? 'use' : '', confirmed: false, deductedQty: 0, note: '' });
+  });
+  refreshOverlay('peditor');
+}
+
+/* 待購清單 */
+function renderShop() {
+  var todo = S.shop.filter(function (x) { return !x.done; }).sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
+  var done = S.shop.filter(function (x) { return x.done; }).sort(function (a, b) { return a.done < b.done ? 1 : -1; });
+  var inList = {}; todo.forEach(function (x) { if (x.variantId) inList[x.variantId] = 1; });
+  var lowN = allRows().filter(function (r) { return isLow(r.v) && !inList[r.v.id]; }).length;
+  function row(x) {
+    var v = x.variantId ? varById(x.variantId) : null, m = v ? MBY[v.materialId] : null, p = v ? (photosOf(v)[0] || coverOf(m)) : '';
+    return '<div class="li" style="cursor:default' + (x.done ? ';opacity:.55' : '') + '">' +
+      '<button class="icon-btn" data-act="shopToggle" data-id="' + x.id + '" title="完成">' + (x.done ? ic('checkSquare') : ic('square')) + '</button>' +
+      (v ? '<div class="mini">' + (p ? img(p, 120) : catIcon(m)) + '</div>' : '') +
+      '<div class="grow"><div style="font-weight:600' + (x.done ? ';text-decoration:line-through' : '') + '">' + esc(x.name) + '</div>' +
+      '<div class="tiny muted">' + [x.qty !== '' ? '要買 ' + fmt(x.qty) + ' ' + esc(x.unit) : '', v && m && !m.deletedAt ? '目前 ' + fmt(v.quantity) + ' ' + esc(unitOf(v, m)) : '', esc(x.note)].filter(Boolean).join(' · ') + '</div></div>' +
+      (!x.done && v && m && !m.deletedAt ? '<button class="btn sm" data-act="shopBuy" data-id="' + x.id + '">' + ic('cart') + ' 補貨</button>' : '') +
+      '<button class="btn ghost sm" data-act="shopDel" data-id="' + x.id + '">' + ic('trash') + '</button></div>';
+  }
+  return head('' + ic('cart') + ' 待購清單') +
+    '<div class="row" style="margin-bottom:8px"><input class="inp grow" id="sh_name" placeholder="輸入要買的東西，例如：熱熔膠條"><input class="inp" id="sh_qty" type="number" step="any" placeholder="數量" style="width:80px"><button class="btn primary" data-act="shopAdd">加入</button></div>' +
+    '<div class="row wrap" style="margin-bottom:14px"><button class="btn sm" data-act="shopPick">' + ic('plus') + ' 從材料庫選擇</button>' +
+      (lowN ? '<button class="btn sm" data-act="shopLow">' + ic('alert') + ' 加入所有低庫存（' + lowN + '）</button>' : '') + '</div>' +
+    (todo.length ? '<div class="card list">' + todo.map(row).join('') + '</div>' : '<div class="card empty"><div class="big">' + ic('bag', 'bigico') + '</div>待購清單是空的</div>') +
+    (done.length ? '<div class="section"><h2>已完成（' + done.length + '）<a class="more" href="javascript:void 0" data-act="shopClear">清除已完成</a></h2><div class="card list">' + done.map(row).join('') + '</div></div>' : '') +
+''
+}
+function shopCall(action, payload, msg) {
+  loading(true);
+  return call(action, payload).then(function (res) {
+    if (action === 'clearDoneShopping') S.shop = res;
+    else if (action === 'deleteShopping') S.shop = S.shop.filter(function (x) { return x.id !== res.id; });
+    else S.shop = S.shop.filter(function (x) { return x.id !== res.id; }).concat([res]);
+    if (msg) toast(msg);
+    render();
+    return res;
+  }).catch(function (e) { toast(errMsg(e), true); }).then(function (r) { loading(false); return r; });
+}
+function loadVarTx(id) {
+  Promise.all([call('listTransactions', { variantId: id, limit: 30 }), call('listBatches', { variantId: id })]).then(function (rs) {
+    if (varTx.id === id) { varTx.items = rs[0].items; varTx.batches = rs[1]; refreshOverlay('var'); }
+  }).catch(function () { varTx.items = []; varTx.batches = []; refreshOverlay('var'); });
+}
+function moveButtons(vid) {
+  return '<div class="row wrap" style="margin:4px 0 12px">' + Object.keys(MOVE_META).map(function (k) {
+    return '<button class="btn sm' + (k === '購買補貨' ? ' primary' : '') + '" data-act="move" data-id="' + vid + '" data-t="' + k + '">' + MOVE_META[k][0] + ' ' + MOVE_META[k][1] + '</button>';
+  }).join('') + '<button class="btn sm" data-act="shopAddVar" data-id="' + vid + '">' + ic('bag') + ' 加入待購</button></div>';
+}
+
+/* ================= 事件 ================= */
+var ACT = {
+  close: function (el) {
+    var o = el.closest('.overlay');
+    for (var i = stack.length - 1; i >= 0; i--) if (stack[i].el === o) { var k = stack[i].key; closeOverlay(k); if (k === 'filter') render(); break; }
+  },
+  go: function (el) { S.page = el.getAttribute('data-page'); window.scrollTo(0, 0); render(); if (S.page === 'logs') loadTx(true); },
+  goSearch: function () { S.page = 'library'; render(); setTimeout(function () { var q = $('#q'); if (q) q.focus(); }, 30); },
+  goCat: function (el) { S.f = { cats: [el.getAttribute('data-id')], locs: [], color: '', tag: '', low: false }; S.q = ''; S.page = 'library'; window.scrollTo(0, 0); render(); },
+  goLow: function () { S.f = { cats: [], locs: [], color: '', tag: '', low: true }; S.q = ''; S.page = 'library'; render(); },
+  clearQ: function () { S.q = ''; render(); },
+  view: function (el) { setPref('view', el.getAttribute('data-v')); },
+  openFilter: function () { openOverlay('filter', renderFilter); },
+  tglFilter: function (el) {
+    var k = el.getAttribute('data-k'), id = el.getAttribute('data-id'), f = S.f;
+    if (k === 'cats' || k === 'locs') { var i = f[k].indexOf(id); if (i >= 0) f[k].splice(i, 1); else f[k].push(id); }
+    else if (k === 'tag') f.tag = f.tag === id ? '' : id;
+    else if (k === 'low') f.low = !f.low;
+    render();
+  },
+  rmFilter: function (el) {
+    var k = el.getAttribute('data-k'), id = el.getAttribute('data-id');
+    if (k === 'cats' || k === 'locs') S.f[k] = S.f[k].filter(function (x) { return x !== id; });
+    else if (k === 'low') S.f.low = false; else S.f[k] = '';
+    render();
+  },
+  clearFilters: function () { S.f = { cats: [], locs: [], color: '', tag: '', low: false }; render(); },
+  openMat: function (el) { detailId = el.getAttribute('data-id'); openOverlay('detail', renderDetail); },
+  openVar: function (el) {
+    varTx = { id: el.getAttribute('data-id'), items: null, batches: null };
+    openOverlay('var', renderVar);
+    loadVarTx(varTx.id);
+  },
+  viewPhoto: function (el) {
+    var id = el.getAttribute('data-pid2'), v = document.createElement('div');
+    v.className = 'viewer'; v.innerHTML = img(id, 2000); v.onclick = function () { v.remove(); };
+    document.body.appendChild(v);
+  },
+  edit: function (el) { openEditor(el.getAttribute('data-id')); },
+  newFull: function () { openEditor(null); },
+  quickAdd: function () { Q = { name: '', categoryId: S.f.cats.length === 1 ? S.f.cats[0] : '', quantity: '', unit: '', locationId: '', req: uid() }; openOverlay('quick', renderQuick); setTimeout(function () { $('#qa_name').focus(); }, 60); },
+  quickToFull: function () { readQuick(); closeOverlay('quick'); openEditor(null, Q); },
+  saveQuick: function () {
+    var q = readQuick();
+    if (!q.name) { toast('請填寫材料名稱', true); return; }
+    loading(true);
+    call('saveMaterial', { material: { name: q.name, categoryId: q.categoryId, unit: q.unit, locationId: q.locationId },
+      variants: [{ quantity: q.quantity, purchaseDate: new Date().toISOString().slice(0, 10) }], requestId: q.req })
+      .then(function (res) { mergeMaterial(res); closeOverlay('quick'); toast('已新增「' + res.material.name + '」'); render(); })
+      .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+  },
+  saveEditor: function () { saveEditor(); },
+  toggleMulti: function (el) {
+    if (!el.checked && F.vs.length > 1) { el.checked = true; toast('請先刪除多餘的規格，只留一個', true); return; }
+    F.multi = el.checked; refreshOverlay('editor');
+  },
+  addVar: function () {
+    var v = blankVar(); v.purchaseDate = new Date().toISOString().slice(0, 10); F.vs.push(v); renumber(); refreshOverlay('editor');
+    var rows = document.querySelectorAll('.overlay .vrow'), last = rows[rows.length - 1];
+    if (last) { last.scrollIntoView({ behavior: 'smooth', block: 'center' }); var nm = last.querySelector('[data-bind$=".name"]'); if (nm) setTimeout(function () { nm.focus({ preventScroll: true }); }, 350); }
+  },
+  sortMode: function () { F.sortMode = true; refreshOverlay('editor'); },
+  sortDone: function () { F.sortMode = false; refreshOverlay('editor'); },
+  toggleAutoCode: function (el) { F.autoCode = el.checked; renumber(); refreshOverlay('editor'); },
+  rmVar: function (el) {
+    var i = Number(el.getAttribute('data-i')), v = F.vs[i];
+    var go = function () { F.vs.splice(i, 1); renumber(); refreshOverlay('editor'); };
+    if (v.id && Number(v.quantity) > 0) ask({ title: '移除規格？', body: '「' + (vLabel(v) || '規格 ' + (i + 1)) + '」目前還有 ' + fmt(v.quantity) + '，儲存後會記一筆盤點調整（扣為 0），過去的庫存紀錄會保留。', ok: '移除', danger: true }).then(function (ok) { if (ok) go(); });
+    else go();
+  },
+  mvVar: function (el) { var i = Number(el.getAttribute('data-i')); var t = F.vs[i]; F.vs[i] = F.vs[i - 1]; F.vs[i - 1] = t; renumber(); refreshOverlay('editor'); },
+  batchVar: function () {
+    formDialog({ title: '批次新增規格', ok: '加入', fields: [
+      { key: 'lines', label: '每行一個規格，可寫「編號 名稱」', type: 'textarea', placeholder: '01 白色\n02 奶茶\n03 米杏\n04 粉色' },
+      { key: 'qty', label: '每個規格的數量（可留白）', placeholder: '例如：1' },
+      { key: 'cost', label: '每個規格的單價（可留白）', placeholder: '例如：45' }] })
+      .then(function (r) {
+        if (!r) return;
+        var lines = r.lines.split(/\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+        if (F.vs.length === 1 && !F.vs[0].id && !F.vs[0].name && !F.vs[0].code && !F.vs[0].quantity) F.vs = [];
+        lines.forEach(function (line) {
+          var v = blankVar(), mm = line.match(/^([A-Za-z0-9#\-]{1,8})[\s　]+(.+)$/);
+          if (mm) { v.code = mm[1]; v.name = mm[2]; } else v.name = line;
+          v.quantity = r.qty; v.unitCost = r.cost; v.purchaseDate = new Date().toISOString().slice(0, 10);
+          F.vs.push(v);
+        });
+        if (!F.vs.length) F.vs = [blankVar()];
+        F.multi = true; renumber(); refreshOverlay('editor'); toast('已加入 ' + lines.length + ' 個規格');
+      });
+  },
+  rmPhoto: function (el) { var sc = el.getAttribute('data-scope'); photoList(sc).splice(Number(el.getAttribute('data-i')), 1); refreshOverlay(sc === 'p' ? 'peditor' : 'editor'); },
+  softDelete: function (el) {
+    var id = el.getAttribute('data-id'), m = matById(id);
+    ask({ title: '移到回收桶？', body: '「' + m.name + '」會移到回收桶，之後可以在「設定 › 回收桶」還原。', ok: '移到回收桶', danger: true }).then(function (ok) {
+      if (!ok) return;
+      loading(true);
+      call('deleteMaterial', { id: id }).then(function (res) { mergeMaterial(res); closeOverlay('detail'); toast('已移到回收桶'); render(); })
+        .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+    });
+  },
+  restore: function (el) {
+    loading(true);
+    call('restoreMaterial', { id: el.getAttribute('data-id') }).then(function (res) { mergeMaterial(res); toast('已還原「' + res.material.name + '」'); render(); })
+      .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+  },
+  purge: function (el) {
+    var id = el.getAttribute('data-id'), m = matById(id);
+    ask({ title: '永久刪除？', html: '「<b>' + esc(m.name) + '</b>」和它的所有規格、照片會被永久刪除，<b>無法還原</b>。<br>過去的庫存紀錄會保留。', ok: '永久刪除', danger: true }).then(function (ok) {
+      if (!ok) return;
+      loading(true);
+      call('purgeMaterial', { id: id }).then(function () {
+        S.mats = S.mats.filter(function (x) { return x.id !== id; }); S.vars = S.vars.filter(function (x) { return x.materialId !== id; });
+        reindex(); closeOverlay('detail'); toast('已永久刪除'); render();
+      }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+    });
+  },
+  txType: function (el) { S.tx.type = el.getAttribute('data-t'); render(); loadTx(true); },
+  txMore: function () { loadTx(false); },
+  pref: function (el) { var k = el.getAttribute('data-k'), v = el.getAttribute('data-v'); setPref(k, v === 'true' ? true : v === 'false' ? false : v); },
+  manage: function (el) { manageTable = el.getAttribute('data-t'); openOverlay('manage', renderManage); },
+  openTrash: function () { openOverlay('trash', renderTrash); },
+  editItem: function (el) {
+    var isCat = manageTable === 'Categories', id = el.getAttribute('data-id');
+    if (isCat) {
+      var c0 = catById(id) || { id: '', name: '', icon: 'ic:box', photo: '' };
+      CE = { id: c0.id, name: c0.name, icon: c0.icon || 'ic:box', photo: c0.photo || '' };
+      openOverlay('catEdit', renderCatEdit); return;
+    }
+    var x = (isCat ? S.cats : S.locs).filter(function (y) { return y.id === id; })[0] || { id: '', name: '', icon: '' };
+    var fields = [{ key: 'name', label: '名稱', value: x.name }];
+    if (isCat) fields.push({ key: 'icon', label: '圖示（一個表情符號）', value: x.icon || '📦' });
+    formDialog({ title: (id ? '編輯' : '新增') + (isCat ? '分類' : '存放位置'), fields: fields, ok: '儲存' }).then(function (r) {
+      if (!r) return;
+      loading(true);
+      call(isCat ? 'saveCategory' : 'saveLocation', { id: id, name: r.name, icon: r.icon }).then(function (rec) {
+        var key = isCat ? 'cats' : 'locs';
+        S[key] = S[key].filter(function (y) { return y.id !== rec.id; }).concat([rec]).sort(function (a, b) { return a.sort - b.sort; });
+        toast('已儲存'); render();
+      }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+    });
+  },
+  delItem: function (el) {
+    var isCat = manageTable === 'Categories', id = el.getAttribute('data-id');
+    var x = (isCat ? S.cats : S.locs).filter(function (y) { return y.id === id; })[0];
+    ask({ title: '刪除「' + x.name + '」？', body: '刪除後無法復原。', ok: '刪除', danger: true }).then(function (ok) {
+      if (!ok) return;
+      loading(true);
+      call(isCat ? 'deleteCategory' : 'deleteLocation', { id: id }).then(function () {
+        var key = isCat ? 'cats' : 'locs'; S[key] = S[key].filter(function (y) { return y.id !== id; }); toast('已刪除'); render();
+      }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+    });
+  },
+  mvItem: function (el) {
+    var isCat = manageTable === 'Categories', key = isCat ? 'cats' : 'locs', list = S[key].slice();
+    var i = list.map(function (y) { return y.id; }).indexOf(el.getAttribute('data-id')), j = i + Number(el.getAttribute('data-d'));
+    var t = list[i]; list[i] = list[j]; list[j] = t;
+    list.forEach(function (y, k) { y.sort = k; }); S[key] = list; render();
+    call(isCat ? 'reorderCategories' : 'reorderLocations', { ids: list.map(function (y) { return y.id; }) }).catch(function (e) { toast(errMsg(e), true); });
+  },
+  qtyByUse: function (el) {
+    var i = Number(el.getAttribute('data-i')), c = fConv(i);
+    formDialog({ title: '用' + c.use + '輸入數量', ok: '換算', fields: [{ key: 'n', label: '目前有幾' + c.use + '？', placeholder: '例如秤重 182',
+      hint: '會依「1 ' + (F.m.unit || '庫存單位') + ' ＝ ' + c.f + ' ' + c.use + '」換算成' + (F.m.unit || '庫存單位') }] })
+      .then(function (r) {
+        if (!r || r.n === '' || isNaN(r.n)) return;
+        F.vs[i].quantity = String(Math.round(Number(r.n) / c.f * 10000) / 10000);
+        refreshOverlay('editor');
+      });
+  },
+  ceIcon: function (el) { syncCE(); CE.icon = 'ic:' + el.getAttribute('data-n'); CE.photo = ''; var i = $('#ce_icon'); if (i) i.value = ''; refreshOverlay('catEdit'); },
+  rmCatPhoto: function () { syncCE(); CE.photo = ''; refreshOverlay('catEdit'); },
+  saveCat: function () {
+    syncCE();
+    if (!CE.name.trim()) { toast('請填寫名稱', true); return; }
+    loading(true);
+    (CE.photo.indexOf('data:') === 0 ? call('uploadPhoto', { dataUrl: CE.photo, name: CE.name + '_分類.jpg' }).then(function (r) { photoCache[r.id] = CE.photo; CE.photo = r.id; }) : Promise.resolve())
+      .then(function () { return call('saveCategory', CE); })
+      .then(function (rec) {
+        S.cats = S.cats.filter(function (y) { return y.id !== rec.id; }).concat([rec]).sort(function (a, b) { return a.sort - b.sort; });
+        closeOverlay('catEdit'); toast('已儲存'); render();
+      }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+  },
+  move: function (el) { openMove(el.getAttribute('data-id'), el.getAttribute('data-t')); },
+  mvType: function (el) { syncMV(); MV.type = el.getAttribute('data-t'); refreshOverlay('move'); },
+  mvMode: function (el) { syncMV(); MV.mode = el.getAttribute('data-v'); refreshOverlay('move'); },
+  mvPrice: function (el) { syncMV(); MV.priceMode = el.getAttribute('data-v'); refreshOverlay('move'); },
+  saveMove: function () { saveMove(); },
+  pickMove: function (el) { openPicker('move', el.getAttribute('data-t')); },
+  pickMat: function (el) {
+    var m = MBY[el.getAttribute('data-id')], vs = varsOf(m.id);
+    if (vs.length === 1) { pickVariant(vs[0].id); return; }
+    PK.mid = m.id; PK.q = ''; PK.sel = []; refreshOverlay('picker'); renderPickerList();
+  },
+  pickBack: function () { PK.mid = null; PK.q = ''; PK.sel = []; refreshOverlay('picker'); renderPickerList(); },
+  pick: function (el) {
+    var id = el.getAttribute('data-id');
+    if (PK.purpose === 'proj' && PK.mid) {
+      var k = PK.sel.indexOf(id); if (k >= 0) PK.sel.splice(k, 1); else PK.sel.push(id);
+      var q = PK.q; refreshOverlay('picker'); renderPickerList(); return;
+    }
+    pickVariant(id);
+  },
+  pickAddSel: function () { var ids = PK.sel.slice(), k = PK.kind; closeOverlay('picker'); addProjRows(ids, k); },
+  openShop: function () { openOverlay('shop', renderShop); },
+  shopAdd: function () {
+    var n = $('#sh_name').value.trim(), q = $('#sh_qty').value;
+    if (!n) { toast('請輸入要買的東西', true); return; }
+    shopCall('saveShopping', { name: n, qty: q }, '已加入');
+  },
+  shopAddVar: function (el) { var v = varById(el.getAttribute('data-id')); shopCall('saveShopping', { variantId: v.id, unit: unitOf(v, MBY[v.materialId]) }, '已加入待購清單'); },
+  shopPick: function () { openPicker('shop'); },
+  shopLow: function () {
+    var inList = {}; S.shop.forEach(function (x) { if (!x.done && x.variantId) inList[x.variantId] = 1; });
+    var low = allRows().filter(function (r) { return isLow(r.v) && !inList[r.v.id]; });
+    var chain = Promise.resolve();
+    low.forEach(function (r) { chain = chain.then(function () { return call('saveShopping', { variantId: r.v.id, unit: unitOf(r.v, r.m) }).then(function (it) { S.shop.push(it); }); }); });
+    loading(true);
+    chain.then(function () { toast('已加入 ' + low.length + ' 項'); render(); }).catch(function (e) { toast(errMsg(e), true); render(); }).then(function () { loading(false); });
+  },
+  shopToggle: function (el) { shopCall('toggleShopping', { id: el.getAttribute('data-id') }); },
+  shopDel: function (el) { shopCall('deleteShopping', { id: el.getAttribute('data-id') }); },
+  shopClear: function () { shopCall('clearDoneShopping', {}, '已清除'); },
+  shopBuy: function (el) { var x = S.shop.filter(function (y) { return y.id === el.getAttribute('data-id'); })[0]; openMove(x.variantId, '購買補貨', x.id); },
+  newProject: function () { openProjectEditor(null); },
+  editProject: function (el) { openProjectEditor(el.getAttribute('data-id')); },
+  openProject: function (el) { pdId = el.getAttribute('data-id'); openOverlay('pdetail', renderProjectDetail); },
+  pjTab: function (el) { S.pj.tab = el.getAttribute('data-v'); render(); },
+  pjStatus: function (el) { S.pj.status = el.getAttribute('data-v'); render(); },
+  pjAlbumSort: function (el) { S.pj.albumSort = el.getAttribute('data-v'); render(); },
+  saveProject: function () { saveProjectEditor(); },
+  pfAddRow: function () { openPicker('proj'); },
+  pfAddPack: function () { openPicker('proj', null, 'pack'); },
+  pfRmRow: function (el) {
+    var i = Number(el.getAttribute('data-i')), r = PF.rows[i];
+    var go = function () { PF.rows.splice(i, 1); refreshOverlay('peditor'); };
+    if (r.deductedQty) ask({ title: '移除這個材料？', body: '這個專案已扣了 ' + fmt(r.deductedQty) + ' ' + (r.unit || '') + '，儲存後會退回庫存。', ok: '移除', danger: true }).then(function (ok) { if (ok) go(); });
+    else go();
+  },
+  pfAddTool: function () { PF.p.tools.push({ name: '', spec: '', note: '' }); refreshOverlay('peditor'); },
+  pfRmTool: function (el) { PF.p.tools.splice(Number(el.getAttribute('data-i')), 1); refreshOverlay('peditor'); },
+  copyProject: function (el) {
+    loading(true);
+    call('copyProject', { id: el.getAttribute('data-id') }).then(function (res) {
+      mergeProject(res); pdId = res.project.id; refreshOverlay('pdetail'); render();
+      toast('已複製：材料與工具設定都帶過去，但不會重複扣庫存');
+    }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+  },
+  delProject: function (el) {
+    var id = el.getAttribute('data-id'), p = projById(id);
+    ask({ title: '移到回收桶？', body: '「' + p.name + '」會移到回收桶，可以在「設定 › 回收桶」還原。已扣的庫存不會退回；若要退回，請先把狀態改成「已取消」。', ok: '移到回收桶', danger: true }).then(function (ok) {
+      if (!ok) return;
+      loading(true);
+      call('deleteProject', { id: id }).then(function (res) { mergeProject(res); closeOverlay('pdetail'); toast('已移到回收桶'); render(); })
+        .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+    });
+  },
+  restoreProject: function (el) {
+    loading(true);
+    call('restoreProject', { id: el.getAttribute('data-id') }).then(function (res) { mergeProject(res); toast('已還原「' + res.project.name + '」'); render(); })
+      .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+  },
+  purgeProject: function (el) {
+    var id = el.getAttribute('data-id'), p = projById(id);
+    ask({ title: '永久刪除？', html: '「<b>' + esc(p.name) + '</b>」的專案資料、販售紀錄和照片會被永久刪除，<b>無法還原</b>。<br>庫存紀錄會保留。', ok: '永久刪除', danger: true }).then(function (ok) {
+      if (!ok) return;
+      loading(true);
+      call('purgeProject', { id: id }).then(function () {
+        S.projects = S.projects.filter(function (x) { return x.id !== id; }); S.pm = S.pm.filter(function (x) { return x.projectId !== id; });
+        S.sales = S.sales.filter(function (x) { return x.projectId !== id; }); reindexProjects(); closeOverlay('pdetail'); toast('已永久刪除'); render();
+      }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+    });
+  },
+  newSale: function () { openOverlay('sale', renderSale); },
+  saveSale: function () {
+    var payload = { projectId: pdId, date: $('#sa_date').value, qty: $('#sa_qty').value, price: $('#sa_price').value, note: $('#sa_note').value };
+    loading(true);
+    call('saveSale', payload).then(function (s) { S.sales.push(s); reindexProjects(); closeOverlay('sale'); toast('已加入販售紀錄'); render(); })
+      .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+  },
+  delSale: function (el) {
+    var id = el.getAttribute('data-id');
+    ask({ title: '刪除這筆販售紀錄？', ok: '刪除', danger: true }).then(function (ok) {
+      if (!ok) return;
+      call('deleteSale', { id: id }).then(function () { S.sales = S.sales.filter(function (x) { return x.id !== id; }); reindexProjects(); render(); }).catch(function (e) { toast(errMsg(e), true); });
+    });
+  },
+  editBlocks: function () { openOverlay('blocks', renderBlocksEditor); },
+  blkAdd: function (el) { setPref('homeBlocks', homeBlocks().concat([el.getAttribute('data-k')])); },
+  blkRm: function (el) { var k = el.getAttribute('data-k'); setPref('homeBlocks', homeBlocks().filter(function (x) { return x !== k; })); },
+  blkMv: function (el) { var a = homeBlocks(), i = Number(el.getAttribute('data-i')), j = i + Number(el.getAttribute('data-d')), t = a[i]; a[i] = a[j]; a[j] = t; setPref('homeBlocks', a); },
+  blkReset: function () { setPref('homeBlocks', DEFAULT_BLOCKS.slice()); },
+  openStats: function () { openOverlay('stats', renderStats, true); },
+  exportReport: function () {
+    loading(true);
+    call('exportReport', { sheets: reportSheets() }).then(function (r) {
+      ask({ title: '報表已匯出', html: '已存到雲端硬碟「我的材料庫_備份」資料夾：<br><a href="' + esc(r.url) + '" target="_blank">' + esc(r.name) + '</a>　<a href="' + esc(r.downloadUrl) + '" target="_blank">下載</a>', ok: '好' });
+    }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+  },
+  openBackup: function () { BK.result = null; openOverlay('backup', renderBackup); loadBackupStatus(); },
+  clearSync: function () { S.syncError = ''; location.reload(); },
+  goProjects: function () { S.page = 'projects'; S.pj.tab = 'list'; render(); },
+  bkNow: function () {
+    bkRun('正在備份…', function () { return call('backupNow'); }).then(function (r) {
+      BK.result = '<div class="card small" style="margin-top:8px">' + ic('check') + ' 已備份：' + esc(r.name) + '</div>'; return loadBackupStatus();
+    }).catch(function () {});
+  },
+  bkExcel: function () { bkRun('正在匯出 Excel…', function () { return call('exportExcel'); }).then(function (r) { BK.result = linkOut(r); refreshOverlay('backup'); }).catch(function () {}); },
+  bkPhotos: function () { bkRun('正在打包照片（照片多時需要幾分鐘）…', function () { return call('exportPhotos'); }).then(function (r) { BK.result = linkOut(r); refreshOverlay('backup'); }).catch(function () {}); },
+  bkRestore: function (el) {
+    var id = el.getAttribute('data-id');
+    ask({ title: '還原這份備份？', html: '目前 APP 裡的資料會被<b>整個換成</b>這份備份的內容。<br>還原前會自動先備份目前的資料，萬一還原錯了還可以再換回來。', ok: '還原', danger: true }).then(function (ok) {
+      if (!ok) return;
+      bkRun('正在還原（請不要關閉畫面）…', function () { return call('restoreFromBackup', { id: id }); })
+        .then(function () { return reloadAll(); }).then(function () { BK.result = '<div class="card small" style="margin-top:8px">' + ic('check') + ' 已還原</div>'; loadBackupStatus(); toast('已還原'); }).catch(function () {});
+    });
+  },
+  lkKey: function (el) {
+    if (LK.pin.length >= 8 || LK.busy) return;
+    LK.pin += el.getAttribute('data-k'); LK.msg = ''; drawLock();
+    if (pinLen() && LK.pin.length === pinLen()) setTimeout(lkSubmit, 120);
+  },
+  lkHelp: function () { LK.help = !LK.help; drawLock(); },
+  lkDel: function () { LK.pin = LK.pin.slice(0, -1); drawLock(); },
+  lkOk: function () { lkSubmit(); },
+  lkBio: function () { bioUnlock(); },
+  demoForget: function () { try { localStorage.removeItem('ml_demo_secret_lock'); } catch (e) {} location.reload(); },
+  gApiSave: function () {
+    var u = ($('#g_api').value || '').trim();
+    if (!/^https:\/\/script\.google\.com\/(a\/[^/]+\/)?macros\/s\/[\w-]+\/exec/.test(u)) { showApiSetup('網址格式不對：要以 https://script.google.com/macros/s/ 開頭、/exec 結尾'); return; }
+    try { localStorage.setItem('ml_api', u); } catch (e) {}
+    gate('<p style="text-align:center">連線中…</p>');
+    start();
+  },
+  gApiReset: function () { showApiSetup(); },
+  gApiChange: function () {
+    ask({ title: '修改後台網址？', body: '會回到第一次使用的畫面，重新貼上網址。你的資料不受影響。', ok: '修改' }).then(function (ok) { if (ok) { setToken(''); showApiSetup(); } });
+  },
+  gPinSave: function () {
+    var c = $('#g_code').value.trim(), a = $('#g_p1').value, b = $('#g_p2').value, er = $('#g_err');
+    if (a !== b) { er.textContent = '兩次輸入的密碼不一樣'; return; }
+    er.textContent = '設定中…';
+    call('setPin', { setupCode: c, newPin: a }).then(function (x) { setToken(x.token); start(); })
+      .catch(function (e) { er.textContent = errMsg(e); });
+  },
+  lockNow: function () { setToken(''); showLock(); },
+  bioOn: function () { bioEnable(); },
+  bioOff: function () { setDevInfo(null); toast('這台裝置已停用指紋／臉部解鎖'); render(); },
+  pinSet: function () {
+    formDialog({ title: '設定 APP 密碼', ok: '設定', fields: [{ key: 'a', label: '新密碼（4～8 位數字）', type: 'pin' }, { key: 'b', label: '再輸入一次', type: 'pin' }] }).then(function (r) {
+      if (!r) return;
+      if (r.a !== r.b) { toast('兩次輸入的密碼不一樣', true); return; }
+      loading(true);
+      call('setPin', { newPin: r.a }).then(function (x) { setToken(x.token); S.lock = { enabled: true, devices: 0 }; toast('已開啟 APP 密碼'); render(); })
+        .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+    });
+  },
+  pinChange: function () {
+    formDialog({ title: '變更 APP 密碼', ok: '變更', fields: [{ key: 'o', label: '目前的密碼', type: 'pin' }, { key: 'a', label: '新密碼（' + (S.lock && S.lock.required ? 6 : 4) + '～8 位數字）', type: 'pin' }, { key: 'b', label: '再輸入一次新密碼', type: 'pin' }] }).then(function (r) {
+      if (!r) return;
+      if (r.a !== r.b) { toast('兩次輸入的新密碼不一樣', true); return; }
+      loading(true);
+      call('setPin', { oldPin: r.o, newPin: r.a }).then(function (x) { setToken(x.token); setDevInfo(null); toast('已變更密碼；指紋／臉部解鎖需要重新啟用'); render(); })
+        .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+    });
+  },
+  pinOff: function () {
+    formDialog({ title: '關閉 APP 密碼', ok: '關閉', fields: [{ key: 'o', label: '請輸入目前的密碼', type: 'pin' }] }).then(function (r) {
+      if (!r) return;
+      loading(true);
+      call('disablePin', { pin: r.o }).then(function () { S.lock = { enabled: false }; setDevInfo(null); toast('已關閉 APP 密碼'); render(); })
+        .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+    });
+  },
+  demoReset: function () { ask({ title: '重設示範資料？', body: '會清除你在示範模式新增的資料。', danger: true, ok: '重設' }).then(function (ok) { if (ok) { window.demoReset(); location.reload(); } }); }
+};
+
+document.addEventListener('click', function (e) {
+  var el = e.target.closest('[data-act]');
+  if (!el) return;
+  var a = el.getAttribute('data-act');
+  if (el.tagName === 'INPUT' && el.type === 'checkbox') { ACT[a] && ACT[a](el); return; }
+  if (el.tagName === 'A') e.preventDefault();
+  if (ACT[a]) ACT[a](el);
+});
+document.addEventListener('input', function (e) {
+  var t = e.target, b = t.getAttribute('data-bind');
+  if (b && F) {
+    var parts = b.split('.');
+    if (parts[0] === 'm') F.m[parts[1]] = t.value; else F.vs[Number(parts[1])][parts[2]] = t.value;
+    if (parts[2] === 'quantity') {
+      var span = $('#uqv_' + parts[1]), c = fConv(Number(parts[1]));
+      if (span && c) span.textContent = t.value !== '' && !isNaN(t.value) ? '≈ ' + fmt(Number(t.value) * c.f) + ' ' + c.use + ' · ' : '';
+    }
+    return;
+  }
+  if (t.id === 'q') { S.q = t.value; renderResults(); }
+  if (t.id === 'pk_q' && PK) { PK.q = t.value; renderPickerList(); }
+  if (t.id === 'pj_q') { S.pj.q = t.value; renderPjList(); }
+  if (PF) {
+    var pb = t.getAttribute('data-pb'), pr = t.getAttribute('data-pr'), pt = t.getAttribute('data-pt'), f = t.getAttribute('data-f');
+    if (pb) PF.p[pb] = t.type === 'checkbox' ? t.checked : t.value;
+    if (pr !== null && f !== 'inUnit') PF.rows[Number(pr)][f] = t.type === 'checkbox' ? t.checked : t.value;
+    if (pt !== null) PF.p.tools[Number(pt)][f] = t.value;
+  }
+  if (MV && /^mv_/.test(t.id)) { syncMV(); var pv = $('#mv_prev'); if (pv) pv.innerHTML = movePreview(); }
+  if (t.id === 'fColor') { S.f.color = t.value.trim(); renderResults(); }
+});
+document.addEventListener('change', function (e) {
+  var t = e.target;
+  if (t.id === 'sortSel') { S.sort = t.value; renderResults(); }
+  if (PF && (t.getAttribute('data-pb') || t.getAttribute('data-pr') !== null)) {
+    var pr2 = t.getAttribute('data-pr');
+    if (pr2 !== null && t.getAttribute('data-f') === 'inUnit') {
+      var row = PF.rows[Number(pr2)], xs = pfRowStock(row);
+      if (xs.c && row.inQty !== '' && !isNaN(row.inQty)) row.inQty = String(Math.round((t.value === 'use' ? Number(row.inQty) * xs.c.f : Number(row.inQty) / xs.c.f) * 10000) / 10000);
+      row.inUnit = t.value;
+    }
+    var pk = t.getAttribute('data-pb');
+    if (pr2 !== null || pk === 'status' || pk === 'asMaterial' || /Cost$/.test(pk || '')) refreshOverlay('peditor');
+  }
+  var bnd = t.getAttribute('data-bind');
+  if (F && bnd && /^(m\.unit|m\.useUnit|m\.unitFactor|v\.\d+\.unit)$/.test(bnd)) refreshOverlay('editor');
+  if (t.getAttribute('data-catphoto') && CE && t.files && t.files[0]) {
+    syncCE();
+    squareImage(t.files[0], 400).then(function (u) { CE.photo = u; refreshOverlay('catEdit'); }).catch(function (err) { toast(errMsg(err), true); });
+    return;
+  }
+  var rs = t.getAttribute('data-restore');
+  if (rs && t.files && t.files[0]) { var file = t.files[0]; t.value = ''; if (rs === 'xlsx') restoreXlsx(file); else restoreZip(file); return; }
+  var scope = t.getAttribute('data-photo');
+  if (scope && (scope === 'p' ? PF : F)) {
+    var list = photoList(scope), files = Array.prototype.slice.call(t.files || [], 0, 5 - list.length), ovk = scope === 'p' ? 'peditor' : 'editor';
+    if ((t.files || []).length > files.length) toast('照片最多 5 張，多的已略過');
+    loading(true);
+    Promise.all(files.map(resizeImage)).then(function (urls) { urls.forEach(function (u) { list.push(u); }); refreshOverlay(ovk); })
+      .catch(function (err) { toast(errMsg(err), true); }).then(function () { loading(false); });
+  }
+});
+
+/* ================= 啟動 ================= */
+function applyBootstrap(d) {
+  S.cats = d.categories; S.locs = d.locations; S.mats = d.materials; S.vars = d.variants; S.shop = d.shopping || []; S.projects = d.projects || []; S.pm = d.projectMaterials || []; S.sales = d.sales || []; reindexProjects(); S.links = d.links || {};
+  if (d.prefs && Object.keys(d.prefs).length) { P = Object.assign({}, PREF_DEFAULT, d.prefs); applyPrefs(); try { localStorage.setItem('ml_prefs', JSON.stringify(P)); } catch (e) {} }
+  reindex();
+}
+function start() {
+  if (API_MODE && !apiUrl()) { showApiSetup(); return; }
+  call('lockInfo').then(function (info) {
+    S.lock = info;
+    if (info.required && !info.enabled) throw new Error('NEED_SETUP');
+    return call('bootstrap');
+  }).then(function (d) {
+    var g = $('#gate'); if (g) g.remove();
+    applyBootstrap(d); render(); loadBackupStatus();
+  }).catch(function (e) {
+    var m = errMsg(e);
+    if (m === 'LOCKED') { setToken(''); showLock(start); return; }
+    if (m === 'NEED_SETUP') { showFirstPin(); return; }
+    if (API_MODE && !S.mats.length) { showApiSetup(m); return; }
+    showLoadError(e);
+  });
+}
+/* 第一次使用：貼上後台網址、用配對碼設定密碼 */
+function gate(html) {
+  var el = $('#gate');
+  if (!el) { el = document.createElement('div'); el.id = 'gate'; el.className = 'lockscreen'; document.body.appendChild(el); }
+  el.innerHTML = '<div class="lockbox" style="max-width:420px;text-align:left"><div style="text-align:center;font-size:2.6rem">' + ic('yarn') + '</div><h2 style="text-align:center;margin:4px 0 14px">我的材料庫</h2>' + html + '</div>';
+}
+function showApiSetup(err) {
+  gate('<p class="small">第一次使用這台裝置，請貼上 Apps Script 部署後的<b>網頁應用程式網址</b>（結尾是 /exec）。</p>' +
+    '<input class="inp" id="g_api" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(apiUrl()) + '">' +
+    (err ? '<p class="small" style="color:var(--danger)">' + esc(err) + '</p>' : '') +
+    '<button class="btn primary" style="width:100%;margin-top:12px" data-act="gApiSave">下一步</button>' +
+    '<p class="tiny muted" style="margin-top:12px">網址只會存在這台裝置上。之後如果重新部署、網址改變，可以到「設定 › 安全 › 後台網址」修改。</p>');
+}
+function showFirstPin() {
+  gate('<p class="small">請設定 APP 密碼（6～8 位數字）。之後打開 APP 都要輸入這組密碼，或用指紋／臉部解鎖。</p>' +
+    '<div class="field"><label>配對碼（10 碼英數字）</label><input class="inp" id="g_code" autocomplete="off" autocapitalize="characters" placeholder="執行 setup 後，執行紀錄裡會顯示"></div>' +
+    '<div class="field"><label>新密碼</label><input class="inp" id="g_p1" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></div>' +
+    '<div class="field"><label>再輸入一次</label><input class="inp" id="g_p2" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></div>' +
+    '<p class="small" id="g_err" style="color:var(--danger);min-height:1.2em"></p>' +
+    '<button class="btn primary" style="width:100%" data-act="gPinSave">設定密碼</button>' +
+    '<p class="tiny muted" style="margin-top:12px">找不到配對碼：打開 Apps Script 編輯器，選函式「showSetupCode」按「執行」，下方的執行紀錄就會顯示配對碼。</p>' +
+    (API_MODE ? '<p class="tiny"><a href="javascript:void 0" data-act="gApiReset">修改後台網址</a></p>' : ''));
+}
+start();
+function showLoadError(e) {
+  $('#main').innerHTML = '<div class="card empty" style="margin-top:40px"><div class="big">' + ic('alert', 'bigico') + '</div><b>載入失敗</b><br><span class="small">' + esc(errMsg(e)) + '</span><br><br>' +
+    '<span class="tiny muted">第一次使用請先在 Apps Script 編輯器執行 setup。</span><br><br><button class="btn" onclick="location.reload()">重新整理</button></div>';
+}
+})();
+</script>
+
+</body>
+</html>
