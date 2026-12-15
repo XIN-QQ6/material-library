@@ -181,6 +181,9 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:.85rem;margin-b
 .keypad .kfn.pressed{background:transparent;color:var(--primary)}
 .keypad .kfn{background:transparent;border-color:transparent;box-shadow:none;color:var(--primary)}
 .keypad .kfn svg{width:30px;height:30px}
+.icon-btn.spin .ico{animation:spin .8s linear infinite}
+.lkbio{margin:18px auto 0;display:flex;align-items:center;gap:8px;border:none;border-radius:999px;padding:10px 20px;background:var(--primary);color:#fff;font-weight:600;cursor:pointer;box-shadow:0 6px 16px color-mix(in srgb,var(--primary) 35%,transparent)}
+.lkbio svg{width:24px;height:24px}
 .lkfoot{margin-top:22px;display:flex;flex-direction:column;align-items:center;gap:10px;font-size:.85rem}
 .lkfoot a{color:var(--muted)}
 .lkok{border:none;background:var(--primary);color:#fff;border-radius:999px;padding:9px 34px;font-weight:600;cursor:pointer}
@@ -611,7 +614,8 @@ function renderHome() {
   var counts = {};
   mats.forEach(function (m) { counts[m.categoryId] = (counts[m.categoryId] || 0) + 1; });
 
-  return '<div class="topbar"><h1>' + ic('yarn', 'logoico') + '我的材料庫</h1>' + (DEMO ? '<span class="badge">示範模式</span>' : '') + '</div>' +
+  return '<div class="topbar"><h1>' + ic('yarn', 'logoico') + '我的材料庫</h1>' + (DEMO ? '<span class="badge">示範模式</span>' : '') +
+    '<button class="icon-btn" data-act="syncNow" aria-label="重新整理">' + ic('refresh') + '</button></div>' +
     '<div class="search" data-act="goSearch" style="cursor:text"><span>' + ic('search') + '</span><span class="muted">搜尋我的材料……</span></div>' +
     alertsHtml() +
     '<div class="section"><h2>' + ic('chart') + ' 統計 <a class="more" href="javascript:void 0" data-act="editBlocks">' + ic('edit') + ' 自訂</a></h2><div class="stats">' +
@@ -1589,6 +1593,21 @@ function bkRun(label, fn) {
   BK.busy = label; BK.result = null; refreshOverlay('backup');
   return fn().then(function (r) { BK.busy = ''; return r; }, function (e) { BK.busy = ''; toast(errMsg(e), true); refreshOverlay('backup'); throw e; });
 }
+/* 自動同步：切回 APP 時、以及每 30 秒，檢查另一台裝置有沒有改過資料 */
+var SYNC_BUSY_OVERLAYS = /^(editor|peditor|quick|move|sale|catEdit|ask|form|blocks|picker)/;
+var syncing = false;
+function syncCheck(force) {
+  if (syncing || !S.loaded || document.hidden || $('#lock') || $('#gate') || loadingEl) return Promise.resolve();
+  if (!force && stack.some(function (o) { return SYNC_BUSY_OVERLAYS.test(o.key); })) return Promise.resolve();
+  syncing = true;
+  return call('syncInfo').then(function (r) {
+    if (!force && r.lastChange && r.lastChange === S.lastChange) return;
+    return call('bootstrap').then(function (d) { applyBootstrap(d); render(); if (force) toast('已更新到最新資料'); });
+  }).catch(function () {}).then(function () { syncing = false; });
+}
+setInterval(function () { syncCheck(false); }, 30000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(function () { syncCheck(false); }, 400); });
+
 function reloadAll() {
   return call('bootstrap').then(function (d) { applyBootstrap(d); render(); });
 }
@@ -1644,7 +1663,17 @@ function showLock(onDone) {
   var el = $('#lock');
   if (!el) { el = document.createElement('div'); el.id = 'lock'; el.className = 'lockscreen'; document.body.appendChild(el); }
   drawLock();
+  autoBio();
 }
+/* 優先使用指紋：鎖定畫面出現、或從背景回到 APP 時，自動跳出指紋辨識（每次只自動跳一次，避免一直跳） */
+var bioTried = false;
+function autoBio() {
+  var d = devInfo();
+  if (!d || !d.credId || bioTried || document.hidden || LK.busy) return;
+  bioTried = true;
+  setTimeout(function () { if ($('#lock') && !document.hidden) bioUnlock(true); }, 250);
+}
+document.addEventListener('visibilitychange', function () { if (!document.hidden && $('#lock')) { bioTried = false; autoBio(); } });
 var LOCK_ICONS = {
   finger: '<path d="M12 11v3.2c0 2.2-.6 4.2-1.7 5.8"/><path d="M8.6 9.4A3.6 3.6 0 0 1 15.6 11v2.6c0 1.6-.2 3.1-.7 4.5"/><path d="M5.6 15.6c.4-1.4.6-2.8.6-4.3a5.8 5.8 0 0 1 9.4-4.6"/><path d="M18.2 10.3c.2.7.2 1.4.2 2.1 0 1.3-.1 2.6-.4 3.8"/><path d="M4 9.2A8.4 8.4 0 0 1 16.4 4.6"/><path d="M8.7 20.2c.8-1.4 1.3-2.9 1.4-4.5"/>',
   del: '<path d="M9 5h10.5A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/>'
@@ -1666,7 +1695,8 @@ function drawLock() {
   el.innerHTML = '<div class="lockbox">' +
     '<div class="lklogo">' + svgIcon(NAV_ICONS.library) + '</div>' +
     '<div class="lktitle">我的材料庫</div>' +
-    '<div class="lksub">' + (LK.busy ? '驗證中…' : d && d.credId ? '輸入密碼，或使用指紋／臉部解鎖' : '請輸入 APP 密碼') + '</div>' +
+    '<div class="lksub">' + (LK.busy ? '驗證中…' : LK.bioBusy ? '請按指紋或看鏡頭…' : d && d.credId ? '使用指紋／臉部解鎖，或輸入密碼' : '請輸入 APP 密碼') + '</div>' +
+    (d && d.credId ? '<button class="lkbio" data-act="lkBio">' + svgIcon(LOCK_ICONS.finger) + '<span>指紋／臉部解鎖</span></button>' : '') +
     (matchMedia('(hover: hover) and (pointer: fine)').matches ? '<div class="tiny muted" style="margin-top:2px">可以直接用鍵盤輸入數字，Enter 確定</div>' : '') +
     '<div class="pindots' + (LK.shake ? ' shake' : '') + '">' + dots + '</div>' +
     '<div class="lkmsg">' + esc(LK.msg) + '</div>' +
@@ -1720,12 +1750,19 @@ function bioSupported() {
   if (!window.PublicKeyCredential || !navigator.credentials || !PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) return Promise.resolve(false);
   return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(function () { return false; });
 }
-function bioUnlock() {
-  var d = devInfo(); if (!d || !d.credId) return;
+function bioUnlock(auto) {
+  var d = devInfo(); if (!d || !d.credId || LK.bioBusy) return;
+  LK.bioBusy = true; LK.msg = ''; drawLock();
   navigator.credentials.get({ publicKey: { challenge: rand(32), allowCredentials: [{ type: 'public-key', id: unb64u(d.credId) }], userVerification: 'required', timeout: 60000 } })
     .then(function () { LK.busy = true; drawLock(); return call('unlockDevice', { id: d.id, key: d.key }); })
-    .then(function (r) { lockDone(r.token); })
-    .catch(function (e) { LK.busy = false; LK.msg = /LOCKED|失效/.test(errMsg(e)) ? errMsg(e) : '指紋／臉部解鎖沒有成功，請輸入密碼'; drawLock(); });
+    .then(function (r) { LK.bioBusy = false; bioTried = false; lockDone(r.token); })
+    .catch(function (e) {
+      LK.busy = false; LK.bioBusy = false;
+      if (auto && e && e.name === 'NotAllowedError') { LK.msg = ''; drawLock(); return; }  // 自動跳出時按了取消：安靜地改用密碼
+      if (/失效/.test(errMsg(e))) { setDevInfo(null); LK.msg = '指紋／臉部解鎖需要重新啟用：請先用密碼解鎖，再到「設定 › 安全」按「啟用」'; }
+      else LK.msg = /LOCKED/.test(errMsg(e)) ? errMsg(e) : '沒有辨識成功，可以再按一次指紋圖示，或輸入密碼';
+      drawLock();
+    });
 }
 function bioEnable() {
   bioSupported().then(function (ok) {
@@ -2293,7 +2330,7 @@ var ACT = {
   gApiSave: function () {
     var u = ($('#g_api').value || '').trim();
     if (!/^https:\/\/script\.google\.com\/(a\/[^/]+\/)?macros\/s\/[\w-]+\/exec/.test(u)) { showApiSetup('網址格式不對：要以 https://script.google.com/macros/s/ 開頭、/exec 結尾'); return; }
-    try { localStorage.setItem('ml_api', u); } catch (e) {}
+    try { if (localStorage.getItem('ml_api') !== u) { localStorage.removeItem('ml_dev'); localStorage.removeItem('ml_pinlen'); } localStorage.setItem('ml_api', u); } catch (e) {}
     gate('<p style="text-align:center">連線中…</p>');
     start();
   },
@@ -2337,6 +2374,7 @@ var ACT = {
         .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
     });
   },
+  syncNow: function (el) { el.classList.add('spin'); syncCheck(true).then(function () { el.classList.remove('spin'); }); },
   demoReset: function () { ask({ title: '重設示範資料？', body: '會清除你在示範模式新增的資料。', danger: true, ok: '重設' }).then(function (ok) { if (ok) { window.demoReset(); location.reload(); } }); }
 };
 
@@ -2405,6 +2443,8 @@ document.addEventListener('change', function (e) {
 
 /* ================= 啟動 ================= */
 function applyBootstrap(d) {
+  S.lastChange = d.lastChange || '';
+  S.loaded = true;
   S.cats = d.categories; S.locs = d.locations; S.mats = d.materials; S.vars = d.variants; S.shop = d.shopping || []; S.projects = d.projects || []; S.pm = d.projectMaterials || []; S.sales = d.sales || []; reindexProjects(); S.links = d.links || {};
   if (d.prefs && Object.keys(d.prefs).length) { P = Object.assign({}, PREF_DEFAULT, d.prefs); applyPrefs(); try { localStorage.setItem('ml_prefs', JSON.stringify(P)); } catch (e) {} }
   reindex();
