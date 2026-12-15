@@ -176,7 +176,8 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:.85rem;margin-b
 .keypad{display:grid;grid-template-columns:repeat(3,72px);justify-content:center;gap:16px 26px}
 .keypad span{display:block}
 .keypad button{width:72px;height:72px;border-radius:50%;border:1px solid var(--line);background:var(--surface);font-size:1.65rem;font-weight:500;color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.05);transition:background .1s,transform .1s;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
-.keypad button:active{background:var(--primary);color:#fff;transform:scale(.94)}
+.keypad button:active,.keypad button.pressed{background:var(--primary);color:#fff;transform:scale(.94)}
+.keypad .kfn.pressed{background:transparent;color:var(--primary)}
 .keypad .kfn{background:transparent;border-color:transparent;box-shadow:none;color:var(--primary)}
 .keypad .kfn svg{width:30px;height:30px}
 .lkfoot{margin-top:22px;display:flex;flex-direction:column;align-items:center;gap:10px;font-size:.85rem}
@@ -766,7 +767,8 @@ function renderEditor() {
       }).join('') + '</div>' +
       '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn primary sm" data-act="sortDone">✓ 完成排序</button></div>';
   } else {
-    html += '<div class="row wrap" style="margin-bottom:10px">' + (F.vs.length > 1 ? '<button class="btn sm" data-act="sortMode">↕️ 拖動調整順序</button>' : '') +
+    html += '<div class="row wrap" style="margin-bottom:10px"><button class="btn sm" data-act="addVar">＋ 新增一個規格</button><button class="btn sm" data-act="batchVar">📋 批次新增規格</button>' +
+      (F.vs.length > 1 ? '<button class="btn sm" data-act="sortMode">↕️ 拖動調整順序</button>' : '') + '</div><div class="row wrap" style="margin-bottom:10px">' +
       '<label class="row small"><input type="checkbox" data-act="toggleAutoCode"' + (F.autoCode ? ' checked' : '') + '> 編號依順序自動排列（01、02…）</label></div>';
     html += F.vs.map(function (v, i) {
       return '<div class="vrow"><div class="vh"><span class="grow">規格 ' + (i + 1) + '</span>' +
@@ -1514,6 +1516,7 @@ function drawLock() {
     '<div class="lklogo">' + svgIcon(NAV_ICONS.library) + '</div>' +
     '<div class="lktitle">我的材料庫</div>' +
     '<div class="lksub">' + (LK.busy ? '驗證中…' : d && d.credId ? '輸入密碼，或使用指紋／臉部解鎖' : '請輸入 APP 密碼') + '</div>' +
+    (matchMedia('(hover: hover) and (pointer: fine)').matches ? '<div class="tiny muted" style="margin-top:2px">可以直接用鍵盤輸入數字，Enter 確定</div>' : '') +
     '<div class="pindots' + (LK.shake ? ' shake' : '') + '">' + dots + '</div>' +
     '<div class="lkmsg">' + esc(LK.msg) + '</div>' +
     '<div class="keypad">' + keys + '</div>' +
@@ -1524,6 +1527,21 @@ function drawLock() {
     '</div>';
   LK.shake = false;
 }
+/* 電腦鍵盤：數字鍵（含右邊數字鍵盤）輸入、Backspace 刪除、Enter 確定、Esc 清除 */
+document.addEventListener('keydown', function (e) {
+  if (!$('#lock') || e.ctrlKey || e.metaKey || e.altKey) return;
+  var k = e.key, btn = null;
+  if (/^[0-9]$/.test(k)) {
+    e.preventDefault();
+    btn = $('#lock [data-act="lkKey"][data-k="' + k + '"]');
+    ACT.lkKey({ getAttribute: function () { return k; } });
+  } else if (k === 'Backspace') { e.preventDefault(); btn = $('#lock [data-act="lkDel"]'); ACT.lkDel(); }
+  else if (k === 'Enter') { e.preventDefault(); lkSubmit(); }
+  else if (k === 'Escape') { e.preventDefault(); LK.pin = ''; drawLock(); }
+  else return;
+  btn = btn && $('#lock ' + (btn.getAttribute('data-k') !== null ? '[data-act="lkKey"][data-k="' + btn.getAttribute('data-k') + '"]' : '[data-act="lkDel"]'));
+  if (btn) { btn.classList.add('pressed'); setTimeout(function () { btn.classList.remove('pressed'); }, 120); }
+});
 function lockDone(token) {
   try { localStorage.setItem('ml_pinlen', String(LK.pin.length)); } catch (e) {}
   setToken(token); LK.busy = false;
@@ -1808,7 +1826,11 @@ var ACT = {
     if (!el.checked && F.vs.length > 1) { el.checked = true; toast('請先刪除多餘的規格，只留一個', true); return; }
     F.multi = el.checked; refreshOverlay('editor');
   },
-  addVar: function () { var v = blankVar(); v.purchaseDate = new Date().toISOString().slice(0, 10); F.vs.push(v); renumber(); refreshOverlay('editor'); },
+  addVar: function () {
+    var v = blankVar(); v.purchaseDate = new Date().toISOString().slice(0, 10); F.vs.push(v); renumber(); refreshOverlay('editor');
+    var rows = document.querySelectorAll('.overlay .vrow'), last = rows[rows.length - 1];
+    if (last) { last.scrollIntoView({ behavior: 'smooth', block: 'center' }); var nm = last.querySelector('[data-bind$=".name"]'); if (nm) setTimeout(function () { nm.focus({ preventScroll: true }); }, 350); }
+  },
   sortMode: function () { F.sortMode = true; refreshOverlay('editor'); },
   sortDone: function () { F.sortMode = false; refreshOverlay('editor'); },
   toggleAutoCode: function (el) { F.autoCode = el.checked; renumber(); refreshOverlay('editor'); },
