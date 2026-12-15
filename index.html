@@ -160,14 +160,29 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:.85rem;margin-b
 .bar .bt i{display:block;height:100%;background:var(--primary);border-radius:6px}
 .bar .bv{font-variant-numeric:tabular-nums;color:var(--muted);text-align:right;min-width:3.5em}
 .alert{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--warn);border-left:5px solid var(--warn);border-radius:12px;padding:10px 12px;margin-bottom:8px;cursor:pointer;font-size:.92rem}
-.lockscreen{position:fixed;inset:0;z-index:200;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px}
-.lockbox{width:100%;max-width:320px;text-align:center}
-.dots{display:flex;justify-content:center;gap:12px;margin:18px 0 6px}
-.dots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--primary);display:block}
-.dots i.on{background:var(--primary)}
-.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:8px}
-.keypad button{height:64px;border-radius:50%;border:none;background:var(--surface2);font-size:1.5rem;cursor:pointer;color:var(--text)}
-.keypad button:active{background:var(--primary);color:#fff}
+.lockscreen{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:24px 20px calc(24px + env(safe-area-inset-bottom));overflow:auto;
+  background:radial-gradient(130% 55% at 50% 0%, color-mix(in srgb, var(--primary) 24%, transparent), transparent 72%), var(--bg)}
+.lockbox{width:100%;max-width:300px;text-align:center}
+.lklogo{width:74px;height:74px;margin:0 auto 12px;border-radius:24px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 22px color-mix(in srgb, var(--primary) 40%, transparent)}
+.lklogo svg{width:44px;height:44px;stroke-width:1.6}
+.lktitle{font-size:1.35rem;font-weight:700;letter-spacing:1px}
+.lksub{font-size:.85rem;color:var(--muted);margin-top:4px;min-height:1.3em}
+.pindots{display:flex;justify-content:center;gap:14px;margin:26px 0 6px}
+.pindots i{width:13px;height:13px;border-radius:50%;border:1.5px solid color-mix(in srgb, var(--primary) 70%, var(--muted));display:block;transition:transform .12s,background .12s}
+.pindots i.on{background:var(--primary);border-color:var(--primary);transform:scale(1.15)}
+.pindots.shake{animation:shake .35s}
+@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.lkmsg{font-size:.82rem;color:var(--danger);min-height:1.4em;margin-bottom:10px}
+.keypad{display:grid;grid-template-columns:repeat(3,72px);justify-content:center;gap:16px 26px}
+.keypad span{display:block}
+.keypad button{width:72px;height:72px;border-radius:50%;border:1px solid var(--line);background:var(--surface);font-size:1.65rem;font-weight:500;color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.05);transition:background .1s,transform .1s;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
+.keypad button:active{background:var(--primary);color:#fff;transform:scale(.94)}
+.keypad .kfn{background:transparent;border-color:transparent;box-shadow:none;color:var(--primary)}
+.keypad .kfn svg{width:30px;height:30px}
+.lkfoot{margin-top:22px;display:flex;flex-direction:column;align-items:center;gap:10px;font-size:.85rem}
+.lkfoot a{color:var(--muted)}
+.lkok{border:none;background:var(--primary);color:#fff;border-radius:999px;padding:9px 34px;font-weight:600;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.pindots.shake{animation:none}.keypad button{transition:none}}
 .slist{display:flex;flex-direction:column;gap:6px}
 .srow{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 10px;user-select:none;-webkit-user-select:none}
 .srow .handle{touch-action:none;cursor:grab;font-size:1.3rem;color:var(--muted);padding:4px 6px;line-height:1}
@@ -1480,22 +1495,37 @@ function showLock(onDone) {
   if (!el) { el = document.createElement('div'); el.id = 'lock'; el.className = 'lockscreen'; document.body.appendChild(el); }
   drawLock();
 }
+var LOCK_ICONS = {
+  finger: '<path d="M12 11v3.2c0 2.2-.6 4.2-1.7 5.8"/><path d="M8.6 9.4A3.6 3.6 0 0 1 15.6 11v2.6c0 1.6-.2 3.1-.7 4.5"/><path d="M5.6 15.6c.4-1.4.6-2.8.6-4.3a5.8 5.8 0 0 1 9.4-4.6"/><path d="M18.2 10.3c.2.7.2 1.4.2 2.1 0 1.3-.1 2.6-.4 3.8"/><path d="M4 9.2A8.4 8.4 0 0 1 16.4 4.6"/><path d="M8.7 20.2c.8-1.4 1.3-2.9 1.4-4.5"/>',
+  del: '<path d="M9 5h10.5A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/>'
+};
+function pinLen() { try { return Number(localStorage.getItem('ml_pinlen')) || 0; } catch (e) { return 0; } }
 function drawLock() {
   var el = $('#lock'); if (!el) return;
-  var d = devInfo();
-  el.innerHTML = '<div class="lockbox"><div style="font-size:2.6rem">🧶</div><h2 style="margin:4px 0 2px">我的材料庫</h2><div class="small muted">請輸入 APP 密碼</div>' +
-    '<div class="dots">' + [0, 1, 2, 3, 4, 5, 6, 7].map(function (i) { return i < Math.max(4, LK.pin.length) ? '<i class="' + (i < LK.pin.length ? 'on' : '') + '"></i>' : ''; }).join('') + '</div>' +
-    '<div class="small" style="min-height:1.4em;color:var(--danger)">' + esc(LK.msg) + '</div>' +
-    '<div class="keypad">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'bio', '0', 'del'].map(function (k) {
-      if (k === 'bio') return d && d.credId ? '<button data-act="lkBio" title="指紋／臉部解鎖">🔐</button>' : '<span></span>';
-      if (k === 'del') return '<button data-act="lkDel">⌫</button>';
-      return '<button data-act="lkKey" data-k="' + k + '">' + k + '</button>';
-    }).join('') + '</div>' +
-    '<button class="btn primary" style="width:100%;margin-top:10px"' + (LK.pin.length >= 4 && !LK.busy ? '' : ' disabled') + ' data-act="lkOk">' + (LK.busy ? '驗證中…' : '解鎖') + '</button>' +
-    (DEMO ? '<p class="tiny muted" style="margin-top:14px">示範版忘記密碼：<a href="javascript:void 0" data-act="demoForget">按這裡關閉密碼</a></p>'
-      : '<p class="tiny muted" style="margin-top:14px">忘記密碼：在 Apps Script 編輯器執行 resetAppPin，再用新的配對碼重新設定密碼。資料不受影響。</p>') + '</div>';
+  var d = devInfo(), known = pinLen(), n = known || Math.max(6, LK.pin.length);
+  var dots = ''; for (var i = 0; i < n; i++) dots += '<i class="' + (i < LK.pin.length ? 'on' : '') + '"></i>';
+  var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'bio', '0', 'del'].map(function (k) {
+    if (k === 'bio') return d && d.credId ? '<button class="kfn" data-act="lkBio" aria-label="指紋／臉部解鎖">' + svgIcon(LOCK_ICONS.finger) + '</button>' : '<span></span>';
+    if (k === 'del') return '<button class="kfn" data-act="lkDel" aria-label="刪除">' + svgIcon(LOCK_ICONS.del) + '</button>';
+    return '<button data-act="lkKey" data-k="' + k + '">' + k + '</button>';
+  }).join('');
+  var needOk = !known && LK.pin.length >= 6;
+  el.innerHTML = '<div class="lockbox">' +
+    '<div class="lklogo">' + svgIcon(NAV_ICONS.library) + '</div>' +
+    '<div class="lktitle">我的材料庫</div>' +
+    '<div class="lksub">' + (LK.busy ? '驗證中…' : d && d.credId ? '輸入密碼，或使用指紋／臉部解鎖' : '請輸入 APP 密碼') + '</div>' +
+    '<div class="pindots' + (LK.shake ? ' shake' : '') + '">' + dots + '</div>' +
+    '<div class="lkmsg">' + esc(LK.msg) + '</div>' +
+    '<div class="keypad">' + keys + '</div>' +
+    '<div class="lkfoot">' + (needOk ? '<button class="lkok" data-act="lkOk">確定</button>' : '') +
+      '<a href="javascript:void 0" data-act="lkHelp">忘記密碼？</a></div>' +
+    (LK.help ? '<p class="tiny muted" style="margin:8px 0 0">' + (DEMO ? '示範版：<a href="javascript:void 0" data-act="demoForget">按這裡關閉密碼</a>'
+      : '打開 Apps Script 編輯器，執行 resetAppPin，再用新的配對碼重新設定密碼。資料不受影響。') + '</p>' : '') +
+    '</div>';
+  LK.shake = false;
 }
 function lockDone(token) {
+  try { localStorage.setItem('ml_pinlen', String(LK.pin.length)); } catch (e) {}
   setToken(token); LK.busy = false;
   var el = $('#lock'); if (el) el.remove();
   var f = LK.onDone; LK.onDone = null; if (f) f();
@@ -1504,7 +1534,12 @@ function lkSubmit() {
   if (LK.pin.length < 4 || LK.busy) return;
   LK.busy = true; drawLock();
   call('unlock', { pin: LK.pin }).then(function (r) { lockDone(r.token); })
-    .catch(function (e) { LK.busy = false; LK.pin = ''; LK.msg = errMsg(e); drawLock(); });
+    .catch(function (e) {
+      LK.busy = false; LK.pin = ''; LK.msg = errMsg(e); LK.shake = true;
+      if (/錯誤/.test(LK.msg) && pinLen()) { try { localStorage.removeItem('ml_pinlen'); } catch (x) {} }
+      if (navigator.vibrate) try { navigator.vibrate(120); } catch (x) {}
+      drawLock();
+    });
 }
 function b64u(buf) { return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 function unb64u(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
@@ -2023,7 +2058,12 @@ var ACT = {
         .then(function () { return reloadAll(); }).then(function () { BK.result = '<div class="card small" style="margin-top:8px">✅ 已還原</div>'; loadBackupStatus(); toast('已還原'); }).catch(function () {});
     });
   },
-  lkKey: function (el) { if (LK.pin.length < 8 && !LK.busy) { LK.pin += el.getAttribute('data-k'); LK.msg = ''; drawLock(); } },
+  lkKey: function (el) {
+    if (LK.pin.length >= 8 || LK.busy) return;
+    LK.pin += el.getAttribute('data-k'); LK.msg = ''; drawLock();
+    if (pinLen() && LK.pin.length === pinLen()) setTimeout(lkSubmit, 120);
+  },
+  lkHelp: function () { LK.help = !LK.help; drawLock(); },
   lkDel: function () { LK.pin = LK.pin.slice(0, -1); drawLock(); },
   lkOk: function () { lkSubmit(); },
   lkBio: function () { bioUnlock(); },
