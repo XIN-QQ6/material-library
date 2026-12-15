@@ -862,11 +862,11 @@ function renderEditor() {
   var m = F.m, v0 = F.vs[0];
   var unitList = '<datalist id="unitList">' + UNITS.map(function (u) { return '<option value="' + u + '">'; }).join('') + '</datalist>';
   var html = head(F.id ? '編輯材料' : '完整新增') + unitList +
-    fld('材料名稱', inp('m.name', m.name, 'placeholder="例如：四股毛線－蘇禾"'), true) +
+    fld('材料名稱', inp('m.name', m.name), true) +
     '<div class="cols2">' +
       fld('分類', '<select class="inp" data-bind="m.categoryId">' + opt(S.cats, m.categoryId, '（未分類）') + '</select>') +
       fld('存放位置', '<select class="inp" data-bind="m.locationId">' + opt(S.locs, m.locationId, '（未指定）') + '</select>') +
-      fld('品牌', inp('m.brand', m.brand)) + fld('規格', inp('m.spec', m.spec, 'placeholder="例如：4股 / 50g"')) +
+      fld('品牌', inp('m.brand', m.brand)) + fld('規格', inp('m.spec', m.spec, 'placeholder="4股"')) +
       fld('庫存單位（購買時的單位）', inp('m.unit', m.unit, 'list="unitList" placeholder="球、卷、包…"')) +
       fld('使用單位（選填）', inp('m.useUnit', m.useUnit, 'list="unitList" placeholder="例如：克、公分、支"')) +
       (m.useUnit ? fld('換算：1 ' + esc(m.unit || '庫存單位') + ' ＝ 幾 ' + esc(m.useUnit) + '？', inp('m.unitFactor', m.unitFactor, 'type="number" step="any" min="0" inputmode="decimal" placeholder="例如：50"'), true) : '') +
@@ -1022,7 +1022,7 @@ var Q = null;
 function renderQuick() {
   return head('' + ic('bolt') + ' 快速新增') +
     '<datalist id="unitList2">' + UNITS.map(function (u) { return '<option value="' + u + '">'; }).join('') + '</datalist>' +
-    fld('材料名稱', '<input class="inp" id="qa_name" value="' + esc(Q.name) + '" placeholder="例如：金色毛根">', true) +
+    fld('材料名稱', '<input class="inp" id="qa_name" value="' + esc(Q.name) + '">', true) +
     fld('分類', '<select class="inp" id="qa_cat">' + opt(S.cats, Q.categoryId, '（未分類）') + '</select>') +
     '<div class="cols2">' + fld('數量', '<input class="inp" id="qa_qty" type="number" step="any" min="0" inputmode="decimal" value="' + esc(Q.quantity) + '">') +
     fld('單位', '<input class="inp" id="qa_unit" list="unitList2" value="' + esc(Q.unit) + '" placeholder="支、卷…">') + '</div>' +
@@ -1360,7 +1360,7 @@ function renderProjectEditor() {
   var total = est + packAll + (Number(p.laborCost) || 0) + (Number(p.otherCost) || 0);
   return head(PF.id ? '編輯專案' : '新增專案') +
     '<datalist id="toolList">' + TOOLS.map(function (t) { return '<option value="' + t + '">'; }).join('') + '</datalist>' +
-    fld('專案名稱', '<input class="inp" data-pb="name" value="' + esc(p.name) + '" placeholder="例如：粉色小兔吊飾">', true) +
+    fld('專案名稱', '<input class="inp" data-pb="name" value="' + esc(p.name) + '">', true) +
     '<div class="cols2">' +
       fld('專案狀態', '<select class="inp" data-pb="status">' + PSTATUS.map(function (s) { return '<option' + (s === p.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>') +
       fld('製作數量（件）', '<input class="inp" type="number" min="0" step="any" data-pb="qty" value="' + esc(p.qty) + '">') +
