@@ -1343,7 +1343,6 @@ function projCostAndRest(p, c, sales, prod, n) { return '' +
       '<dl class="kv" style="margin-top:10px">' + kv('已售', fmt(c.sold) + ' 件' + (c.gifted ? '，送出 ' + fmt(c.gifted) + ' 件' : '') + (p.qty !== '' ? '，剩 ' + fmt(c.left) + ' 件' : '')) + kv('販售收入', money(c.income)) +
       '<dt>利潤</dt><dd><b style="color:' + (c.profit >= 0 ? 'var(--ok)' : 'var(--danger)') + '">' + money(Math.round(c.profit * 100) / 100) + '</b> <span class="tiny muted">＝收入－每件成本×已售</span></dd></dl></div></div>' +
     giftSection(p, c) +
-    (p.process ? '<div class="section"><h2>' + ic('note') + ' 製作過程</h2><div class="card" style="white-space:pre-wrap">' + esc(p.process) + '</div></div>' : '') +
     '<div class="row wrap actbar" style="justify-content:space-between">' + (p.deletedAt
       ? '<button class="btn" data-act="restoreProject" data-id="' + p.id + '">' + ic('undo') + ' 還原</button>'
       : '<button class="btn danger" data-act="delProject" data-id="' + p.id + '">' + ic('trash') + ' 刪除</button><span class="row"><button class="btn" data-act="copyProject" data-id="' + p.id + '">' + ic('copy') + ' 複製</button><button class="btn primary" data-act="editProject" data-id="' + p.id + '">' + ic('edit') + ' 編輯</button></span>') + '</div>';
@@ -1433,7 +1432,6 @@ function renderProjectEditor() {
       fld('其他包裝費', '<input class="inp" type="number" step="any" min="0" data-pb="packCost" value="' + esc(p.packCost) + '" placeholder="材料庫以外">') +
       fld('其他費用', '<input class="inp" type="number" step="any" min="0" data-pb="otherCost" value="' + esc(p.otherCost) + '">') + '</div>' +
       '<div class="card small" id="pf_total">材料 ' + money(Math.round(est * 100) / 100) + ' ＋ 包裝 ' + money(Math.round(packAll * 100) / 100) + ' ＋ 人工 ' + money(Math.round(labor * 100) / 100) + ' ＋ 其他 ' + money(p.otherCost || 0) + ' ＝ <b>預估總成本 ' + money(Math.round(total * 100) / 100) + '</b></div></div>' +
-    fld('製作過程', '<textarea class="inp" data-pb="process" rows="4">' + esc(p.process) + '</textarea>') +
     fld('備註', '<textarea class="inp" data-pb="notes">' + esc(p.notes) + '</textarea>') +
     '<div class="row" style="justify-content:flex-end;gap:10px;position:sticky;bottom:0;background:var(--bg);padding:10px 0"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="saveProject">' + ic('save') + ' 儲存</button></div>';
 }
