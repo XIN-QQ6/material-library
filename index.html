@@ -182,7 +182,7 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:.85rem;margin-b
   <div id="main"><div class="empty"><div class="spinner" style="margin:60px auto"></div>載入中…</div></div>
 </div>
 <nav class="nav"><div class="in" id="nav"></div></nav>
-<script>window.API_MODE=true;</script>
+<script>window.API_MODE=true;if("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("sw.js").catch(function(){});}</script>
 <script>
 (function () {
 'use strict';
