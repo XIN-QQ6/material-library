@@ -1595,7 +1595,9 @@ var lastHidden = 0;
 document.addEventListener('visibilitychange', function () {
   if (document.hidden) { lastHidden = Date.now(); return; }
   if (!S.lock || !S.lock.enabled || !TOKEN || $('#lock')) return;
-  var lim = { open: 0, m5: 5 * 60000, m30: 30 * 60000 }[P.lockAfter || 'open'];
+  // open＝只有重新開啟 APP（完全關掉再開）才上鎖；切到別的 APP 再回來不會上鎖
+  var lim = { open: Infinity, m1: 60000, m5: 5 * 60000, m30: 30 * 60000 }[P.lockAfter || 'open'];
+  if (lim === undefined) lim = Infinity;
   if (lastHidden && Date.now() - lastHidden >= lim) { setToken(''); showLock(); }
 });
 function renderSecurity() {
@@ -1603,7 +1605,7 @@ function renderSecurity() {
   return '<div class="section"><h2>🔒 安全</h2><div class="card">' +
     (on
       ? '<div class="setrow" style="cursor:default"><span class="grow">APP 密碼</span><span class="badge" style="background:var(--primary);color:#fff">已開啟</span></div>' +
-        '<div class="setrow" style="cursor:default"><span class="grow">自動上鎖</span>' + seg('lockAfter', [['open', '每次開啟'], ['m5', '離開 5 分'], ['m30', '離開 30 分']]) + '</div>' +
+        '<div class="setrow" style="cursor:default;flex-wrap:wrap"><span class="grow">自動上鎖<div class="tiny muted">切到別的 APP 多久後要重新解鎖</div></span>' + seg('lockAfter', [['m1', '1 分鐘'], ['m5', '5 分鐘'], ['m30', '30 分鐘'], ['open', '只在重開時']]) + '</div>' +
         '<div class="setrow" style="cursor:default"><span class="grow">指紋／臉部解鎖<div class="tiny muted">' + (d ? '這台裝置已啟用' : '只對這台裝置有效') + '</div></span>' +
           (d ? '<button class="btn sm" data-act="bioOff">停用</button>' : '<button class="btn sm" data-act="bioOn">啟用</button>') + '</div>' +
         '<div class="setrow" data-act="lockNow"><span>🔒</span><span class="grow">立即上鎖</span></div>' +
