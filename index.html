@@ -1573,9 +1573,13 @@ function renderBackup() {
       '<button class="btn"' + dis + ' data-act="bkPhotos">' + ic('image') + ' 匯出照片（壓縮檔）</button></div>' +
       '<p class="tiny muted">Excel 資料和照片分開打包，檔案會存在雲端硬碟，也可以下載到自己的電腦保存。</p></div>' +
     '<div class="section"><h2>從雲端備份還原</h2>' + ((b.backups || []).length ? '<div class="card list">' + b.backups.slice(0, 10).map(function (x) {
-      return '<div class="li" style="cursor:default"><div class="grow">' + esc(x.date.slice(0, 16).replace('T', ' ')) + '<div class="tiny muted">' + esc(x.note || x.name) + '</div></div>' +
+      return '<div class="li" style="cursor:default"><div class="grow">' + esc(x.name) + '<div class="tiny muted">' + esc(x.note || '') + '</div></div>' +
         '<button class="btn sm"' + dis + ' data-act="bkRestore" data-id="' + esc(x.id) + '">還原</button></div>';
     }).join('') + '</div>' : '<div class="card muted small">' + (DEMO ? '示範版沒有雲端備份' : '還沒有備份，可以按「立即備份」') + '</div>') + '</div>' +
+    '<div class="section"><h2>用備份檔網址還原</h2>' +
+      '<p class="small muted" style="margin-top:0">在雲端硬碟打開那份備份試算表，複製瀏覽器上方的網址貼在這裡。</p>' +
+      '<div class="row"><input class="inp grow" id="bk_url" placeholder="https://docs.google.com/spreadsheets/d/…"' + (DEMO ? ' disabled' : '') + '>' +
+      '<button class="btn"' + dis + ' data-act="bkRestoreUrl">還原</button></div></div>' +
     '<div class="section"><h2>從自己保存的檔案還原</h2>' +
       '<p class="small muted" style="margin-top:0">適合換新帳號，或用自己保留的備份檔還原。先還原 Excel 資料，再還原照片。還原前，系統會自動先備份目前的資料。</p>' +
       '<div class="row wrap"><label class="btn' + (DEMO ? '' : '') + '"' + (DEMO ? ' style="opacity:.5;pointer-events:none"' : '') + '>' + ic('sheet') + ' 選擇 Excel 備份檔<input type="file" accept=".xlsx" hidden data-restore="xlsx"></label>' +
@@ -2257,6 +2261,11 @@ var ACT = {
   },
   bkExcel: function () { bkRun('正在匯出 Excel…', function () { return call('exportExcel'); }).then(function (r) { BK.result = linkOut(r); refreshOverlay('backup'); }).catch(function () {}); },
   bkPhotos: function () { bkRun('正在打包照片（照片多時需要幾分鐘）…', function () { return call('exportPhotos'); }).then(function (r) { BK.result = linkOut(r); refreshOverlay('backup'); }).catch(function () {}); },
+  bkRestoreUrl: function () {
+    var u = ($('#bk_url').value || '').trim(), m = u.match(/\/d\/([\w-]{20,})/) || u.match(/^([\w-]{20,})$/);
+    if (!m) { toast('網址格式不對，請貼上試算表的網址', true); return; }
+    ACT.bkRestore({ getAttribute: function () { return m[1]; } });
+  },
   bkRestore: function (el) {
     var id = el.getAttribute('data-id');
     ask({ title: '還原這份備份？', html: '目前 APP 裡的資料會被<b>整個換成</b>這份備份的內容。<br>還原前會自動先備份目前的資料，萬一還原錯了還可以再換回來。', ok: '還原', danger: true }).then(function (ok) {
