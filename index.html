@@ -1115,6 +1115,7 @@ function renderSettings() {
       '<div class="setrow" style="cursor:default"><span class="grow">字型</span>' + seg('ff', [['system', '系統預設'], ['app', 'APP 字型']]) + '</div>' +
       '<div class="setrow" style="cursor:default"><span class="grow">字體大小</span>' + seg('font', [['s', '小'], ['m', '中'], ['l', '大'], ['xl', '特大']]) + '</div>' +
       '<div class="setrow" style="cursor:default"><span class="grow">列表密度</span>' + seg('density', [['compact', '緊湊'], ['normal', '標準'], ['comfy', '寬鬆']]) + '</div>' +
+      '<div class="setrow" data-act="setRate"><span class="grow">預設時薪</span><span class="muted">' + (P.hourlyRate !== undefined && P.hourlyRate !== '' ? money(P.hourlyRate) + '／小時' : '未設定') + ' ›</span></div>' +
       '<div class="setrow" style="cursor:default"><span class="grow">照片畫質</span>' + seg('quality', [['low', '省空間'], ['std', '標準'], ['high', '高畫質']]) + '</div>' +
     '</div></div>' +
     '<div class="section"><h2>' + ic('folder') + ' 管理</h2><div class="card">' +
@@ -1324,7 +1325,7 @@ function matTable(p, rows, title, empty) {
 }
 function projCostAndRest(p, c, sales, prod, n) { return '' +
     '<div class="section"><h2>' + ic('coin') + ' 成本</h2><div class="card"><dl class="kv">' + kv('材料成本', money(Math.round(c.mat * 100) / 100)) + kv('包裝成本', money(Math.round(c.pack * 100) / 100) + (c.packRows && Number(p.packCost) ? '（材料庫 ' + money(Math.round(c.packRows * 100) / 100) + '＋其他 ' + money(p.packCost) + '）' : '')) +
-      kv('人工成本', money(p.laborCost || 0)) + kv('其他費用', money(p.otherCost || 0)) +
+      kv('人工成本', money(p.laborCost || 0) + (p.laborMode === 'hours' && p.laborHours !== '' ? '（' + fmt(p.laborHours) + ' 小時 × ' + money(p.laborRate || 0) + '）' : '')) + kv('其他費用', money(p.otherCost || 0)) +
       '<dt><b>總成本</b></dt><dd><b>' + money(Math.round(c.total * 100) / 100) + '</b>' + (c.estimate ? ' <span class="tiny muted">（預估）</span>' : '') + '</dd>' +
       (n > 1 ? kv('每件成本', money(Math.round(c.unit * 100) / 100)) : '') + '</dl>' +
       '<p class="tiny muted" style="margin:8px 0 0">' + (c.estimate ? '尚未完成：未確認的材料用目前平均成本預估。' : '已完成：保存當時的成本快照，之後材料價格變動不會改到這裡。') + '</p></div></div>' +
@@ -1349,12 +1350,13 @@ function openProjectEditor(id) {
     try { tools = JSON.parse(p.tools || '[]'); } catch (e) {}
     PF = { id: p.id, base: p.updatedAt, req: uid(),
       p: { name: p.name, status: p.status, startDate: p.startDate, endDate: p.endDate, qty: p.qty === '' ? '' : String(p.qty), photos: photosOf(p).slice(), tools: tools,
-        packCost: p.packCost === '' ? '' : String(p.packCost), laborCost: p.laborCost === '' ? '' : String(p.laborCost), otherCost: p.otherCost === '' ? '' : String(p.otherCost),
+        packCost: p.packCost === '' ? '' : String(p.packCost), laborCost: p.laborCost === '' ? '' : String(p.laborCost),
+        laborMode: p.laborMode || '', laborHours: p.laborHours === '' ? '' : String(p.laborHours), laborRate: p.laborRate === '' ? '' : String(p.laborRate), otherCost: p.otherCost === '' ? '' : String(p.otherCost),
         process: p.process, notes: p.notes, asMaterial: !!p.asMaterial, asMaterialCategoryId: p.asMaterialCategoryId, producedMaterialId: p.producedMaterialId },
       rows: (PMBY[p.id] || []).map(function (r) { return { id: r.id, kind: r.kind || '', variantId: r.variantId, inQty: String(r.qty), inUnit: '', confirmed: !!r.confirmed, deductedQty: Number(r.deductedQty) || 0, note: r.note, materialName: r.materialName, variantName: r.variantName, unit: r.unit }; }) };
   } else {
     PF = { id: '', base: '', req: uid(), rows: [],
-      p: { name: '', status: '尚未開始', startDate: localDay(), endDate: '', qty: '1', photos: [], tools: [], packCost: '', laborCost: '', otherCost: '', process: '', notes: '', asMaterial: false, asMaterialCategoryId: '' } };
+      p: { name: '', status: '尚未開始', startDate: localDay(), endDate: '', qty: '1', photos: [], tools: [], packCost: '', laborCost: '', laborMode: 'hours', laborHours: '', laborRate: P.hourlyRate ? String(P.hourlyRate) : '', otherCost: '', process: '', notes: '', asMaterial: false, asMaterialCategoryId: '' } };
   }
   openOverlay('peditor', renderProjectEditor, true);
 }
@@ -1383,7 +1385,8 @@ function renderProjectEditor() {
   var rowsHtml = '', packHtml = '';
   PF.rows.forEach(function (r, i) { if (r.kind === 'pack') packHtml += rowHtml(r, i); else rowsHtml += rowHtml(r, i); });
   var packAll = estPack + (Number(p.packCost) || 0);
-  var total = est + packAll + (Number(p.laborCost) || 0) + (Number(p.otherCost) || 0);
+  var labor = p.laborMode === 'hours' ? (Number(p.laborHours) || 0) * (Number(p.laborRate) || 0) : (Number(p.laborCost) || 0);
+  var total = est + packAll + labor + (Number(p.otherCost) || 0);
   return head(PF.id ? '編輯專案' : '新增專案') +
     '<datalist id="toolList">' + TOOLS.map(function (t) { return '<option value="' + t + '">'; }).join('') + '</datalist>' +
     fld('專案名稱', '<input class="inp" data-pb="name" value="' + esc(p.name) + '">', true) +
@@ -1407,11 +1410,20 @@ function renderProjectEditor() {
         '<div class="field"><input class="inp" data-pt="' + i + '" data-f="spec" value="' + esc(t.spec) + '" placeholder="尺寸／規格"></div>' +
         '<div class="field row"><input class="inp" data-pt="' + i + '" data-f="note" value="' + esc(t.note) + '" placeholder="備註"><button class="btn ghost sm" data-act="pfRmTool" data-i="' + i + '">' + ic('trash') + '</button></div></div>';
     }).join('') + '<button class="btn sm" data-act="pfAddTool">' + ic('plus') + ' 新增工具</button></div>' +
-    '<div class="section"><h2>' + ic('coin') + ' 其他成本</h2><div class="cols3">' +
+    '<div class="section"><h2>' + ic('coin') + ' 其他成本</h2>' +
+      '<div class="field"><label class="row" style="justify-content:space-between">人工成本<span class="seg">' +
+        '<button class="' + (p.laborMode === 'hours' ? 'on' : '') + '" data-act="pfLaborMode" data-v="hours">用時數</button>' +
+        '<button class="' + (p.laborMode !== 'hours' ? 'on' : '') + '" data-act="pfLaborMode" data-v="">填金額</button></span></label>' +
+      (p.laborMode === 'hours'
+        ? '<div class="cols2"><div class="field"><label>時數（小時）</label><input class="inp" type="number" step="any" min="0" inputmode="decimal" data-pb="laborHours" value="' + esc(p.laborHours) + '" placeholder="1.5"></div>' +
+            '<div class="field"><label>時薪</label><input class="inp" type="number" step="any" min="0" inputmode="decimal" data-pb="laborRate" value="' + esc(p.laborRate) + '" placeholder="' + (P.hourlyRate ? esc(P.hourlyRate) : '到設定填預設時薪') + '"></div></div>' +
+          '<div class="row wrap" style="margin-top:-4px"><button class="btn sm" data-act="pfAddHours" data-h="0.5">' + ic('plus') + ' 30 分鐘</button><button class="btn sm" data-act="pfAddHours" data-h="1">' + ic('plus') + ' 1 小時</button>' +
+          '<span class="small muted grow" style="text-align:right">＝ ' + money(Math.round(labor * 100) / 100) + '</span></div>'
+        : '<input class="inp" type="number" step="any" min="0" data-pb="laborCost" value="' + esc(p.laborCost) + '">') + '</div>' +
+      '<div class="cols2">' +
       fld('其他包裝費', '<input class="inp" type="number" step="any" min="0" data-pb="packCost" value="' + esc(p.packCost) + '" placeholder="材料庫以外">') +
-      fld('人工成本', '<input class="inp" type="number" step="any" min="0" data-pb="laborCost" value="' + esc(p.laborCost) + '">') +
       fld('其他費用', '<input class="inp" type="number" step="any" min="0" data-pb="otherCost" value="' + esc(p.otherCost) + '">') + '</div>' +
-      '<div class="card small" id="pf_total">材料 ' + money(Math.round(est * 100) / 100) + ' ＋ 包裝 ' + money(Math.round(packAll * 100) / 100) + ' ＋ 人工 ' + money(p.laborCost || 0) + ' ＋ 其他 ' + money(p.otherCost || 0) + ' ＝ <b>預估總成本 ' + money(Math.round(total * 100) / 100) + '</b></div></div>' +
+      '<div class="card small" id="pf_total">材料 ' + money(Math.round(est * 100) / 100) + ' ＋ 包裝 ' + money(Math.round(packAll * 100) / 100) + ' ＋ 人工 ' + money(Math.round(labor * 100) / 100) + ' ＋ 其他 ' + money(p.otherCost || 0) + ' ＝ <b>預估總成本 ' + money(Math.round(total * 100) / 100) + '</b></div></div>' +
     fld('製作過程', '<textarea class="inp" data-pb="process" rows="4">' + esc(p.process) + '</textarea>') +
     fld('備註', '<textarea class="inp" data-pb="notes">' + esc(p.notes) + '</textarea>') +
     '<div class="row" style="justify-content:flex-end;gap:10px;position:sticky;bottom:0;background:var(--bg);padding:10px 0"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="saveProject">' + ic('save') + ' 儲存</button></div>';
@@ -1550,12 +1562,11 @@ function renderStats() {
       '<p class="tiny muted">庫存價值＝各規格數量 × 平均成本。沒有填價格的材料不計入。</p></div>' +
     '<div class="section"><h2>E. 每月作品製作數量（近 12 個月）</h2><div class="card">' + bars(d.md.map(function (x) { return { label: x.label, value: x.value }; }), function (v) { return v + ' 個專案'; }) + '</div>' +
       '<p class="tiny muted">依完成日期統計「已完成」的專案。</p></div>' +
-    '<div class="section"><h2>F. 作品專案成本統計</h2>' + (d.pr.length ? '<div class="stats" style="margin-bottom:10px">' + stat(m2(tot.total), '總成本') + stat(m2(tot.income), '販售收入') +
+    '<div class="section"><h2>F. 作品專案成本統計</h2>' + (d.pr.length ? '<div class="stats" style="margin-bottom:10px">' + stat(m2(tot.total), '總成本') + stat(fmt(d.pr.reduce(function (h, x) { return h + (x.p.laborMode === 'hours' ? Number(x.p.laborHours) || 0 : 0); }, 0)) + ' 時', '總工時') + stat(m2(tot.income), '販售收入') +
       stat(m2(tot.profit), '利潤', tot.profit < 0 ? 'style="color:var(--danger)"' : '') + '</div>' +
-      '<div class="tablewrap"><table class="t" style="min-width:640px"><thead><tr><th>作品</th><th>完成日</th><th class="num">數量</th><th class="num">總成本</th><th class="num">每件成本</th><th class="num">已售</th><th class="num">收入</th><th class="num">利潤</th></tr></thead><tbody>' +
+      '<div class="tablewrap"><table class="t" style="min-width:640px"><thead><tr><th>作品</th><th>完成日</th><th class="num">數量</th><th class="num">總成本</th><th class="num">每件成本</th><th class="num">工時</th><th class="num">已售</th><th class="num">收入</th><th class="num">利潤</th></tr></thead><tbody>' +
       d.pr.map(function (x) {
-        return '<tr data-act="openProject" data-id="' + x.p.id + '"><td>' + esc(x.p.name) + '</td><td>' + esc(x.p.endDate) + '</td><td class="num">' + fmt(x.p.qty) + '</td><td class="num">' + m2(x.c.total) + '</td><td class="num">' + m2(x.c.unit) +
-          '</td><td class="num">' + fmt(x.c.sold) + '</td><td class="num">' + m2(x.c.income) + '</td><td class="num" style="color:' + (x.c.profit < 0 ? 'var(--danger)' : 'var(--ok)') + '">' + m2(x.c.profit) + '</td></tr>';
+        return '<tr data-act="openProject" data-id="' + x.p.id + '"><td>' + esc(x.p.name) + '</td><td>' + esc(x.p.endDate) + '</td><td class="num">' + fmt(x.p.qty) + '</td><td class="num">' + m2(x.c.total) + '</td><td class="num">' + m2(x.c.unit) + '</td><td class="num">' + (x.p.laborMode === 'hours' && x.p.laborHours !== '' ? fmt(x.p.laborHours) + ' 時' : '—') + '</td><td class="num">' + fmt(x.c.sold) + '</td><td class="num">' + m2(x.c.income) + '</td><td class="num" style="color:' + (x.c.profit < 0 ? 'var(--danger)' : 'var(--ok)') + '">' + m2(x.c.profit) + '</td></tr>';
       }).join('') + '</tbody></table></div><p class="tiny muted">只統計「已完成」的專案，使用完成時保存的成本快照。</p>'
       : '<div class="card muted small">還沒有已完成的作品專案</div>') + '</div>';
 }
@@ -1565,9 +1576,9 @@ function reportSheets() {
     { name: 'A_材料分類', rows: [['分類', '材料數']].concat(d.cs.map(function (x) { return [x.label, x.count]; })).concat([['合計', d.mats]]) },
     { name: 'C_庫存價值', rows: [['分類', '庫存價值']].concat(d.cs.map(function (x) { return [x.label, Math.round(x.value * 100) / 100]; })).concat([['合計', Math.round(d.value * 100) / 100]]) },
     { name: 'E_每月作品數', rows: [['月份', '完成專案數', '製作件數']].concat(d.md.map(function (x) { return [x.label, x.value, x.qty]; })) },
-    { name: 'F_專案成本', rows: [['作品', '完成日', '數量', '材料成本', '包裝', '人工', '其他', '總成本', '每件成本', '已售', '收入', '利潤']].concat(d.pr.map(function (x) {
+    { name: 'F_專案成本', rows: [['作品', '完成日', '數量', '材料成本', '包裝', '人工', '工時', '時薪', '其他', '總成本', '每件成本', '已售', '收入', '利潤']].concat(d.pr.map(function (x) {
       var r2 = function (n) { return Math.round((Number(n) || 0) * 100) / 100; };
-      return [x.p.name, x.p.endDate, Number(x.p.qty) || 0, r2(x.c.mat), r2(x.c.pack), r2(x.p.laborCost), r2(x.p.otherCost), r2(x.c.total), r2(x.c.unit), x.c.sold, r2(x.c.income), r2(x.c.profit)];
+      return [x.p.name, x.p.endDate, Number(x.p.qty) || 0, r2(x.c.mat), r2(x.c.pack), r2(x.p.laborCost), x.p.laborMode === 'hours' ? r2(x.p.laborHours) : '', x.p.laborMode === 'hours' ? r2(x.p.laborRate) : '', r2(x.p.otherCost), r2(x.c.total), r2(x.c.unit), x.c.sold, r2(x.c.income), r2(x.c.profit)];
     })) }
   ];
 }
@@ -2255,6 +2266,20 @@ var ACT = {
   saveProject: function () { saveProjectEditor(); },
   pfAddRow: function () { openPicker('proj'); },
   pfAddPack: function () { openPicker('proj', null, 'pack'); },
+  pfLaborMode: function (el) {
+    PF.p.laborMode = el.getAttribute('data-v');
+    if (PF.p.laborMode === 'hours' && PF.p.laborRate === '' && P.hourlyRate) PF.p.laborRate = String(P.hourlyRate);
+    refreshOverlay('peditor');
+  },
+  pfAddHours: function (el) {
+    PF.p.laborHours = String(Math.round(((Number(PF.p.laborHours) || 0) + Number(el.getAttribute('data-h'))) * 100) / 100);
+    if (PF.p.laborRate === '' && P.hourlyRate) PF.p.laborRate = String(P.hourlyRate);
+    refreshOverlay('peditor');
+  },
+  setRate: function () {
+    formDialog({ title: '預設時薪', ok: '儲存', fields: [{ key: 'r', label: '每小時多少錢', value: P.hourlyRate || '', placeholder: '150', hint: '只會帶入「之後新增」的專案；已經存下來的專案保留當時的時薪。' }] })
+      .then(function (r) { if (!r) return; var v = r.r.trim(); if (v !== '' && (isNaN(v) || Number(v) < 0)) { toast('請輸入數字', true); return; } setPref('hourlyRate', v === '' ? '' : Number(v)); toast('已儲存'); });
+  },
   pfRmRow: function (el) {
     var i = Number(el.getAttribute('data-i')), r = PF.rows[i];
     var go = function () { PF.rows.splice(i, 1); refreshOverlay('peditor'); };
@@ -2447,7 +2472,7 @@ document.addEventListener('change', function (e) {
       row.inUnit = t.value;
     }
     var pk = t.getAttribute('data-pb');
-    if (pr2 !== null || pk === 'status' || pk === 'asMaterial' || /Cost$/.test(pk || '')) refreshOverlay('peditor');
+    if (pr2 !== null || pk === 'status' || pk === 'asMaterial' || /Cost$|laborHours|laborRate/.test(pk || '')) refreshOverlay('peditor');
   }
   var bnd = t.getAttribute('data-bind');
   if (F && bnd && /^(m\.unit|m\.useUnit|m\.unitFactor|v\.\d+\.unit)$/.test(bnd)) refreshOverlay('editor');
