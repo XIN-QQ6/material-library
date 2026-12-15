@@ -728,16 +728,42 @@ function renderResults() {
       }).join('') + '</tbody></table></div>';
     return;
   }
-  var map = {}, order = [];
-  rows.forEach(function (r) { if (!map[r.m.id]) { map[r.m.id] = { m: r.m, vs: [] }; order.push(r.m.id); } map[r.m.id].vs.push(r.v); });
+  /* 搜尋到的是「顏色／規格」時，直接顯示顏色卡片；搜尋到的是材料本身時，顯示整個材料 */
+  var toks = S.q.toLowerCase().split(/\s+/).filter(Boolean);
+  function matHit(m) {
+    if (!toks.length) return true;
+    var c = catById(m.categoryId), l = locById(m.locationId);
+    var h = [m.name, m.brand, m.spec, m.color, m.tags, m.notes, c && c.name, l && l.name].join(' ').toLowerCase();
+    return toks.every(function (t) { return h.indexOf(t) >= 0; });
+  }
+  var map = {}, order = [], vcards = [];
+  rows.forEach(function (r) {
+    var multi = varsOf(r.m.id).length > 1;
+    if (multi && ((toks.length && !matHit(r.m)) || S.f.color)) { vcards.push(r); return; }
+    if (!map[r.m.id]) { map[r.m.id] = { m: r.m, vs: [] }; order.push(r.m.id); } map[r.m.id].vs.push(r.v);
+  });
   var groups = order.map(function (id) { return map[id]; });
+  if (vcards.length) {
+    vcards.sort(cmpBy(S.sort, function (r) {
+      return { c: r.m.createdAt + ('000' + r.v.sort).slice(-4), n: r.m.name + ' ' + vLabel(r.v), q: Number(r.v.quantity) || 0, p: r.v.unitCost === '' ? '' : Number(r.v.unitCost) };
+    }));
+  }
   groups.sort(cmpBy(S.sort, function (g) {
     var q = 0, p = '';
     g.vs.forEach(function (v) { q += Number(v.quantity) || 0; if (v.unitCost !== '' && (p === '' || Number(v.unitCost) > p)) p = Number(v.unitCost); });
     return { c: g.m.createdAt, n: g.m.name, q: q, p: p };
   }));
-  box.innerHTML = '<div class="small muted" style="margin-bottom:6px">共 ' + groups.length + ' 筆材料</div><div class="grid">' +
-    groups.map(function (g) { return matCard(g.m, g.vs); }).join('') + '</div>';
+  box.innerHTML =
+    (vcards.length ? '<div class="small muted" style="margin-bottom:6px">' + vcards.length + ' 個顏色／規格</div><div class="grid">' +
+      vcards.map(function (r) { return varCard(r.m, r.v); }).join('') + '</div>' : '') +
+    (groups.length ? '<div class="small muted" style="margin:' + (vcards.length ? '16px' : '0') + ' 0 6px">' + groups.length + ' 筆材料</div><div class="grid">' +
+      groups.map(function (g) { return matCard(g.m, g.vs); }).join('') + '</div>' : '');
+}
+function varCard(m, v) {
+  var p = photosOf(v)[0] || coverOf(m);
+  return '<div class="card mcard" data-act="openVar" data-id="' + v.id + '"><div class="thumb">' + (p ? img(p, 400) : catIcon(m)) +
+    (isLow(v) ? '<span class="badge low">低庫存</span>' : '') + '</div><div class="body"><div class="nm">' + esc(vLabel(v) || m.name) + '</div>' +
+    '<div class="tiny muted">' + esc(m.name) + '</div><div class="small" style="margin-top:4px">' + qtyHtml(v, m) + '</div></div></div>';
 }
 function matCard(m, vs) {
   var all = varsOf(m.id), c = catById(m.categoryId), p = coverOf(m);
