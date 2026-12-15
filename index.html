@@ -1201,13 +1201,17 @@ function rowEstimate(r) {
 }
 function projCost(p) {
   var rows = PMBY[p.id] || [], sales = SBY[p.id] || [];
-  var mat = p.status === '已完成' && p.matCostSnapshot !== '' ? Number(p.matCostSnapshot)
-    : p.status === '已取消' ? 0 : rows.reduce(function (s, r) { return s + rowEstimate(r); }, 0);
-  var total = mat + (Number(p.packCost) || 0) + (Number(p.laborCost) || 0) + (Number(p.otherCost) || 0);
+  function sum(kind) {
+    return rows.filter(function (r) { return (r.kind === 'pack') === (kind === 'pack'); }).reduce(function (s, r) {
+      return s + (p.status === '已完成' ? Number(r.costAmount) || 0 : p.status === '已取消' ? 0 : rowEstimate(r));
+    }, 0);
+  }
+  var mat = sum(''), packRows = sum('pack'), pack = packRows + (Number(p.packCost) || 0);
+  var total = mat + pack + (Number(p.laborCost) || 0) + (Number(p.otherCost) || 0);
   var n = Number(p.qty) || 0, unit = n ? total / n : total;
   var sold = sales.reduce(function (s, x) { return s + (Number(x.qty) || 0); }, 0);
   var income = sales.reduce(function (s, x) { return s + (Number(x.qty) || 0) * (Number(x.price) || 0); }, 0);
-  return { mat: mat, total: total, unit: unit, sold: sold, income: income, profit: income - unit * sold, left: n - sold, estimate: p.status !== '已完成' };
+  return { mat: mat, pack: pack, packRows: packRows, total: total, unit: unit, sold: sold, income: income, profit: income - unit * sold, left: n - sold, estimate: p.status !== '已完成' };
 }
 function projShort(p) {
   if (p.status === '已完成' || p.status === '已取消') return [];
@@ -1272,17 +1276,23 @@ function renderProjectDetail() {
       kv('製作數量', p.qty !== '' ? fmt(p.qty) + ' 件' : '') +
       (p.asMaterial ? '<dt>完成後當材料</dt><dd>' + (prod ? '已轉入材料庫：<a href="javascript:void 0" data-act="openMat" data-id="' + prod.id + '">' + esc(prod.name) + '</a>' : '是（完成時會自動加入材料庫）') + '</dd>' : '') +
       kv('備註', p.notes) + '</dl></div>' +
-    '<div class="section"><h2>' + ic('yarn') + ' 使用材料</h2>' + (rows.length ? '<div class="tablewrap"><table class="t" style="min-width:520px"><thead><tr><th>材料</th><th class="num">用量</th><th class="num">成本</th><th>扣庫存</th></tr></thead><tbody>' +
+    matTable(p, rows.filter(function (r) { return r.kind !== 'pack'; }), ic('yarn') + ' 使用材料', '尚未加入材料') +
+    matTable(p, rows.filter(function (r) { return r.kind === 'pack'; }), ic('gift') + ' 包裝材料', '沒有使用材料庫的包裝材料') +
+    '<div class="section"><h2>' + ic('tools') + ' 工具紀錄</h2><div class="card">' + (tools.length ? '<dl class="kv">' + tools.map(function (t) { return '<dt>' + esc(t.name || '工具') + '</dt><dd>' + esc([t.spec, t.note].filter(Boolean).join(' · ') || '—') + '</dd>'; }).join('') + '</dl>' : '<span class="muted small">沒有紀錄</span>') + '</div></div>' +
+    projCostAndRest(p, c, sales, prod, n);
+}
+function matTable(p, rows, title, empty) {
+  return '<div class="section"><h2>' + title + '</h2>' + (rows.length ? '<div class="tablewrap"><table class="t" style="min-width:520px"><thead><tr><th>材料</th><th class="num">用量</th><th class="num">成本</th><th>扣庫存</th></tr></thead><tbody>' +
       rows.map(function (r) {
         var v = varById(r.variantId), m = v ? MBY[v.materialId] : null, ded = Number(r.deductedQty) || 0, q = Number(r.qty) || 0;
         var st = p.status === '已取消' ? '已退回' : ded >= q - 1e-9 && q > 0 ? '' + ic('check') + ' 已扣除' : ded > 0 ? '部分扣除 ' + fmt(ded) : '' + ic('hourglass') + ' 待確認';
         if (projShort(p).indexOf(r) >= 0) st += ' <span class="badge low">不足</span>';
         return '<tr><td>' + esc(r.materialName) + (r.variantName ? ' · ' + esc(r.variantName) : '') + '</td><td class="num">' + (v && m ? qtyHtml(v, m, q) : fmt(q) + ' ' + esc(r.unit)) + '</td>' +
           '<td class="num">' + money(Math.round(rowEstimate(r) * 100) / 100) + '</td><td>' + st + '</td></tr>';
-      }).join('') + '</tbody></table></div>' : '<div class="card muted small">尚未加入材料</div>') +
-      '</div>' +
-    '<div class="section"><h2>' + ic('tools') + ' 工具紀錄</h2><div class="card">' + (tools.length ? '<dl class="kv">' + tools.map(function (t) { return '<dt>' + esc(t.name || '工具') + '</dt><dd>' + esc([t.spec, t.note].filter(Boolean).join(' · ') || '—') + '</dd>'; }).join('') + '</dl>' : '<span class="muted small">沒有紀錄</span>') + '</div></div>' +
-    '<div class="section"><h2>' + ic('coin') + ' 成本</h2><div class="card"><dl class="kv">' + kv('材料成本', money(Math.round(c.mat * 100) / 100)) + kv('包裝成本', money(p.packCost || 0)) +
+      }).join('') + '</tbody></table></div>' : '<div class="card muted small">' + empty + '</div>') + '</div>';
+}
+function projCostAndRest(p, c, sales, prod, n) { return '' +
+    '<div class="section"><h2>' + ic('coin') + ' 成本</h2><div class="card"><dl class="kv">' + kv('材料成本', money(Math.round(c.mat * 100) / 100)) + kv('包裝成本', money(Math.round(c.pack * 100) / 100) + (c.packRows && Number(p.packCost) ? '（材料庫 ' + money(Math.round(c.packRows * 100) / 100) + '＋其他 ' + money(p.packCost) + '）' : '')) +
       kv('人工成本', money(p.laborCost || 0)) + kv('其他費用', money(p.otherCost || 0)) +
       '<dt><b>總成本</b></dt><dd><b>' + money(Math.round(c.total * 100) / 100) + '</b>' + (c.estimate ? ' <span class="tiny muted">（預估）</span>' : '') + '</dd>' +
       (n > 1 ? kv('每件成本', money(Math.round(c.unit * 100) / 100)) : '') + '</dl>' +
@@ -1310,7 +1320,7 @@ function openProjectEditor(id) {
       p: { name: p.name, status: p.status, startDate: p.startDate, endDate: p.endDate, qty: p.qty === '' ? '' : String(p.qty), photos: photosOf(p).slice(), tools: tools,
         packCost: p.packCost === '' ? '' : String(p.packCost), laborCost: p.laborCost === '' ? '' : String(p.laborCost), otherCost: p.otherCost === '' ? '' : String(p.otherCost),
         process: p.process, notes: p.notes, asMaterial: !!p.asMaterial, asMaterialCategoryId: p.asMaterialCategoryId, producedMaterialId: p.producedMaterialId },
-      rows: (PMBY[p.id] || []).map(function (r) { return { id: r.id, variantId: r.variantId, inQty: String(r.qty), inUnit: '', confirmed: !!r.confirmed, deductedQty: Number(r.deductedQty) || 0, note: r.note, materialName: r.materialName, variantName: r.variantName, unit: r.unit }; }) };
+      rows: (PMBY[p.id] || []).map(function (r) { return { id: r.id, kind: r.kind || '', variantId: r.variantId, inQty: String(r.qty), inUnit: '', confirmed: !!r.confirmed, deductedQty: Number(r.deductedQty) || 0, note: r.note, materialName: r.materialName, variantName: r.variantName, unit: r.unit }; }) };
   } else {
     PF = { id: '', base: '', req: uid(), rows: [],
       p: { name: '', status: '尚未開始', startDate: localDay(), endDate: '', qty: '1', photos: [], tools: [], packCost: '', laborCost: '', otherCost: '', process: '', notes: '', asMaterial: false, asMaterialCategoryId: '' } };
@@ -1324,12 +1334,13 @@ function pfRowStock(r) {
 }
 function renderProjectEditor() {
   var p = PF.p, est = 0;
-  var rowsHtml = PF.rows.map(function (r, i) {
+  var est = 0, estPack = 0;
+  function rowHtml(r, i) {
     var x = pfRowStock(r), v = x.v, m = x.m;
     if (!v) return '<div class="vrow"><div class="vh"><span class="grow">' + esc(r.materialName) + '（材料已刪除）</span><button class="btn ghost sm" data-act="pfRmRow" data-i="' + i + '">' + ic('trash') + '</button></div></div>';
     var willDeduct = p.status === '已取消' ? 0 : (p.status === '已完成' || r.confirmed ? x.qty : 0);
     var need = willDeduct - (r.deductedQty || 0), short = need > (Number(v.quantity) || 0) + 1e-9;
-    var cost = x.qty * (Number(v.unitCost) || 0); est += cost;
+    var cost = x.qty * (Number(v.unitCost) || 0); if (r.kind === 'pack') estPack += cost; else est += cost;
     return '<div class="vrow"><div class="vh"><span class="grow">' + esc(m.name) + (vLabel(v) ? ' · ' + esc(vLabel(v)) : '') + '</span><button class="btn ghost sm" data-act="pfRmRow" data-i="' + i + '">' + ic('trash') + '</button></div>' +
       '<div class="small muted" style="margin:-4px 0 8px">庫存 ' + qtyHtml(v, m) + (r.deductedQty ? '　·　此專案已扣 ' + fmt(r.deductedQty) + ' ' + esc(unitOf(v, m)) : '') + '</div>' +
       '<div class="field"><label>實際用量</label><div class="row"><input class="inp" type="number" step="any" min="0" inputmode="decimal" data-pr="' + i + '" data-f="inQty" value="' + esc(r.inQty) + '">' +
@@ -1337,8 +1348,11 @@ function renderProjectEditor() {
         '</div><div class="tiny muted">約 ' + money(Math.round(cost * 100) / 100) + (x.c && r.inUnit === 'use' ? '　·　＝ ' + fmt(Math.round(x.qty * 10000) / 10000) + ' ' + esc(unitOf(v, m)) : '') + '</div></div>' +
       '<label class="row small" style="margin-bottom:10px"><input type="checkbox" data-pr="' + i + '" data-f="confirmed"' + (r.confirmed || p.status === '已完成' ? ' checked' : '') + (p.status === '已完成' ? ' disabled' : '') + '> 已確認實際用量，扣除庫存</label>' +
       (short ? '<div class="banner" style="background:var(--danger);margin:-4px 0 10px">' + ic('alert') + ' 庫存不足，需要再扣 ' + fmt(Math.round(need * 10000) / 10000) + ' ' + esc(unitOf(v, m)) + '</div>' : '') + '</div>';
-  }).join('');
-  var total = est + (Number(p.packCost) || 0) + (Number(p.laborCost) || 0) + (Number(p.otherCost) || 0);
+  }
+  var rowsHtml = '', packHtml = '';
+  PF.rows.forEach(function (r, i) { if (r.kind === 'pack') packHtml += rowHtml(r, i); else rowsHtml += rowHtml(r, i); });
+  var packAll = estPack + (Number(p.packCost) || 0);
+  var total = est + packAll + (Number(p.laborCost) || 0) + (Number(p.otherCost) || 0);
   return head(PF.id ? '編輯專案' : '新增專案') +
     '<datalist id="toolList">' + TOOLS.map(function (t) { return '<option value="' + t + '">'; }).join('') + '</datalist>' +
     fld('專案名稱', '<input class="inp" data-pb="name" value="' + esc(p.name) + '" placeholder="例如：粉色小兔吊飾">', true) +
@@ -1355,16 +1369,18 @@ function renderProjectEditor() {
       '<p class="tiny muted" style="margin-top:-6px">完成時會在材料庫新增一筆：數量＝製作數量，單價＝每件成本。</p>') : '') +
     '<div class="section"><h2>' + ic('yarn') + ' 使用材料</h2>' + rowsHtml +
       '<button class="btn sm" data-act="pfAddRow">' + ic('plus') + ' 從材料庫加入</button></div>' +
+    '<div class="section"><h2>' + ic('gift') + ' 包裝材料</h2>' + packHtml +
+      '<button class="btn sm" data-act="pfAddPack">' + ic('plus') + ' 從材料庫加入</button></div>' +
     '<div class="section"><h2>' + ic('tools') + ' 工具紀錄</h2>' + p.tools.map(function (t, i) {
       return '<div class="cols3"><div class="field"><input class="inp" list="toolList" data-pt="' + i + '" data-f="name" value="' + esc(t.name) + '" placeholder="工具名稱"></div>' +
         '<div class="field"><input class="inp" data-pt="' + i + '" data-f="spec" value="' + esc(t.spec) + '" placeholder="尺寸／規格"></div>' +
         '<div class="field row"><input class="inp" data-pt="' + i + '" data-f="note" value="' + esc(t.note) + '" placeholder="備註"><button class="btn ghost sm" data-act="pfRmTool" data-i="' + i + '">' + ic('trash') + '</button></div></div>';
     }).join('') + '<button class="btn sm" data-act="pfAddTool">' + ic('plus') + ' 新增工具</button></div>' +
     '<div class="section"><h2>' + ic('coin') + ' 其他成本</h2><div class="cols3">' +
-      fld('包裝成本', '<input class="inp" type="number" step="any" min="0" data-pb="packCost" value="' + esc(p.packCost) + '">') +
+      fld('其他包裝費', '<input class="inp" type="number" step="any" min="0" data-pb="packCost" value="' + esc(p.packCost) + '" placeholder="材料庫以外">') +
       fld('人工成本', '<input class="inp" type="number" step="any" min="0" data-pb="laborCost" value="' + esc(p.laborCost) + '">') +
       fld('其他費用', '<input class="inp" type="number" step="any" min="0" data-pb="otherCost" value="' + esc(p.otherCost) + '">') + '</div>' +
-      '<div class="card small" id="pf_total">材料 ' + money(Math.round(est * 100) / 100) + ' ＋ 包裝 ' + money(p.packCost || 0) + ' ＋ 人工 ' + money(p.laborCost || 0) + ' ＋ 其他 ' + money(p.otherCost || 0) + ' ＝ <b>預估總成本 ' + money(Math.round(total * 100) / 100) + '</b></div></div>' +
+      '<div class="card small" id="pf_total">材料 ' + money(Math.round(est * 100) / 100) + ' ＋ 包裝 ' + money(Math.round(packAll * 100) / 100) + ' ＋ 人工 ' + money(p.laborCost || 0) + ' ＋ 其他 ' + money(p.otherCost || 0) + ' ＝ <b>預估總成本 ' + money(Math.round(total * 100) / 100) + '</b></div></div>' +
     fld('製作過程', '<textarea class="inp" data-pb="process" rows="4">' + esc(p.process) + '</textarea>') +
     fld('備註', '<textarea class="inp" data-pb="notes">' + esc(p.notes) + '</textarea>') +
     '<div class="row" style="justify-content:flex-end;gap:10px;position:sticky;bottom:0;background:var(--bg);padding:10px 0"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="saveProject">' + ic('save') + ' 儲存</button></div>';
@@ -1380,7 +1396,7 @@ async function saveProjectEditor() {
         photoCache[up.id] = p.photos[i]; p.photos[i] = up.id;
       }
     }
-    var mats = PF.rows.map(function (r) { var x = pfRowStock(r); return { id: r.id || '', variantId: r.variantId, qty: Math.round(x.qty * 10000) / 10000, confirmed: r.confirmed, note: r.note || '' }; });
+    var mats = PF.rows.map(function (r) { var x = pfRowStock(r); return { id: r.id || '', kind: r.kind || '', variantId: r.variantId, qty: Math.round(x.qty * 10000) / 10000, confirmed: r.confirmed, note: r.note || '' }; });
     var res = await call('saveProject', { project: Object.assign({}, p, { id: PF.id }), materials: mats, baseUpdatedAt: PF.base, requestId: PF.req });
     mergeProject(res);
     closeOverlay('peditor');
@@ -1520,7 +1536,7 @@ function reportSheets() {
     { name: 'E_每月作品數', rows: [['月份', '完成專案數', '製作件數']].concat(d.md.map(function (x) { return [x.label, x.value, x.qty]; })) },
     { name: 'F_專案成本', rows: [['作品', '完成日', '數量', '材料成本', '包裝', '人工', '其他', '總成本', '每件成本', '已售', '收入', '利潤']].concat(d.pr.map(function (x) {
       var r2 = function (n) { return Math.round((Number(n) || 0) * 100) / 100; };
-      return [x.p.name, x.p.endDate, Number(x.p.qty) || 0, r2(x.c.mat), r2(x.p.packCost), r2(x.p.laborCost), r2(x.p.otherCost), r2(x.c.total), r2(x.c.unit), x.c.sold, r2(x.c.income), r2(x.c.profit)];
+      return [x.p.name, x.p.endDate, Number(x.p.qty) || 0, r2(x.c.mat), r2(x.c.pack), r2(x.p.laborCost), r2(x.p.otherCost), r2(x.c.total), r2(x.c.unit), x.c.sold, r2(x.c.income), r2(x.c.profit)];
     })) }
   ];
 }
@@ -1827,15 +1843,15 @@ function saveMove() {
 
 /* 選擇材料（快速扣庫存、加入待購） */
 var PK = null;
-function openPicker(purpose, type) {
-  PK = { purpose: purpose, type: type || '手動使用', q: '', mid: null, sel: [] };
+function openPicker(purpose, type, kind) {
+  PK = { purpose: purpose, type: type || '手動使用', q: '', mid: null, sel: [], kind: kind || '' };
   openOverlay('picker', renderPicker);
   renderPickerList();
   setTimeout(function () { var q = $('#pk_q'); if (q) q.focus(); }, 60);
 }
 function renderPicker() {
   var m = PK.mid ? MBY[PK.mid] : null;
-  var title = m ? esc(m.name) : PK.purpose === 'proj' ? ic('yarn') + ' 選擇使用的材料' : PK.purpose === 'shop' ? ic('cart') + ' 選擇要買的材料' : MOVE_META[PK.type][0] + ' 選擇材料';
+  var title = m ? esc(m.name) : PK.purpose === 'proj' ? (PK.kind === 'pack' ? ic('gift') + ' 選擇包裝材料' : ic('yarn') + ' 選擇使用的材料') : PK.purpose === 'shop' ? ic('cart') + ' 選擇要買的材料' : MOVE_META[PK.type][0] + ' 選擇材料';
   return '<div class="sheet-head">' + (m ? '<button class="icon-btn" data-act="pickBack" aria-label="返回">' + ic('up', 'rot-left') + '</button>' : '') +
       '<h3>' + title + '</h3><button class="icon-btn" data-act="close">' + ic('x') + '</button></div>' +
     '<div class="search" style="margin-bottom:10px"><span>' + ic('search') + '</span><input id="pk_q" placeholder="' + (m ? '搜尋顏色、編號…' : '搜尋材料') + '" autocomplete="off" value="' + esc(PK.q) + '"></div>' +
@@ -1847,7 +1863,10 @@ function renderPickerList() {
   var toks = PK.q.toLowerCase().split(/\s+/).filter(Boolean);
   function hit(h) { h = h.toLowerCase(); for (var i = 0; i < toks.length; i++) if (h.indexOf(toks[i]) < 0) return false; return true; }
   if (!PK.mid) {
-    var mats = activeMats().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'zh-Hant'); }).filter(function (m) {
+    var isPack = function (m) { var c = catById(m.categoryId); return c && /包裝/.test(c.name) ? 0 : 1; };
+    var mats = activeMats().slice().sort(function (a, b) {
+      return (PK.kind === 'pack' ? isPack(a) - isPack(b) : 0) || a.name.localeCompare(b.name, 'zh-Hant');
+    }).filter(function (m) {
       var c = catById(m.categoryId);
       return hit([m.name, m.brand, m.color, m.tags, c && c.name].concat(varsOf(m.id).map(function (v) { return [v.code, v.name, v.color].join(' '); })).join(' '));
     });
@@ -1872,14 +1891,14 @@ function renderPickerList() {
 function pickVariant(id) {
   var purpose = PK.purpose;
   closeOverlay('picker');
-  if (purpose === 'proj') { addProjRows([id]); return; }
+  if (purpose === 'proj') { addProjRows([id], PK.kind); return; }
   if (purpose === 'shop') shopCall('saveShopping', { variantId: id, unit: unitOf(varById(id), MBY[varById(id).materialId]) }, '已加入待購清單');
   else openMove(id, PK.type);
 }
-function addProjRows(ids) {
+function addProjRows(ids, kind) {
   ids.forEach(function (id) {
     var pv = varById(id), pc = conv(pv, MBY[pv.materialId]);
-    PF.rows.push({ id: '', variantId: id, inQty: '', inUnit: pc ? 'use' : '', confirmed: false, deductedQty: 0, note: '' });
+    PF.rows.push({ id: '', kind: kind || '', variantId: id, inQty: kind === 'pack' ? '1' : '', inUnit: pc && kind !== 'pack' ? 'use' : '', confirmed: false, deductedQty: 0, note: '' });
   });
   refreshOverlay('peditor');
 }
@@ -2132,7 +2151,7 @@ var ACT = {
     }
     pickVariant(id);
   },
-  pickAddSel: function () { var ids = PK.sel.slice(); closeOverlay('picker'); addProjRows(ids); },
+  pickAddSel: function () { var ids = PK.sel.slice(), k = PK.kind; closeOverlay('picker'); addProjRows(ids, k); },
   openShop: function () { openOverlay('shop', renderShop); },
   shopAdd: function () {
     var n = $('#sh_name').value.trim(), q = $('#sh_qty').value;
@@ -2161,6 +2180,7 @@ var ACT = {
   pjAlbumSort: function (el) { S.pj.albumSort = el.getAttribute('data-v'); render(); },
   saveProject: function () { saveProjectEditor(); },
   pfAddRow: function () { openPicker('proj'); },
+  pfAddPack: function () { openPicker('proj', null, 'pack'); },
   pfRmRow: function (el) {
     var i = Number(el.getAttribute('data-i')), r = PF.rows[i];
     var go = function () { PF.rows.splice(i, 1); refreshOverlay('peditor'); };
