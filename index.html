@@ -1348,6 +1348,10 @@ function projCostAndRest(p, c, sales, prod, n) { return '' +
       : '<button class="btn danger" data-act="delProject" data-id="' + p.id + '">' + ic('trash') + ' 刪除</button><span class="row"><button class="btn" data-act="copyProject" data-id="' + p.id + '">' + ic('copy') + ' 複製</button><button class="btn primary" data-act="editProject" data-id="' + p.id + '">' + ic('edit') + ' 編輯</button></span>') + '</div>';
 }
 
+/* 人工成本：時薪沒填時用設定裡的預設時薪 */
+function effRate(p) { return p.laborRate !== '' && p.laborRate != null && !isNaN(p.laborRate) ? Number(p.laborRate) : (Number(P.hourlyRate) || 0); }
+function laborOf(p) { return p.laborMode === 'hours' ? (Number(p.laborHours) || 0) * effRate(p) : (Number(p.laborCost) || 0); }
+
 /* 專案編輯 */
 var PF = null;
 function openProjectEditor(id) {
@@ -1391,8 +1395,9 @@ function renderProjectEditor() {
   var rowsHtml = '', packHtml = '';
   PF.rows.forEach(function (r, i) { if (r.kind === 'pack') packHtml += rowHtml(r, i); else rowsHtml += rowHtml(r, i); });
   var packAll = estPack + (Number(p.packCost) || 0);
-  var labor = p.laborMode === 'hours' ? (Number(p.laborHours) || 0) * (Number(p.laborRate) || 0) : (Number(p.laborCost) || 0);
+  var labor = laborOf(p);
   var total = est + packAll + labor + (Number(p.otherCost) || 0);
+  PF._est = est; PF._pack = packAll;
   return head(PF.id ? '編輯專案' : '新增專案') +
     '<datalist id="toolList">' + TOOLS.map(function (t) { return '<option value="' + t + '">'; }).join('') + '</datalist>' +
     fld('專案名稱', '<input class="inp" data-pb="name" value="' + esc(p.name) + '">', true) +
@@ -1423,10 +1428,10 @@ function renderProjectEditor() {
         '<button class="' + (p.laborMode === 'hours' ? 'on' : '') + '" data-act="pfLaborMode" data-v="hours">用時數</button>' +
         '<button class="' + (p.laborMode !== 'hours' ? 'on' : '') + '" data-act="pfLaborMode" data-v="">填金額</button></span></label>' +
       (p.laborMode === 'hours'
-        ? '<div class="cols2"><div class="field"><label>時數（小時）</label><input class="inp" type="number" step="any" min="0" inputmode="decimal" data-pb="laborHours" value="' + esc(p.laborHours) + '" placeholder="1.5"></div>' +
-            '<div class="field"><label>時薪</label><input class="inp" type="number" step="any" min="0" inputmode="decimal" data-pb="laborRate" value="' + esc(p.laborRate) + '" placeholder="' + (P.hourlyRate ? esc(P.hourlyRate) : '到設定填預設時薪') + '"></div></div>' +
+        ? '<div class="cols2"><div class="field"><label>時數（小時）</label><input class="inp" type="number" step="any" min="0" inputmode="decimal" data-pb="laborHours" value="' + esc(p.laborHours) + '"></div>' +
+            '<div class="field"><label>時薪</label><input class="inp" type="number" step="any" min="0" inputmode="decimal" data-pb="laborRate" value="' + esc(p.laborRate) + '" placeholder="' + (P.hourlyRate ? '預設 ' + esc(P.hourlyRate) : '到設定填預設時薪') + '"></div></div>' +
           '<div class="row wrap" style="margin-top:-4px"><button class="btn sm" data-act="pfAddHours" data-h="0.5">' + ic('plus') + ' 30 分鐘</button><button class="btn sm" data-act="pfAddHours" data-h="1">' + ic('plus') + ' 1 小時</button>' +
-          '<span class="small muted grow" style="text-align:right">＝ ' + money(Math.round(labor * 100) / 100) + '</span></div>'
+          '<span class="small grow" id="pf_labor" style="text-align:right;font-weight:600">＝ ' + money(Math.round(labor * 100) / 100) + '</span></div>'
         : '<input class="inp" type="number" step="any" min="0" data-pb="laborCost" value="' + esc(p.laborCost) + '">') + '</div>' +
       '<div class="cols2">' +
       fld('其他包裝費', '<input class="inp" type="number" step="any" min="0" data-pb="packCost" value="' + esc(p.packCost) + '" placeholder="材料庫以外">') +
@@ -1447,6 +1452,7 @@ async function saveProjectEditor() {
       }
     }
     var mats = PF.rows.map(function (r) { var x = pfRowStock(r); return { id: r.id || '', kind: r.kind || '', variantId: r.variantId, qty: Math.round(x.qty * 10000) / 10000, confirmed: r.confirmed, note: r.note || '' }; });
+    if (p.laborMode === 'hours' && (p.laborRate === '' || p.laborRate == null) && P.hourlyRate) p.laborRate = String(P.hourlyRate);
     var res = await call('saveProject', { project: Object.assign({}, p, { id: PF.id }), materials: mats, baseUpdatedAt: PF.base, requestId: PF.req });
     mergeProject(res);
     closeOverlay('peditor');
@@ -2503,6 +2509,12 @@ document.addEventListener('input', function (e) {
     if (pb) PF.p[pb] = t.type === 'checkbox' ? t.checked : t.value;
     if (pr !== null && f !== 'inUnit') PF.rows[Number(pr)][f] = t.type === 'checkbox' ? t.checked : t.value;
     if (pt !== null) PF.p.tools[Number(pt)][f] = t.value;
+    if (pb === 'laborHours' || pb === 'laborRate') {
+      var lab = laborOf(PF.p), sp = $('#pf_labor'), tt = $('#pf_total');
+      if (sp) sp.textContent = '＝ ' + money(Math.round(lab * 100) / 100);
+      if (tt) tt.innerHTML = '材料 ' + money(Math.round((PF._est || 0) * 100) / 100) + ' ＋ 包裝 ' + money(Math.round((PF._pack || 0) * 100) / 100) + ' ＋ 人工 ' + money(Math.round(lab * 100) / 100) +
+        ' ＋ 其他 ' + money(PF.p.otherCost || 0) + ' ＝ <b>預估總成本 ' + money(Math.round(((PF._est || 0) + (PF._pack || 0) + lab + (Number(PF.p.otherCost) || 0)) * 100) / 100) + '</b>';
+    }
   }
   if (MV && /^mv_/.test(t.id)) { syncMV(); var pv = $('#mv_prev'); if (pv) pv.innerHTML = movePreview(); }
   if (t.id === 'fColor') { S.f.color = t.value.trim(); renderResults(); }
@@ -2518,7 +2530,7 @@ document.addEventListener('change', function (e) {
       row.inUnit = t.value;
     }
     var pk = t.getAttribute('data-pb');
-    if (pr2 !== null || pk === 'status' || pk === 'asMaterial' || /Cost$|laborHours|laborRate/.test(pk || '')) refreshOverlay('peditor');
+    if (pr2 !== null || pk === 'status' || pk === 'asMaterial' || /Cost$/.test(pk || '')) refreshOverlay('peditor');
   }
   var bnd = t.getAttribute('data-bind');
   if (F && bnd && /^(m\.unit|m\.useUnit|m\.unitFactor|v\.\d+\.unit)$/.test(bnd)) refreshOverlay('editor');
