@@ -32,6 +32,7 @@
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;line-height:1.5}
+[data-ff="system"],[data-ff="system"] body{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 body{font-size:1rem}
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--primary)}
@@ -260,7 +261,7 @@ function callRaw(action, payload) {
 var S = { cats: [], locs: [], mats: [], vars: [], shop: [], links: {}, page: 'home', q: '',
   f: { cats: [], locs: [], color: '', tag: '', low: false }, sort: 'new',
   tx: { type: '', items: [], total: 0, loading: false } };
-var PREF_DEFAULT = { theme: 'cream', dark: false, font: 'm', density: 'normal', view: 'card', quality: 'std', lockAfter: 'open' };
+var PREF_DEFAULT = { theme: 'cream', dark: false, font: 'm', density: 'normal', view: 'card', quality: 'std', lockAfter: 'open', ff: 'system' };
 var P = Object.assign({}, PREF_DEFAULT);
 try { Object.assign(P, JSON.parse(localStorage.getItem('ml_prefs') || '{}')); } catch (e) {}
 var VBY = {}, MBY = {};
@@ -268,7 +269,7 @@ var VBY = {}, MBY = {};
 function applyPrefs() {
   var d = document.documentElement;
   d.setAttribute('data-theme', P.theme); d.setAttribute('data-dark', P.dark ? '1' : '0');
-  d.setAttribute('data-font', P.font); d.setAttribute('data-density', P.density);
+  d.setAttribute('data-font', P.font); d.setAttribute('data-density', P.density); d.setAttribute('data-ff', P.ff || 'system');
 }
 function setPref(k, v) {
   P[k] = v; applyPrefs();
@@ -960,6 +961,7 @@ function renderSettings() {
     }).join('') + '</div></div>' +
     '<div class="section"><h2>🖐 個人化</h2><div class="card">' +
       '<div class="setrow" style="cursor:default"><span class="grow">深色模式</span>' + seg('dark', [[false, '關'], [true, '開']]) + '</div>' +
+      '<div class="setrow" style="cursor:default"><span class="grow">字型<div class="tiny muted">系統預設＝跟手機／電腦一樣的字</div></span>' + seg('ff', [['system', '系統預設'], ['app', 'APP 字型']]) + '</div>' +
       '<div class="setrow" style="cursor:default"><span class="grow">字體大小</span>' + seg('font', [['s', '小'], ['m', '中'], ['l', '大'], ['xl', '特大']]) + '</div>' +
       '<div class="setrow" style="cursor:default"><span class="grow">列表密度</span>' + seg('density', [['compact', '緊湊'], ['normal', '標準'], ['comfy', '寬鬆']]) + '</div>' +
       '<div class="setrow" style="cursor:default"><span class="grow">照片畫質</span>' + seg('quality', [['low', '省空間'], ['std', '標準'], ['high', '高畫質']]) + '</div>' +
