@@ -1649,7 +1649,10 @@ var LOCK_ICONS = {
   finger: '<path d="M12 11v3.2c0 2.2-.6 4.2-1.7 5.8"/><path d="M8.6 9.4A3.6 3.6 0 0 1 15.6 11v2.6c0 1.6-.2 3.1-.7 4.5"/><path d="M5.6 15.6c.4-1.4.6-2.8.6-4.3a5.8 5.8 0 0 1 9.4-4.6"/><path d="M18.2 10.3c.2.7.2 1.4.2 2.1 0 1.3-.1 2.6-.4 3.8"/><path d="M4 9.2A8.4 8.4 0 0 1 16.4 4.6"/><path d="M8.7 20.2c.8-1.4 1.3-2.9 1.4-4.5"/>',
   del: '<path d="M9 5h10.5A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/>'
 };
-function pinLen() { try { return Number(localStorage.getItem('ml_pinlen')) || 0; } catch (e) { return 0; } }
+function pinLen() {
+  if (S.lock && S.lock.pinLen) return S.lock.pinLen;
+  try { return Number(localStorage.getItem('ml_pinlen')) || 0; } catch (e) { return 0; }
+}
 function drawLock() {
   var el = $('#lock'); if (!el) return;
   var d = devInfo(), known = pinLen(), n = known || Math.max(6, LK.pin.length);
@@ -1691,7 +1694,10 @@ document.addEventListener('keydown', function (e) {
   if (btn) { btn.classList.add('pressed'); setTimeout(function () { btn.classList.remove('pressed'); }, 120); }
 });
 function lockDone(token) {
-  try { localStorage.setItem('ml_pinlen', String(LK.pin.length)); } catch (e) {}
+  if (LK.pin.length) {
+    try { localStorage.setItem('ml_pinlen', String(LK.pin.length)); } catch (e) {}
+    if (S.lock) S.lock.pinLen = LK.pin.length;
+  }
   setToken(token); LK.busy = false;
   var el = $('#lock'); if (el) el.remove();
   var f = LK.onDone; LK.onDone = null; if (f) f();
@@ -1702,7 +1708,7 @@ function lkSubmit() {
   call('unlock', { pin: LK.pin }).then(function (r) { lockDone(r.token); })
     .catch(function (e) {
       LK.busy = false; LK.pin = ''; LK.msg = errMsg(e); LK.shake = true;
-      if (/錯誤/.test(LK.msg) && pinLen()) { try { localStorage.removeItem('ml_pinlen'); } catch (x) {} }
+      if (/錯誤/.test(LK.msg) && !(S.lock && S.lock.pinLen)) { try { localStorage.removeItem('ml_pinlen'); } catch (x) {} }
       if (navigator.vibrate) try { navigator.vibrate(120); } catch (x) {}
       drawLock();
     });
@@ -2299,7 +2305,7 @@ var ACT = {
     var c = $('#g_code').value.trim(), a = $('#g_p1').value, b = $('#g_p2').value, er = $('#g_err');
     if (a !== b) { er.textContent = '兩次輸入的密碼不一樣'; return; }
     er.textContent = '設定中…';
-    call('setPin', { setupCode: c, newPin: a }).then(function (x) { setToken(x.token); start(); })
+    call('setPin', { setupCode: c, newPin: a }).then(function (x) { try { localStorage.setItem('ml_pinlen', String(a.length)); } catch (e) {} setToken(x.token); start(); })
       .catch(function (e) { er.textContent = errMsg(e); });
   },
   lockNow: function () { setToken(''); showLock(); },
@@ -2310,7 +2316,7 @@ var ACT = {
       if (!r) return;
       if (r.a !== r.b) { toast('兩次輸入的密碼不一樣', true); return; }
       loading(true);
-      call('setPin', { newPin: r.a }).then(function (x) { setToken(x.token); S.lock = { enabled: true, devices: 0 }; toast('已開啟 APP 密碼'); render(); })
+      call('setPin', { newPin: r.a }).then(function (x) { try { localStorage.setItem('ml_pinlen', String(r.a.length)); } catch (e) {} setToken(x.token); S.lock = { enabled: true, devices: 0 }; toast('已開啟 APP 密碼'); render(); })
         .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
     });
   },
@@ -2319,7 +2325,7 @@ var ACT = {
       if (!r) return;
       if (r.a !== r.b) { toast('兩次輸入的新密碼不一樣', true); return; }
       loading(true);
-      call('setPin', { oldPin: r.o, newPin: r.a }).then(function (x) { setToken(x.token); setDevInfo(null); toast('已變更密碼；指紋／臉部解鎖需要重新啟用'); render(); })
+      call('setPin', { oldPin: r.o, newPin: r.a }).then(function (x) { try { localStorage.setItem('ml_pinlen', String(r.a.length)); } catch (e) {} if (S.lock) S.lock.pinLen = r.a.length; setToken(x.token); setDevInfo(null); toast('已變更密碼；指紋／臉部解鎖需要重新啟用'); render(); })
         .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
     });
   },
