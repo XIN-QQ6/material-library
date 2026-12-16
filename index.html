@@ -3445,7 +3445,7 @@ function designPartsHtml(kind) {
 function designTabsHtml() {
   var t = TF.t, ci = Math.min(TF.cw, t.colorways.length - 1), cw = t.colorways[ci];
   return '<div class="tabs">' + t.colorways.map(function (c, i) {
-      return '<button class="' + (i === ci ? 'on' : '') + '" data-act="teTab" data-i="' + i + '">' + esc(c.name || '配色 ' + (i + 1)) + (TF.proj ? ' <span class="tcount">' + fmt(Number(c.count) || 0) + '件</span>' : '') + '</button>';
+      return '<button class="' + (i === ci ? 'on' : '') + '" data-act="teTab" data-i="' + i + '">' + esc(c.name || '配色 ' + (i + 1)) + '</button>';
     }).join('') + '<button data-act="teNewCw" title="新增配色">' + ic('plus') + '</button></div>' +
     '<div class="row" style="margin-bottom:6px"><input class="inp grow" data-tc="' + ci + '" value="' + esc(cw.name) + '" placeholder="配色名稱，例如：粉紅＋白">' +
       (TF.proj ? '<span class="small">做</span><input class="inp" type="number" min="0" step="1" inputmode="numeric" style="width:72px" data-tcn="' + ci + '" value="' + esc(cw.count) + '"><span class="small">件</span>' : '') +
@@ -4555,10 +4555,14 @@ var ACT = {
   teAddPart: function (el) {
     var kind = el.getAttribute('data-k') || '';
     pickForTpl(kind, function (ids) {
-      var pt = { id: uid(), name: '', kind: kind, options: [{ id: uid(), name: '', lines: [] }] };
-      ids.forEach(function (vid) { var l = newLine(vid, kind); pt.options[0].lines.push(l); setLineColorAll(l.id, vid); });
-      TF.t.parts.push(pt); refreshOverlay(TF && TF.ov || 'teditor');
-      setTimeout(function () { var ins = document.querySelectorAll('.overlay [data-tpn]'), x = ins[ins.length - 1]; if (x && kind !== 'pack') { x.scrollIntoView({ block: 'center' }); x.focus(); } }, 80);
+      // 一次勾好幾個顏色：每個顏色各自變成一個部位（同一個部位要用好幾個顏色，請用部位裡的「加材料／顏色」）
+      var first = TF.t.parts.length;
+      ids.forEach(function (vid) {
+        var pt = { id: uid(), name: '', kind: kind, options: [{ id: uid(), name: '', lines: [] }] }, l = newLine(vid, kind);
+        pt.options[0].lines.push(l); setLineColorAll(l.id, vid); TF.t.parts.push(pt);
+      });
+      refreshOverlay(TF && TF.ov || 'teditor');
+      setTimeout(function () { var x = document.querySelectorAll('.overlay [data-tpn="' + first + '"]')[0]; if (x && kind !== 'pack') { x.scrollIntoView({ block: 'center' }); x.focus(); } }, 80);
     });
   },
   teAddLine: function (el) {
