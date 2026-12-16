@@ -276,6 +276,10 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 .vedit{margin-top:4px}
 .qfbar{background:color-mix(in srgb,var(--primary) 12%,var(--surface));border-radius:12px;padding:8px 10px;margin:-4px 0 10px;gap:8px}
 .qfin{width:90px;text-align:right}
+.tsrow{flex-direction:column;align-items:stretch;gap:8px}
+.tsrow > .row{gap:8px}
+.tsrow .slist{margin-left:26px}
+.tsrow .srow{padding:6px 8px;background:var(--bg)}
 </style>
 
 </head>
@@ -1114,10 +1118,12 @@ document.addEventListener('focusout', function (e) {
 /* 拖動排序（滑鼠、手指都可以） */
 var DR = null;
 document.addEventListener('pointerdown', function (e) {
-  var h = e.target.closest('[data-drag]'); if (!h || !F) return;
+  var h = e.target.closest('[data-drag]'); if (!h) return;
+  var kind = h.getAttribute('data-drag') === 'tpl' ? 'tpl' : 'var';
+  if (kind === 'var' ? !F : !TF) return;
   e.preventDefault();
   var row = h.closest('.srow');
-  DR = { row: row, list: row.parentNode, sheet: row.closest('.sheet'), y: e.clientY, timer: null };
+  DR = { kind: kind, row: row, list: row.parentNode, sheet: row.closest('.sheet'), y: e.clientY, timer: null };
   row.classList.add('dragging');
   try { h.setPointerCapture(e.pointerId); } catch (x) {}
   DR.timer = setInterval(function () {
@@ -1133,7 +1139,7 @@ function dragTo(y) {
   for (var i = 0; i < kids.length; i++) { var r = kids[i].getBoundingClientRect(); if (y < r.top + r.height / 2) { before = kids[i]; break; } }
   if (before) { if (DR.row.nextSibling !== before) DR.list.insertBefore(DR.row, before); }
   else if (DR.list.lastChild !== DR.row) DR.list.appendChild(DR.row);
-  if (F.autoCode) {
+  if (DR.kind === 'var' && F.autoCode) {
     var w = Math.max(2, String(DR.list.children.length).length);
     Array.prototype.forEach.call(DR.list.children, function (c, k) { var n = String(k + 1); while (n.length < w) n = '0' + n; c.querySelector('.scode').textContent = n; });
   }
@@ -1143,7 +1149,9 @@ function dragEnd() {
   if (!DR) return;
   clearInterval(DR.timer);
   var order = Array.prototype.map.call(DR.list.children, function (c) { return Number(c.getAttribute('data-i')); });
+  var kind = DR.kind, sl = DR.list.getAttribute('data-sl');
   DR.row.classList.remove('dragging'); DR = null;
+  if (kind === 'tpl') { tplApplyOrder(sl, order); return; }
   F.vs = order.map(function (i) { return F.vs[i]; });
   renumber(); refreshOverlay('editor');
 }
@@ -1804,6 +1812,9 @@ function renderTplEditor() {
   }
   var mats = '', packs = '';
   t.parts.forEach(function (pt, pi) { if (pt.kind === 'pack') packs += partHtml(pt, pi); else mats += partHtml(pt, pi); });
+  var canSort = t.parts.length > 1 || t.parts.some(function (pt) { return pt.options.length > 1 || pt.options.some(function (o) { return o.lines.length > 1; }); });
+  if (TF.sortMode) return head('調整順序') + tplSortView() +
+    '<div class="row" style="justify-content:flex-end;position:sticky;bottom:0;background:var(--bg);padding:10px 0"><button class="btn primary" data-act="teSortDone">' + ic('check') + ' 完成排序</button></div>';
   return head(TF.id ? '編輯版型' : '新增版型') +
     fld('版型名稱', '<input class="inp" data-tb="name" value="' + esc(t.name) + '" placeholder="例如：小兔子吊飾">', true) +
     fld('照片', photoEditor('t', t.photos)) +
@@ -1813,13 +1824,52 @@ function renderTplEditor() {
       '<div class="row" style="margin-bottom:6px"><input class="inp grow" data-tc="' + ci + '" value="' + esc(cw.name) + '" placeholder="配色名稱，例如：粉紅＋白">' +
         (t.colorways.length > 1 ? '<button class="btn ghost sm" data-act="teRmCw" data-i="' + ci + '">' + ic('trash') + '</button>' : '') + '</div>' +
       '<p class="tiny muted" style="margin:0">' + (ci === 0 ? '在這裡填的用量是每個配色共用的。' : '點顏色可以換色；在這個配色改用量，只會影響這個配色。') + '</p></div>' +
-    '<div class="section"><h2>' + ic('yarn') + ' 使用材料（每件）</h2>' + mats +
+    '<div class="section"><h2>' + ic('yarn') + ' 使用材料（每件）' + (canSort ? '<a class="more" href="javascript:void 0" data-act="teSort">' + ic('sort') + ' 拖曳排序</a>' : '') + '</h2>' + mats +
       '<button class="btn sm" data-act="teAddPart" data-k="">' + ic('plus') + ' 新增部位</button></div>' +
     '<div class="section"><h2>' + ic('gift') + ' 包裝材料（每件）</h2>' + packs +
       '<button class="btn sm" data-act="teAddPart" data-k="pack">' + ic('plus') + ' 加入包裝材料</button></div>' +
     '<div class="cols2">' + fld('每件大約幾小時', '<input class="inp" type="number" step="any" min="0" inputmode="decimal" data-tb="laborHours" value="' + esc(t.laborHours) + '">') + '</div>' +
     fld('備註', '<textarea class="inp" data-tb="notes">' + esc(t.notes) + '</textarea>') +
     '<div class="row" style="justify-content:flex-end;gap:10px;position:sticky;bottom:0;background:var(--bg);padding:10px 0"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="tplSave">' + ic('save') + ' 儲存</button></div>';
+}
+/* 拖曳排序：部位、樣式、材料列都可以上下拖 */
+function tplSortView() {
+  var t = TF.t, cw = t.colorways[Math.min(TF.cw, t.colorways.length - 1)];
+  function lines(pi, oi, o) {
+    return '<div class="slist" data-sl="lines:' + pi + '.' + oi + '">' + o.lines.map(function (l, li) {
+      var vid = lineColor(l, cw), v = vid ? varById(vid) : null, m = MBY[l.materialId], sp = v ? photosOf(v)[0] : '';
+      return '<div class="srow" data-i="' + li + '"><span class="handle" data-drag="tpl">⠿</span><span class="sthumb">' + (sp ? img(sp, 120) : '') + '</span>' +
+        '<span class="grow small">' + esc(m ? m.name : '') + (v && vLabel(v) ? ' · ' + esc(vLabel(v)) : '') + (l.spec ? ' <span class="muted">' + esc(l.spec) + '</span>' : '') + '</span>' +
+        '<span class="muted small">' + fmt(l.qty) + ' ' + esc(lineUnit(l)) + '</span></div>';
+    }).join('') + '</div>';
+  }
+  function parts(kind) {
+    var list = t.parts.map(function (pt, pi) { return { pt: pt, pi: pi }; }).filter(function (x) { return (x.pt.kind || '') === kind; });
+    if (!list.length) return '';
+    return '<div class="slist" data-sl="parts:' + kind + '">' + list.map(function (x) {
+      var pt = x.pt, multi = pt.options.length > 1;
+      return '<div class="srow tsrow" data-i="' + x.pi + '"><div class="row"><span class="handle" data-drag="tpl">⠿</span><b class="grow">' + esc(partLabel(pt)) + '</b></div>' +
+        (multi ? '<div class="slist" data-sl="opts:' + x.pi + '">' + pt.options.map(function (o, oi) {
+          return '<div class="srow tsrow" data-i="' + oi + '"><div class="row"><span class="handle" data-drag="tpl">⠿</span><span class="grow">' + esc(o.name || '樣式') + '</span></div>' + lines(x.pi, oi, o) + '</div>';
+        }).join('') + '</div>' : lines(x.pi, 0, pt.options[0])) + '</div>';
+    }).join('') + '</div>';
+  }
+  var pk = parts('pack');
+  return '<div class="card small" style="margin-bottom:10px">按住 <b>⠿</b> 上下拖曳。部位、樣式、材料都可以調整順序。</div>' +
+    parts('') + (pk ? '<h2 style="margin:16px 0 8px;font-size:1rem">' + ic('gift') + ' 包裝材料</h2>' + pk : '');
+}
+function tplApplyOrder(sl, order) {
+  var t = TF.t, a = String(sl || '').split(':'), k = a[1] || '';
+  if (a[0] === 'parts') {
+    var mine = order.map(function (i) { return t.parts[i]; }), others = t.parts.filter(function (pt) { return (pt.kind || '') !== k; });
+    t.parts = k === 'pack' ? others.concat(mine) : mine.concat(others);
+  } else if (a[0] === 'opts') {
+    var pt = t.parts[Number(k)]; pt.options = order.map(function (i) { return pt.options[i]; });
+  } else if (a[0] === 'lines') {
+    var ix = k.split('.'), o = t.parts[Number(ix[0])].options[Number(ix[1])];
+    o.lines = order.map(function (i) { return o.lines[i]; });
+  }
+  refreshOverlay('teditor');
 }
 /* 選材料（可以一次勾好幾個顏色） */
 function pickForTpl(kind, cb) { openPicker('tpl', null, kind); PK.cb = cb; }
@@ -2781,6 +2831,8 @@ var ACT = {
       tplMake(t, cw, n, sel);
     });
   },
+  teSort: function () { TF.sortMode = true; refreshOverlay('teditor'); },
+  teSortDone: function () { TF.sortMode = false; refreshOverlay('teditor'); },
   teTab: function (el) { TF.cw = Number(el.getAttribute('data-i')); refreshOverlay('teditor'); },
   teNewCw: function () {
     var cws = TF.t.colorways, base = cws[Math.min(TF.cw, cws.length - 1)];
