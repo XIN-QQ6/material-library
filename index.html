@@ -2832,7 +2832,7 @@ function projCostAndRest(p, c, sales, prod, n) { return '' +
     giftSection(p, c) +
     '<div class="row wrap actbar" style="justify-content:space-between">' + (p.deletedAt
       ? '<button class="btn" data-act="restoreProject" data-id="' + p.id + '">' + ic('undo') + ' 還原</button>'
-      : '<button class="btn danger" data-act="delProject" data-id="' + p.id + '">' + ic('trash') + ' 刪除</button><span class="row"><button class="btn" data-act="tplFromProj" data-id="' + p.id + '">' + ic('palette') + ' 存成版型</button><button class="btn" data-act="copyProject" data-id="' + p.id + '">' + ic('copy') + ' 複製</button><button class="btn primary" data-act="editProject" data-id="' + p.id + '">' + ic('edit') + ' 編輯</button></span>') + '</div>';
+      : '<button class="btn danger" data-act="delProject" data-id="' + p.id + '">' + ic('trash') + ' 刪除</button><span class="row"><button class="btn" data-act="copyProject" data-id="' + p.id + '">' + ic('copy') + ' 複製</button><button class="btn primary" data-act="editProject" data-id="' + p.id + '">' + ic('edit') + ' 編輯</button></span>') + '</div>';
 }
 
 /* 人工成本：時薪沒填時用設定裡的預設時薪 */
