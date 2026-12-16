@@ -187,7 +187,8 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:.85rem;margin-b
 .toolrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:center;margin-bottom:12px}
 .toolrow .toolnote{grid-column:1 / 3}
 a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;text-decoration:none}
-.unitrow{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:center;margin-bottom:8px}
+.unitrow{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto auto;gap:8px;align-items:center;margin-bottom:8px}
+.unitrow.rev{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr) auto auto auto}
 .sthumb{width:36px;height:36px;border-radius:9px;overflow:hidden;background:var(--surface2);flex:none}
 .sthumb img{width:100%;height:100%;object-fit:cover;display:block}
 .lkbio{margin:18px auto 0;display:flex;align-items:center;gap:8px;border:none;border-radius:999px;padding:10px 20px;background:var(--primary);color:#fff;font-weight:600;cursor:pointer;box-shadow:0 6px 16px color-mix(in srgb,var(--primary) 35%,transparent)}
@@ -2127,7 +2128,7 @@ function renderDetail() {
       kv('分類', catText(c)) + kv('品牌', m.brand) + kv('規格', m.spec) + kv('顏色', m.color) +
       kv('存放位置', l ? l.name : '') +
       (Object.keys(units).length === 1 && vs.length ? '<dt>總數量</dt><dd>' + qtyHtml(vs[0], m, total) + '</dd>' : '') +
-      (unitsOf(m, true).length ? kv('單位換算', '1 ' + (m.unit || '單位') + ' ＝ ' + unitsOf(m, true).map(function (c) { return fmt(c.f) + ' ' + c.use; }).join(' ＝ ')) : '') +
+      (unitsOf(m, true).length ? kv('單位換算', unitText(m)) : '') +
       (m.tags ? '<dt>標籤</dt><dd>' + splitTags(m.tags).map(function (t) { return '<span class="tag">#' + esc(t) + '</span>'; }).join('') + '</dd>' : '') +
       kv('備註', m.notes) + kv('建立日期', day(m.createdAt)) +
     '</dl></div>' +
@@ -2256,7 +2257,7 @@ function openEditor(mid, preset) {
   if (mid) {
     var m = matById(mid), vs = varsOf(mid);
     F = { id: m.id, base: m.updatedAt, req: uid(),
-      m: Object.assign({}, m, { photos: photosOf(m), tagsText: splitTags(m.tags).join('、'), units: unitsOf(m, true).map(function (c) { return { unit: c.use, factor: String(c.f) }; }) }),
+      m: Object.assign({}, m, { photos: photosOf(m), tagsText: splitTags(m.tags).join('、'), units: unitsOf(m, true).map(function (c) { return c.f < 1 ? { unit: c.use, factor: String(r6(1 / c.f)), rev: true } : { unit: c.use, factor: String(c.f) }; }) }),
       vs: vs.map(function (v) { return Object.assign({}, v, { photos: photosOf(v) }); }),
       multi: vs.length > 1 || !!(vs[0] && (vs[0].name || vs[0].code)),
       autoCode: vs.every(function (v) { return !v.code || /^\d+$/.test(v.code); }) };
@@ -2313,12 +2314,16 @@ function renderEditor() {
       fld('庫存單位（購買時的單位）', inp('m.unit', m.unit, 'list="unitList" placeholder="球、卷、包…"')) +
       '<div class="field unitbox" style="grid-column:1/-1"><label>使用單位（選填，可以有好幾個）</label>' +
         m.units.map(function (u, k) {
-          return '<div class="unitrow"><span class="small">1 ' + esc(m.unit || '庫存單位') + ' ＝</span>' +
-            '<input class="inp" type="number" step="any" min="0" inputmode="decimal" data-un="' + k + '" data-f="factor" value="' + esc(u.factor) + '" placeholder="50">' +
-            '<input class="inp" list="unitList" data-un="' + k + '" data-f="unit" value="' + esc(u.unit) + '" placeholder="克">' +
+          var fi = '<input class="inp" type="number" step="any" min="0" inputmode="decimal" data-un="' + k + '" data-f="factor" value="' + esc(u.factor) + '" placeholder="' + (u.rev ? '100' : '50') + '">',
+            ui = '<input class="inp" list="unitList" data-un="' + k + '" data-f="unit" value="' + esc(u.unit) + '" placeholder="' + (u.rev ? '包' : '克') + '">',
+            su = esc(m.unit || '庫存單位');
+          return '<div class="unitrow' + (u.rev ? ' rev' : '') + '">' + (u.rev ? '<span class="small">1</span>' + ui + '<span class="small">＝</span>' + fi + '<span class="small">' + su + '</span>'
+              : '<span class="small">1 ' + su + ' ＝</span>' + fi + ui) +
+            '<button class="icon-btn" data-act="unitRev" data-k="' + k + '" title="換方向（例如 1 包 ＝ 100 根）" aria-label="換方向">⇄</button>' +
             '<button class="icon-btn" data-act="rmUnit" data-k="' + k + '" aria-label="刪除">' + ic('trash') + '</button></div>';
         }).join('') +
-        '<button class="btn sm" data-act="addUnit">' + ic('plus') + ' 新增使用單位</button></div>' +
+        '<button class="btn sm" data-act="addUnit">' + ic('plus') + ' 新增使用單位</button>' +
+        '<div class="tiny muted" style="margin-top:4px">比' + esc(m.unit || '庫存單位') + '大的單位（例如 1 包 ＝ 100 根），按 ⇄ 換方向來填。</div></div>' +
       (F.multi ? '' : fld('顏色', inp('m.color', m.color))) +
     '</div>' +
     fld('照片', photoEditor('m', m.photos)) +
@@ -2375,10 +2380,18 @@ function renderEditor() {
     '<button class="btn" data-act="close">取消</button><button class="btn primary" data-act="saveEditor">' + ic('save') + ' 儲存</button></div>';
   return html;
 }
+/* 使用單位可以反過來填：「1 包 ＝ 100 根」（比庫存單位大的單位） */
+function r6(x) { return Math.round(x * 1e6) / 1e6; }
+function unitText(m) {
+  var su = m.unit || '單位', cs = unitsOf(m, true), big = cs.filter(function (c) { return c.f < 1; }), small = cs.filter(function (c) { return c.f >= 1; });
+  return (small.length ? '1 ' + su + ' ＝ ' + small.map(function (c) { return fmt(c.f) + ' ' + c.use; }).join(' ＝ ') : '') +
+    (small.length && big.length ? '、' : '') + big.map(function (c) { return '1 ' + c.use + ' ＝ ' + fmt(r6(1 / c.f)) + ' ' + su; }).join('、');
+}
+function uFactor(u) { var f = Number(u.factor); return f > 0 ? (u.rev ? r6(1 / f) : f) : 0; }
 function fConvs(i) {
   var v = F.vs[i];
   if (v.unit && v.unit !== F.m.unit) return [];
-  return (F.m.units || []).filter(function (u) { return String(u.unit).trim() && Number(u.factor) > 0; }).map(function (u) { return { use: String(u.unit).trim(), f: Number(u.factor) }; });
+  return (F.m.units || []).filter(function (u) { return String(u.unit).trim() && uFactor(u) > 0; }).map(function (u) { return { use: String(u.unit).trim(), f: uFactor(u) }; });
 }
 function fConv(i) { return fConvs(i)[0] || null; }
 function uqvText(i) {
@@ -2409,7 +2422,7 @@ document.addEventListener('focusout', function (e) {
   if (!F || e.target.getAttribute('data-un') === null) return;
   var to = e.relatedTarget;
   if (to && to.closest && to.closest('.unitbox')) return;
-  setTimeout(function () { if (F) refreshOverlay('editor'); }, 0);
+  var el = e.target; setTimeout(function () { if (F && el.isConnected) laterRefresh('editor'); }, 0);   // 重畫時被移除的輸入框不算
 });
 /* 拖動排序（滑鼠、手指都可以） */
 var DR = null, DRAG_END_AT = 0;
@@ -2512,6 +2525,7 @@ async function saveEditor() {
     var mat = Object.assign({}, F.m, { id: F.id, tags: splitTags(F.m.tagsText) });
     delete mat.tagsText;
     var us = (F.m.units || []).filter(function (u) { return String(u.unit).trim() || String(u.factor).trim(); });
+    us = us.map(function (u) { return { unit: u.unit, factor: u.factor === '' ? '' : String(uFactor(u) || u.factor) }; });
     mat.units = us; mat.useUnit = us[0] ? us[0].unit : ''; mat.unitFactor = us[0] ? us[0].factor : '';
     var res = await call('saveMaterial', { material: mat, variants: F.vs, baseUpdatedAt: F.base, requestId: F.req });
     upUsed(plists);
@@ -4435,6 +4449,11 @@ var ACT = {
     if (last) { last.scrollIntoView({ behavior: 'smooth', block: 'center' }); var nm = last.querySelector('[data-bind$=".name"]'); if (nm) setTimeout(function () { nm.focus({ preventScroll: true }); }, 350); }
   },
   addUnit: function () { F.m.units = F.m.units || []; F.m.units.push({ unit: '', factor: '' }); refreshOverlay('editor'); var a = document.querySelectorAll('[data-un][data-f="factor"]'); if (a.length) a[a.length - 1].focus(); },
+  unitRev: function (el) {
+    var u = F.m.units[Number(el.getAttribute('data-k'))], f = Number(u.factor);
+    if (f > 0) u.factor = String(r6(1 / f));
+    u.rev = !u.rev; refreshOverlay('editor');
+  },
   rmUnit: function (el) { F.m.units.splice(Number(el.getAttribute('data-k')), 1); refreshOverlay('editor'); },
   sortMode: function () { F.sortMode = true; refreshOverlay('editor'); },
   sortDone: function () { F.sortMode = false; refreshOverlay('editor'); },
@@ -5256,7 +5275,7 @@ document.addEventListener('change', function (e) {
   }
   if (TF && t.getAttribute('data-tl') !== null && (TF.cw > 0 && t.getAttribute('data-f') === 'qty' || t.getAttribute('data-f') === 'unit')) laterRefresh(TF && TF.ov || 'teditor');
   var bnd = t.getAttribute('data-bind');
-  if (F && bnd && /^(m\.unit|v\.\d+\.unit)$/.test(bnd)) refreshOverlay('editor');
+  if (F && bnd && /^(m\.unit|v\.\d+\.unit)$/.test(bnd)) laterRefresh('editor');
   if (t.getAttribute('data-catphoto') && CE && t.files && t.files[0]) { addCatPhoto(t.files[0]); return; }
   var rs = t.getAttribute('data-restore');
   if (rs && t.files && t.files[0]) { var file = t.files[0]; t.value = ''; if (rs === 'xlsx') restoreXlsx(file); else restoreZip(file); return; }
