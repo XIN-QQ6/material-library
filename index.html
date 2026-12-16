@@ -4365,15 +4365,17 @@ var ACT = {
       closeOverlay(k); if (k === 'filter') render(); break;
     }
   },
-  go: function (el) { S.page = el.getAttribute('data-page'); window.scrollTo(0, 0); render(); if (S.page === 'logs') loadTx(true); },
+  go: function (el) { S.page = el.getAttribute('data-page'); if (S.page === 'library' && S.f.home) S.f = { cats: [], locs: [], color: '', tag: '', low: false };   // 從首頁分類帶過去的篩選，按下方「材料庫」就清掉
+    window.scrollTo(0, 0); render(); if (S.page === 'logs') loadTx(true); },
   goSearch: function () { S.page = 'library'; render(); setTimeout(function () { var q = $('#q'); if (q) q.focus(); }, 30); },
-  goCat: function (el) { S.f = { cats: [el.getAttribute('data-id')], locs: [], color: '', tag: '', low: false }; S.q = ''; S.page = 'library'; window.scrollTo(0, 0); render(); },
-  goLow: function () { S.f = { cats: [], locs: [], color: '', tag: '', low: true }; S.q = ''; S.page = 'library'; render(); },
+  goCat: function (el) { S.f = { cats: [el.getAttribute('data-id')], locs: [], color: '', tag: '', low: false, home: true }; S.q = ''; S.page = 'library'; window.scrollTo(0, 0); render(); },
+  goLow: function () { S.f = { cats: [], locs: [], color: '', tag: '', low: true, home: true }; S.q = ''; S.page = 'library'; render(); },
   clearQ: function () { S.q = ''; render(); },
   view: function (el) { setPref('view', el.getAttribute('data-v')); },
   openFilter: function () { openOverlay('filter', renderFilter); },
   tglFilter: function (el) {
     var k = el.getAttribute('data-k'), id = el.getAttribute('data-id'), f = S.f;
+    delete f.home;
     if (k === 'cats' || k === 'locs') { var i = f[k].indexOf(id); if (i >= 0) f[k].splice(i, 1); else f[k].push(id); }
     else if (k === 'tag') f.tag = f.tag === id ? '' : id;
     else if (k === 'low') f.low = !f.low;
@@ -5158,7 +5160,11 @@ var ACT = {
   demoReset: function () { ask({ title: '重設示範資料？', body: '會清除你在示範模式新增的資料。', danger: true, ok: '重設' }).then(function (ok) { if (ok) { window.demoReset(); location.reload(); } }); }
 };
 
+/* 在上層畫面按下、畫面關掉後「點」落到下面頁面的，不算（避免返回後誤點到分類） */
+var DOWN = { ov: false, t: 0 };
+document.addEventListener('pointerdown', function (e) { DOWN = { ov: !!(e.target.closest && e.target.closest('.overlay')), t: Date.now() }; }, true);
 document.addEventListener('click', function (e) {
+  if (e.isTrusted && e.detail && DOWN.ov && Date.now() - DOWN.t < 1500 && !(e.target.closest && e.target.closest('.overlay'))) { e.preventDefault(); e.stopPropagation(); return; }
   syncTF(e.target);
   if (Date.now() - DRAG_END_AT < 400 || e.target.closest('[data-drag]')) { e.preventDefault(); e.stopPropagation(); return; }
   var el = e.target.closest('[data-act]');
