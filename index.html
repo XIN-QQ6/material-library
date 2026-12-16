@@ -2337,7 +2337,7 @@ function renderEditor() {
   if (!F.multi) {
     html += '<div class="cols2">' +
       fld('數量' + (m.unit ? '（' + esc(m.unit) + '）' : ''), inp('v.0.quantity', v0.quantity, 'type="number" step="any" min="0" inputmode="decimal"') + useQtyHelp(0)) +
-      fld('購買單價（每單位）', inp('v.0.unitCost', v0.unitCost, 'type="number" step="any" min="0" inputmode="decimal"')) +
+      fld('購買單價（每' + esc(m.unit || '單位') + '）', inp('v.0.unitCost', v0.unitCost, 'type="number" step="any" min="0" inputmode="decimal"')) +
       fld('購買日期', inp('v.0.purchaseDate', v0.purchaseDate, 'type="date"')) +
       fld('低庫存提醒門檻', lowInput(0, '數量 ≤ 此值時提醒')) +
     '</div><button class="btn sm" data-act="batchVar">' + ic('clipboard') + ' 一次加入多個顏色／規格</button>';
@@ -2362,8 +2362,8 @@ function renderEditor() {
         '<div class="cols3">' +
           fld('編號', inp('v.' + i + '.code', v.code, 'placeholder="01"' + (F.autoCode ? ' readonly style="background:var(--surface2)"' : ''))) +
           '<div style="grid-column:span 2">' + fld('名稱／顏色', inp('v.' + i + '.name', v.name, 'placeholder="白色"')) + '</div>' +
-          fld('數量', inp('v.' + i + '.quantity', v.quantity, 'type="number" step="any" min="0" inputmode="decimal"') + useQtyHelp(i)) +
-          fld('單價', inp('v.' + i + '.unitCost', v.unitCost, 'type="number" step="any" min="0" inputmode="decimal"')) +
+          fld('數量' + ((v.unit || m.unit) ? '（' + esc(v.unit || m.unit) + '）' : ''), inp('v.' + i + '.quantity', v.quantity, 'type="number" step="any" min="0" inputmode="decimal"') + useQtyHelp(i)) +
+          fld('單價' + ((v.unit || m.unit) ? '（每' + esc(v.unit || m.unit) + '）' : ''), inp('v.' + i + '.unitCost', v.unitCost, 'type="number" step="any" min="0" inputmode="decimal"')) +
           fld('低庫存門檻', lowInput(i, '')) +
           (v.spec || v.showSpec ? fld('規格', '<div class="row">' + inp('v.' + i + '.spec', v.spec, 'placeholder="4股"') + '<button class="btn ghost sm" data-act="vSpecRm" data-i="' + i + '" aria-label="移除規格">' + ic('x') + '</button></div>') : '') +
         '</div>' +
