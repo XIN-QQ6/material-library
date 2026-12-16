@@ -2175,7 +2175,7 @@ function renderVar() {
         fld('名稱／顏色', '<input class="inp" data-vc="name" value="' + esc(VC.name) + '">') +
         fld('數量（' + esc(u) + '）', '<input class="inp" type="number" step="any" min="0" inputmode="decimal" data-vc="quantity" value="' + esc(VC.quantity) + '">') +
         fld('單價', '<input class="inp" type="number" step="any" min="0" inputmode="decimal" data-vc="unitCost" value="' + esc(VC.unitCost) + '">') +
-        (VC.spec || VC.showSpec ? fld('規格', '<input class="inp" data-vc="spec" value="' + esc(VC.spec) + '" placeholder="4股">') : '') +
+        (VC.spec || VC.showSpec ? fld('規格', '<div class="row"><input class="inp grow" data-vc="spec" value="' + esc(VC.spec) + '" placeholder="4股"><button class="btn ghost sm" data-act="vcSpecRm" aria-label="移除規格">' + ic('x') + '</button></div>') : '') +
       '</div>' +
       '<div class="row">' + (VC.spec || VC.showSpec ? '' : '<a href="javascript:void 0" class="small" data-act="vcSpec">' + ic('plus') + ' 規格</a>') +
         '<span class="grow"></span><button class="btn primary" data-act="vcSave">' + ic('save') + ' 儲存</button></div>' +
@@ -2221,10 +2221,11 @@ async function saveVarCard() {
 /* 編輯畫面有沒有還沒儲存的修改（按 ✕ 或取消時提醒） */
 var SNAP = {};
 function formState(k) {
+  var skip = function (key, v) { return key === 'showSpec' || key === 'showNote' ? undefined : v; };   // 只是展開欄位，不算修改
   try {
-    if (k === 'editor' && F) return JSON.stringify([F.m, F.vs]);
-    if (k === 'peditor' && PF) return JSON.stringify([PF.p, PF.rows, PF.design]);
-    if (k === 'teditor' && TF) return JSON.stringify([TF.t.name, TF.t.photos, TF.t.notes, TF.t.laborHours, TF.t.parts, TF.t.colorways]);
+    if (k === 'editor' && F) return JSON.stringify([F.m, F.vs], skip);
+    if (k === 'peditor' && PF) return JSON.stringify([PF.p, PF.rows, PF.design], skip);
+    if (k === 'teditor' && TF) return JSON.stringify([TF.t.name, TF.t.photos, TF.t.notes, TF.t.laborHours, TF.t.parts, TF.t.colorways], skip);
   } catch (e) {}
   return null;
 }
@@ -2341,7 +2342,7 @@ function renderEditor() {
           fld('數量', inp('v.' + i + '.quantity', v.quantity, 'type="number" step="any" min="0" inputmode="decimal"') + useQtyHelp(i)) +
           fld('單價', inp('v.' + i + '.unitCost', v.unitCost, 'type="number" step="any" min="0" inputmode="decimal"')) +
           fld('低庫存門檻', lowInput(i, '')) +
-          (v.spec || v.showSpec ? fld('規格', inp('v.' + i + '.spec', v.spec, 'placeholder="4股"')) : '') +
+          (v.spec || v.showSpec ? fld('規格', '<div class="row">' + inp('v.' + i + '.spec', v.spec, 'placeholder="4股"') + '<button class="btn ghost sm" data-act="vSpecRm" data-i="' + i + '" aria-label="移除規格">' + ic('x') + '</button></div>') : '') +
         '</div>' +
         (v.spec || v.showSpec ? '' : '<a href="javascript:void 0" class="small" data-act="vAddSpec" data-i="' + i + '" style="display:inline-block;margin:-2px 0 8px">' + ic('plus') + ' 規格</a>') +
         '<details class="more"><summary>更多：照片、購買日期、色系、單位、位置</summary><div class="cols2">' +
@@ -2800,12 +2801,26 @@ function renderProjectDetail() {
       (p.templateId && tplById(p.templateId) ? '<dt>版型</dt><dd><a href="javascript:void 0" data-act="tplOpen" data-id="' + esc(p.templateId) + '">' + esc(tplById(p.templateId).name) + '</a>' + (p.colorway ? '・' + esc(p.colorway) : '') + (styleText(tplById(p.templateId), jsonObj(p.tplOptions)) && p.tplOptions ? '・' + esc(styleText(tplById(p.templateId), jsonObj(p.tplOptions))) : '') + '</dd>' : '') +
       (p.asMaterial ? '<dt>完成後當材料</dt><dd>' + (prod ? '已轉入材料庫：<a href="javascript:void 0" data-act="openMat" data-id="' + prod.id + '">' + esc(prod.name) + '</a>' : '是（完成時會自動加入材料庫）') + '</dd>' : '') +
       kv('備註', p.notes) + '</dl></div>' +
-    projGroupsHtml(p) +
-    matTable(p, rows.filter(function (r) { return r.kind !== 'pack'; }), ic('yarn') + ' 使用材料', '尚未加入材料') +
-    matTable(p, rows.filter(function (r) { return r.kind === 'pack'; }), ic('gift') + ' 包裝材料', '沒有使用材料庫的包裝材料') +
+    projGroupsHtml(p) + projMatsByGroup(p, rows) +
     '<div class="section"><h2>' + ic('tools') + ' 工具紀錄</h2><div class="card">' + (tools.length ? '<dl class="kv">' + tools.map(function (t) { return '<dt>' + esc(t.name || '工具') + '</dt><dd>' + esc([t.spec, t.note].filter(Boolean).join(' · ') || '—') + '</dd>'; }).join('') + '</dl>' : '<span class="muted small">沒有紀錄</span>') + '</div></div>' +
     projCostAndRest(p, c, sales, prod, n);
 }
+/* 專案頁的使用材料：有好幾組配色時，用分頁切換，只看那一組 */
+function projMatsByGroup(p, rows) {
+  var gs = jsonArr(p.groups).filter(function (g) { return rows.some(function (r) { return r.groupId === g.id; }); });
+  if (!gs.length) return matTable(p, rows.filter(function (r) { return r.kind !== 'pack'; }), ic('yarn') + ' 使用材料', '尚未加入材料') +
+    matTable(p, rows.filter(function (r) { return r.kind === 'pack'; }), ic('gift') + ' 包裝材料', '沒有使用材料庫的包裝材料');
+  var g = gs.filter(function (x) { return x.id === S.pdTab; })[0] || gs[0], t = projDesignT(p);
+  var mine = rows.filter(function (r) { return r.groupId === g.id; }), other = rows.filter(function (r) { return !r.groupId || !gs.some(function (x) { return x.id === r.groupId; }); });
+  var sty = t ? styleText(t, grpSel(t, g)) : '';
+  return '<div class="section"><h2>' + ic('yarn') + ' 使用材料</h2>' +
+    (gs.length > 1 ? '<div class="tabs">' + gs.map(function (x) { return '<button class="' + (x.id === g.id ? 'on' : '') + '" data-act="pdTab" data-id="' + esc(x.id) + '">' + esc(x.cwName || '配色') + '</button>'; }).join('') + '</div>' : '') +
+    '<div class="small muted" style="margin:0 0 8px">' + esc(g.cwName || '') + (sty ? '・' + esc(sty) : '') + '・做 ' + fmt(g.qty) + ' 件</div>' +
+    matTableInner(p, mine.filter(function (r) { return r.kind !== 'pack'; }), '這組沒有材料') +
+    (mine.some(function (r) { return r.kind === 'pack'; }) ? '<div class="small muted" style="margin:12px 0 6px">' + ic('gift') + ' 包裝材料</div>' + matTableInner(p, mine.filter(function (r) { return r.kind === 'pack'; }), '') : '') +
+    (other.length ? '<div class="small muted" style="margin:14px 0 6px">其他材料（不分配色）</div>' + matTableInner(p, other, '') : '') + '</div>';
+}
+function matTableInner(p, rows, empty) { var h = matTable(p, rows, '', empty); return h.replace(/^<div class="section"><h2><\/h2>/, '').replace(/<\/div>$/, ''); }
 function matTable(p, rows, title, empty) {
   return '<div class="section"><h2>' + title + '</h2>' + (rows.length ? '<div class="tablewrap"><table class="t" style="min-width:520px"><thead><tr><th>材料</th><th class="num">用量</th><th class="num">成本</th><th>扣庫存</th></tr></thead><tbody>' +
       rows.map(function (r) {
@@ -3392,7 +3407,7 @@ function openTplEditor(id, from) {
              parts: JSON.parse(JSON.stringify(tplParts(t))), colorways: JSON.parse(JSON.stringify(tplCws(t))) }
          : { name: '', photos: [], notes: '', laborHours: '', parts: [], colorways: [] } };
   if (!TF.t.colorways.length && !from) TF.t.colorways.push({ id: uid(), name: '原配色', colors: {}, qty: {} });
-  setSnap('teditor', JSON.stringify([TF.t.name, TF.t.photos, TF.t.notes, TF.t.laborHours, TF.t.parts, TF.t.colorways]));
+  setSnap('teditor');
   if (from) { Object.assign(TF.t, from); SNAP.teditor = 'new'; }   // 從專案建立的版型還沒存：一定要提醒
   if (!TF.t.colorways.length) TF.t.colorways.push({ id: uid(), name: '原配色', colors: {}, qty: {} });
   openOverlay('teditor', renderTplEditor, true);
@@ -3415,7 +3430,7 @@ function designLineHtml(pt, l, li, many, off) {
     '<div class="row">' +
       '<input class="inp" type="number" step="any" min="0" inputmode="decimal" style="max-width:110px" data-tl="' + l.id + '" data-f="qty" value="' + esc(ci > 0 && adj ? cw.qty[l.id] : l.qty) + '" placeholder="每件用量">' +
       (v0 ? '<select class="inp" style="width:auto" data-tl="' + l.id + '" data-f="unit">' + unitOpts(v0, m, l.unit, m.unit) + '</select>' : '<span>' + esc(m.unit || '') + '</span>') +
-      (l.spec || l.showSpec ? '<input class="inp grow" data-tl="' + l.id + '" data-f="spec" value="' + esc(l.spec) + '" placeholder="規格，例如：2股合一">' : '<a href="javascript:void 0" class="small grow" data-act="teSpec" data-l="' + l.id + '">' + ic('plus') + ' 規格</a>') +
+      (l.spec || l.showSpec ? '<input class="inp grow" data-tl="' + l.id + '" data-f="spec" value="' + esc(l.spec) + '" placeholder="規格，例如：2股合一"><button class="btn ghost sm" data-act="teSpecRm" data-l="' + l.id + '" aria-label="移除規格">' + ic('x') + '</button>' : '<a href="javascript:void 0" class="small grow" data-act="teSpec" data-l="' + l.id + '">' + ic('plus') + ' 規格</a>') +
       '<button class="btn ghost sm" data-act="teRmLine" data-l="' + l.id + '" aria-label="刪除">' + ic('trash') + '</button></div>' +
     (adj ? '<div class="tiny" style="margin-top:4px"><span class="badge">已調整</span> 原本 ' + fmt(l.qty) + ' ' + esc(lineUnit(l)) + '　<a href="javascript:void 0" data-act="teResetQty" data-l="' + l.id + '">改回原本</a></div>' : '') +
     '</div>';
@@ -3816,7 +3831,19 @@ function setToken(t) { TOKEN = t || ''; try { if (TOKEN) sessionStorage.setItem(
 var LK = { pin: '', msg: '', onDone: null, busy: false };
 function devInfo() { try { return JSON.parse(localStorage.getItem('ml_dev') || 'null'); } catch (e) { return null; } }
 function setDevInfo(v) { try { if (v) localStorage.setItem('ml_dev', JSON.stringify(v)); else localStorage.removeItem('ml_dev'); } catch (e) {} }
+/* 這台裝置不用輸入密碼：用裝置金鑰自動解鎖（每台裝置自己決定） */
+function nopinInfo() { try { var o = JSON.parse(localStorage.getItem('ml_nopin') || 'null'); return o && o.api === apiUrl() ? o : null; } catch (e) { return null; } }
+function setNopin(v) { try { if (v) localStorage.setItem('ml_nopin', JSON.stringify(v)); else localStorage.removeItem('ml_nopin'); } catch (e) {} }
+function nopinUnlock(onDone) {
+  var d = nopinInfo(), fin = function (tok) { if (tok) setToken(tok); var l = $('#lock'); if (l) l.remove(); if (onDone) onDone(); };
+  if (S.offline) { fin(''); return; }
+  callRaw('unlockDevice', { id: d.id, key: d.key }).then(function (r) { fin(r.token); }).catch(function (e) {
+    if (isNetErr(e) && S.loaded) { S.offline = true; fin(''); return; }
+    setNopin(null); toast('這台裝置的「不用密碼」設定失效了（可能改過密碼），請輸入密碼', true); showLock(onDone);
+  });
+}
 function showLock(onDone) {
+  if (API_MODE && nopinInfo()) { nopinUnlock(onDone); return; }
   LK.pin = ''; LK.msg = ''; LK.onDone = onDone || null;
   var el = $('#lock');
   if (!el) { el = document.createElement('div'); el.id = 'lock'; el.className = 'lockscreen'; document.body.appendChild(el); }
@@ -3952,7 +3979,7 @@ function bioEnable() {
 var lastHidden = 0;
 document.addEventListener('visibilitychange', function () {
   if (document.hidden) { lastHidden = Date.now(); return; }
-  if (!S.lock || !S.lock.enabled || !TOKEN || $('#lock')) return;
+  if (!S.lock || !S.lock.enabled || !TOKEN || $('#lock') || nopinInfo()) return;
   // open＝只有重新開啟 APP（完全關掉再開）才上鎖；切到別的 APP 再回來不會上鎖
   var lim = { open: Infinity, m1: 60000, m5: 5 * 60000, m30: 30 * 60000 }[P.lockAfter || 'open'];
   if (lim === undefined) lim = Infinity;
@@ -3963,10 +3990,12 @@ function renderSecurity() {
   return '<div class="section"><h2>' + ic('lock') + ' 安全</h2><div class="card">' +
     (on
       ? '<div class="setrow" style="cursor:default"><span class="grow">APP 密碼</span><span class="badge" style="background:var(--primary);color:#fff">已開啟</span></div>' +
-        '<div class="setrow" style="cursor:default;flex-wrap:wrap"><span class="grow">自動上鎖</span>' + seg('lockAfter', [['m1', '1 分鐘'], ['m5', '5 分鐘'], ['m30', '30 分鐘'], ['open', '只在重開時']]) + '</div>' +
+        (API_MODE ? '<div class="setrow" style="cursor:default;flex-wrap:wrap"><span class="grow">這台裝置要輸入密碼<div class="tiny muted">只影響這台裝置，其他裝置照舊</div></span><span class="seg">' +
+          '<button class="' + (nopinInfo() ? '' : 'on') + '" data-act="nopinSet" data-v="0">要</button><button class="' + (nopinInfo() ? 'on' : '') + '" data-act="nopinSet" data-v="1">不用</button></span></div>' : '') +
+        (nopinInfo() ? '' : '<div class="setrow" style="cursor:default;flex-wrap:wrap"><span class="grow">自動上鎖</span>' + seg('lockAfter', [['m1', '1 分鐘'], ['m5', '5 分鐘'], ['m30', '30 分鐘'], ['open', '只在重開時']]) + '</div>') +
         '<div class="setrow" style="cursor:default"><span class="grow">指紋／臉部解鎖<div class="tiny muted">' + (d ? '這台裝置已啟用' : '只對這台裝置有效') + '</div></span>' +
           (d ? '<button class="btn sm" data-act="bioOff">停用</button>' : '<button class="btn sm" data-act="bioOn">啟用</button>') + '</div>' +
-        '<div class="setrow" data-act="lockNow"><span class="tile">' + ic('lock') + '</span><span class="grow">立即上鎖</span></div>' +
+        (nopinInfo() ? '' : '<div class="setrow" data-act="lockNow"><span class="tile">' + ic('lock') + '</span><span class="grow">立即上鎖</span></div>') +
         '<div class="setrow" data-act="pinChange"><span class="tile">' + ic('key') + '</span><span class="grow">變更密碼</span><span class="muted">›</span></div>' +
         (S.lock.required ? '' : '<div class="setrow" data-act="pinOff"><span class="tile warn">' + ic('block') + '</span><span class="grow">關閉 APP 密碼</span><span class="muted">›</span></div>') +
         (API_MODE ? '<div class="setrow" data-act="gApiChange"><span class="tile">' + ic('link') + '</span><span class="grow">後台網址<div class="tiny muted" style="word-break:break-all">' + esc(apiUrl()) + '</div></span><span class="muted">›</span></div>' : '')
@@ -4216,6 +4245,9 @@ var ACT = {
   },
   clearFilters: function () { S.f = { cats: [], locs: [], color: '', tag: '', low: false }; render(); },
   openMat: function (el) { if (detailId !== el.getAttribute('data-id')) { S.dq = ''; S.qfill = ''; } detailId = el.getAttribute('data-id'); openOverlay('detail', renderDetail); },
+  vcSpecRm: function () { VC.spec = ''; VC.showSpec = false; VC.dirty = true; refreshOverlay('var'); },
+  vSpecRm: function (el) { var v = F.vs[Number(el.getAttribute('data-i'))]; v.spec = ''; v.showSpec = false; refreshOverlay('editor'); },
+  teSpecRm: function (el) { var f = teFind(el.getAttribute('data-l')); if (!f) return; f.line.spec = ''; f.line.showSpec = false; refreshOverlay(TF.ov || 'teditor'); },
   vcSpec: function () { VC.showSpec = true; refreshOverlay('var'); var x = $('.overlay [data-vc="spec"]'); if (x) x.focus(); },
   vcSave: function () { saveVarCard(); },
   qfOn: function () { S.qfill = detailId; refreshOverlay(); },
@@ -4645,6 +4677,7 @@ var ACT = {
     if (on && PF.p.status === '尚未開始') PF.p.status = '製作中';
     refreshOverlay('peditor'); toast(on ? '按「儲存」後會扣掉這組的材料' : '按「儲存」後會把這組的材料退回庫存');
   },
+  pdTab: function (el) { S.pdTab = el.getAttribute('data-id'); refreshOverlay('pdetail'); },
   grpQuick: function (el) { grpQuick(pdId, el.getAttribute('data-g'), el.getAttribute('data-v') === '1'); },
   pfAddX: function (el) {
     var r = PF.rows[Number(el.getAttribute('data-i'))], v = varById(r.variantId), m = MBY[v.materialId];
@@ -4853,6 +4886,17 @@ var ACT = {
       .catch(function (e) { er.textContent = errMsg(e); });
   },
   lockNow: function () { setToken(''); showLock(); },
+  nopinSet: function (el) {
+    var off = el.getAttribute('data-v') === '1';
+    if (!off) { setNopin(null); toast('這台裝置開啟時要輸入密碼'); render(); return; }
+    if (nopinInfo()) return;
+    ask({ title: '這台裝置不用輸入密碼？', body: '之後打開 APP 會直接進入，拿到這台裝置的人也能看到你的資料。只建議用在自己的電腦或有螢幕鎖的手機。', ok: '不用密碼' }).then(function (ok) {
+      if (!ok) return;
+      loading(true);
+      call('registerDevice').then(function (r) { setNopin({ id: r.id, key: r.key, api: apiUrl() }); toast('這台裝置之後打開不用輸入密碼'); render(); })
+        .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+    });
+  },
   bioOn: function () { bioEnable(); },
   bioOff: function () { setDevInfo(null); toast('這台裝置已停用指紋／臉部解鎖'); render(); },
   pinSet: function () {
