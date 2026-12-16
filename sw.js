@@ -1,4 +1,56 @@
-// 讓手機把「我的材料庫」當成可以安裝的 APP。不快取任何資料，所有內容都直接從網路讀取。
-self.addEventListener('install', function () { self.skipWaiting(); });
-self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
-self.addEventListener('fetch', function () {});
+// 我的材料庫：離線用的快取
+// - APP 畫面：有網路時永遠拿最新版（順便存一份），沒網路時用存下來的那份。
+// - 照片縮圖：看過的照片會存起來，離線時也看得到（最多 400 張，舊的會自動清掉）。
+// - 資料不經過這裡：資料由 APP 自己存在裝置上，送到後台的請求（POST）不快取。
+var SHELL = 'ml-shell-v2', PHOTOS = 'ml-photos-v1', MAX_PHOTOS = 400;
+var FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+self.addEventListener('install', function (e) {
+  e.waitUntil(caches.open(SHELL).then(function (c) {
+    return Promise.all(FILES.map(function (f) { return c.add(new Request(f, { cache: 'reload' })).catch(function () {}); }));
+  }).then(function () { return self.skipWaiting(); }));
+});
+self.addEventListener('activate', function (e) {
+  e.waitUntil(caches.keys().then(function (ks) {
+    return Promise.all(ks.filter(function (k) { return k !== SHELL && k !== PHOTOS; }).map(function (k) { return caches.delete(k); }));
+  }).then(function () { return self.clients.claim(); }));
+});
+function trim() {
+  return caches.open(PHOTOS).then(function (c) {
+    return c.keys().then(function (ks) { return Promise.all(ks.slice(0, Math.max(0, ks.length - MAX_PHOTOS)).map(function (k) { return c.delete(k); })); });
+  });
+}
+self.addEventListener('fetch', function (e) {
+  var req = e.request;
+  if (req.method !== 'GET') return;
+  var url = new URL(req.url);
+  if (url.origin === self.location.origin) {
+    if (req.mode === 'navigate') {
+      e.respondWith(fetch(req, { cache: 'no-store' }).then(function (res) {
+        if (res.ok && /\/(index\.html)?$/.test(url.pathname)) { var cp = res.clone(); caches.open(SHELL).then(function (c) { c.put('./index.html', cp); }); }
+        return res;
+      }).catch(function () {
+        return caches.match('./index.html').then(function (r) { return r || caches.match('./'); });
+      }));
+      return;
+    }
+    e.respondWith(caches.match(req, { ignoreSearch: true }).then(function (hit) {
+      var net = fetch(req).then(function (res) {
+        if (res.ok) { var cp = res.clone(); caches.open(SHELL).then(function (c) { c.put(req, cp); }); }
+        return res;
+      });
+      return hit || net;
+    }));
+    return;
+  }
+  if ((url.hostname === 'drive.google.com' && url.pathname === '/thumbnail') || /googleusercontent\.com$/.test(url.hostname)) {
+    e.respondWith(caches.open(PHOTOS).then(function (c) {
+      return c.match(req).then(function (hit) {
+        if (hit) return hit;
+        return fetch(req).then(function (res) {
+          if (res.ok || res.type === 'opaque') { c.put(req, res.clone()).then(trim).catch(function () {}); }
+          return res;
+        });
+      });
+    }));
+  }
+});
