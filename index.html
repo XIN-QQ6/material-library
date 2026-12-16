@@ -280,6 +280,11 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 .tsrow > .row{gap:8px}
 .tsrow .slist{margin-left:26px}
 .tsrow .srow{padding:6px 8px;background:var(--bg)}
+.handle{touch-action:none;cursor:grab;font-size:1.25rem;color:var(--muted);padding:4px 6px 4px 0;line-height:1;user-select:none;-webkit-user-select:none;flex:none}
+.dri.dragging{box-shadow:0 10px 26px rgba(0,0,0,.2);border-color:var(--primary);position:relative;z-index:5;background:var(--surface)}
+.section h2 .more .btn{font-weight:500}
+.collapsing > .dri > :not(.vh){display:none!important}
+.collapsing > .dri{margin-bottom:6px;padding-bottom:0}
 </style>
 
 </head>
@@ -324,6 +329,7 @@ var IC = {
   cart: '<path class="f" d="M6.2 7.5h13.3l-2 7.5H7.6z"/><path d="M3 4.5h2.5l2.1 10.5h9.9l2-7.5H6.2"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="16.5" cy="19" r="1.4"/>',
   bag: '<path class="f" d="M5 8h14l-1 12H6z"/><path d="M5 8h14l-1 12H6z"/><path d="M9 10V6.5a3 3 0 0 1 6 0V10"/>',
   lock: '<rect class="f" x="5" y="10.5" width="14" height="10" rx="2.5"/><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2.5"/>',
+  unlock: '<rect class="f" x="5" y="10.5" width="14" height="10" rx="2.5"/><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 7.6-1.7M12 14.5v2.5"/>',
   key: '<circle class="f" cx="8" cy="15" r="4.2"/><circle cx="8" cy="15" r="4.2"/><path d="M11 12l8.5-8.5M16 7l2.5 2.5M14 9l2 2"/>',
   basket: '<path class="f" d="M3.5 10h17l-1.8 9.2a1.5 1.5 0 0 1-1.5 1.3H6.8a1.5 1.5 0 0 1-1.5-1.3z"/><path d="M3.5 10h17l-1.8 9.2a1.5 1.5 0 0 1-1.5 1.3H6.8a1.5 1.5 0 0 1-1.5-1.3zM8 10l3-5.5M16 10l-3-5.5M9.5 13.5v3.5M14.5 13.5v3.5"/>',
   filter: '<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>',
@@ -372,7 +378,7 @@ function markNet(ok) {
 /* ================= 小工具 ================= */
 function $(s, el) { return (el || document).querySelector(s); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-function fmt(n) { if (n === '' || n == null || isNaN(n)) return ''; return Number(n).toLocaleString('zh-TW', { maximumFractionDigits: 2 }); }
+function fmt(n) { if (n === '' || n == null || isNaN(n)) return ''; var x = Number(n), a = Math.abs(x); return x.toLocaleString('zh-TW', a > 0 && a < 0.01 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 2 }); }
 function money(n) { if (n === '' || n == null || isNaN(n)) return ''; return '$' + Number(n).toLocaleString('zh-TW', { maximumFractionDigits: 2 }); }
 function day(iso) { return iso ? String(iso).slice(0, 10) : ''; }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
@@ -451,12 +457,51 @@ function activeMats() { return S.mats.filter(function (m) { return !m.deletedAt;
 function varsOf(mid) { return VBY[mid] || []; }
 function unitOf(v, m) { return v.unit || m.unit || ''; }
 /* 單位換算：一個材料可以有多個使用單位，例如 1 球 ＝ 50 克 ＝ 150 公尺 */
-function unitsOf(m) {
+/* 自動換算的長度、重量單位：有「公尺」就可以用「公分」，有「公斤」就可以用「克」 */
+var UNIT_FAMS = [{ '公尺': 1, '公分': 0.01 }, { '公斤': 1000, '克': 1, _only: '克' }];
+function unitsOf(m, own) {
   if (!m) return [];
   var out = [];
   try { var a = JSON.parse(m.units || '[]'); if (Array.isArray(a)) a.forEach(function (x) { var f = Number(x.factor); if (x.unit && f > 0) out.push({ use: String(x.unit), f: f }); }); } catch (e) {}
   if (!out.length && m.useUnit && Number(m.unitFactor) > 0) out.push({ use: m.useUnit, f: Number(m.unitFactor) });
+  if (own) return out;
+  UNIT_FAMS.forEach(function (fam) {
+    var base = fam[m.unit] ? { name: m.unit, f: 1 } : null;
+    out.forEach(function (x) { if (!base && fam[x.use]) base = { name: x.use, f: x.f }; });
+    if (!base) return;
+    Object.keys(fam).forEach(function (n) {
+      if (n === '_only' || (fam._only && n !== fam._only)) return;
+      if (n === m.unit || out.some(function (x) { return x.use === n; })) return;
+      out.push({ use: n, f: base.f * fam[base.name] / fam[n], auto: true });
+    });
+  });
   return out;
+}
+/* 單位下拉選單：庫存單位＋換算單位＋「其他單位…」 */
+function unitOpts(v, m, sel, empty) {
+  var cs = convs(v, m), canAdd = !(v.unit && v.unit !== m.unit);
+  return '<option value="">' + esc(empty || unitOf(v, m) || '單位') + '</option>' +
+    cs.map(function (c) { return '<option value="' + esc(c.use) + '"' + (sel === c.use ? ' selected' : '') + '>' + esc(c.use) + '</option>'; }).join('') +
+    (canAdd ? '<option value="__add">＋ 其他單位…</option>' : '');
+}
+/* 新增換算單位（例如 1 球 ＝ 15000 公分），存到主材料 */
+function addUnitDialog(mid, cb) {
+  var m = MBY[mid]; if (!m) return;
+  var su = m.unit || '單位';
+  formDialog({ title: '新增使用單位', ok: '新增', fields: [
+    { key: 'u', label: '單位名稱', value: '公分', placeholder: '例如：公分、公尺、克' },
+    { key: 'f', label: '1 ' + su + ' 等於多少？', value: '', placeholder: '例如：1 ' + su + ' ＝ 15000 公分', hint: '可以看包裝標示，例如 50 克／150 公尺：1 ' + su + ' ＝ 150 公尺 ＝ 15000 公分' }] }).then(function (r) {
+    if (!r) return;
+    var u = String(r.u || '').trim(), f = Number(r.f);
+    if (!u) { toast('請輸入單位名稱', true); return; }
+    if (!(f > 0)) { toast('請輸入大於 0 的數字', true); return; }
+    loading(true);
+    call('addUnit', { materialId: mid, unit: u, factor: f }).then(function (res) {
+      S.mats = S.mats.map(function (x) { return x.id === res.material.id ? res.material : x; }); reindex();
+      toast('已新增單位：1 ' + su + ' ＝ ' + fmt(f) + ' ' + u);
+      cb(u);
+    }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+  });
 }
 function convs(v, m) { return !m || (v.unit && v.unit !== m.unit) ? [] : unitsOf(m); }
 function conv(v, m) { return convs(v, m)[0] || null; }
@@ -467,7 +512,7 @@ function convBy(v, m, name) {
 }
 function qtyHtml(v, m, q) {
   if (q == null) q = v.quantity;
-  var l = convs(v, m);
+  var l = convs(v, m).filter(function (c) { return !c.auto; });
   return fmt(q) + ' ' + esc(unitOf(v, m)) + (l.length ? ' <span class="muted small">（約 ' + l.map(function (c) { return fmt(Number(q) * c.f) + ' ' + esc(c.use); }).join('・') + '）</span>' : '');
 }
 function lowText(v, m) {
@@ -871,7 +916,7 @@ function renderDetail() {
       kv('分類', catText(c)) + kv('品牌', m.brand) + kv('規格', m.spec) + kv('顏色', m.color) +
       kv('存放位置', l ? l.name : '') +
       (Object.keys(units).length === 1 && vs.length ? '<dt>總數量</dt><dd>' + qtyHtml(vs[0], m, total) + '</dd>' : '') +
-      (unitsOf(m).length ? kv('單位換算', '1 ' + (m.unit || '單位') + ' ＝ ' + unitsOf(m).map(function (c) { return fmt(c.f) + ' ' + c.use; }).join(' ＝ ')) : '') +
+      (unitsOf(m, true).length ? kv('單位換算', '1 ' + (m.unit || '單位') + ' ＝ ' + unitsOf(m, true).map(function (c) { return fmt(c.f) + ' ' + c.use; }).join(' ＝ ')) : '') +
       (m.tags ? '<dt>標籤</dt><dd>' + splitTags(m.tags).map(function (t) { return '<span class="tag">#' + esc(t) + '</span>'; }).join('') + '</dd>' : '') +
       kv('備註', m.notes) + kv('建立日期', day(m.createdAt)) +
     '</dl></div>' +
@@ -978,7 +1023,7 @@ function openEditor(mid, preset) {
   if (mid) {
     var m = matById(mid), vs = varsOf(mid);
     F = { id: m.id, base: m.updatedAt, req: uid(),
-      m: Object.assign({}, m, { photos: photosOf(m), tagsText: splitTags(m.tags).join('、'), units: unitsOf(m).map(function (c) { return { unit: c.use, factor: String(c.f) }; }) }),
+      m: Object.assign({}, m, { photos: photosOf(m), tagsText: splitTags(m.tags).join('、'), units: unitsOf(m, true).map(function (c) { return { unit: c.use, factor: String(c.f) }; }) }),
       vs: vs.map(function (v) { return Object.assign({}, v, { photos: photosOf(v) }); }),
       multi: vs.length > 1 || !!(vs[0] && (vs[0].name || vs[0].code)),
       autoCode: vs.every(function (v) { return !v.code || /^\d+$/.test(v.code); }) };
@@ -1041,20 +1086,19 @@ function renderEditor() {
     html += '<div class="card small" style="margin-bottom:10px">按住左邊的 <b>⠿</b> 上下拖動來調整順序' + (F.autoCode ? '，編號會自動依順序重新排列' : '') + '。</div>' +
       '<div class="slist" id="slist">' + F.vs.map(function (v, i) {
         var sp = photosOf(v)[0];
-        return '<div class="srow" data-i="' + i + '"><span class="handle" data-drag="1">⠿</span><span class="sthumb">' + (sp ? img(sp, 120) : '') + '</span><b class="scode">' + esc(v.code || '—') + '</b><span class="grow">' + esc(v.name || v.color || '（未命名）') + '</span>' +
+        return '<div class="srow dri" data-i="' + i + '"><span class="handle" data-drag="1">⠿</span><span class="sthumb">' + (sp ? img(sp, 120) : '') + '</span><b class="scode">' + esc(v.code || '—') + '</b><span class="grow">' + esc(v.name || v.color || '（未命名）') + '</span>' +
           '<span class="muted small">' + (v.quantity !== '' ? fmt(v.quantity) + ' ' + esc(v.unit || F.m.unit || '') : '') + '</span></div>';
       }).join('') + '</div>' +
       '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn primary sm" data-act="sortDone">' + ic('check') + ' 完成排序</button></div>';
   } else {
     html += '<div class="row wrap" style="margin-bottom:10px"><button class="btn sm" data-act="addVar">' + ic('plus') + ' 新增一個規格</button><button class="btn sm" data-act="batchVar">' + ic('clipboard') + ' 批次新增規格</button>' +
-      (F.vs.length > 1 ? '<button class="btn sm" data-act="sortMode">' + ic('sort') + ' 拖動調整順序</button>' : '') + '</div><div class="row wrap" style="margin-bottom:10px">' +
+      (F.vs.length > 1 ? lockBtn() : '') + '</div><div class="row wrap" style="margin-bottom:10px">' +
       '<label class="row small"><input type="checkbox" data-act="toggleAutoCode"' + (F.autoCode ? ' checked' : '') + '> 編號依順序自動排列（01、02…）</label></div>' +
       (F.vs.length > 3 ? vSearch('vq', F.vq, '搜尋這個材料的顏色、編號…') : '');
-    html += F.vs.map(function (v, i) {
+    html += '<div data-sl="vars">' + F.vs.map(function (v, i) {
       var tp = photosOf(v)[0], hide = F.vq && (v.name || v.code || v.color) && !vHit(v, F.vq);
-      return '<div class="vrow" data-vi="' + i + '"' + (hide ? ' style="display:none"' : '') + '><div class="vh">' + (tp ? '<span class="vthumb">' + img(tp, 120) + '</span>' : '') +
+      return '<div class="vrow dri" data-i="' + i + '" data-vi="' + i + '"' + (hide ? ' style="display:none"' : '') + '><div class="vh">' + (F.vs.length > 1 ? dh('var') : '') + (tp ? '<span class="vthumb">' + img(tp, 120) + '</span>' : '') +
         '<span class="grow">' + (v.code || v.name ? esc([v.code, v.name].filter(Boolean).join(' ')) : '規格 ' + (i + 1)) + '</span>' +
-        (i > 0 ? '<button class="btn ghost sm" data-act="mvVar" data-i="' + i + '" data-d="-1">' + ic('up') + '</button>' : '') +
         (F.vs.length > 1 ? '<button class="btn ghost sm" data-act="rmVar" data-i="' + i + '">' + ic('trash') + '</button>' : '') + '</div>' +
         '<div class="cols3">' +
           fld('編號', inp('v.' + i + '.code', v.code, 'placeholder="01"' + (F.autoCode ? ' readonly style="background:var(--surface2)"' : ''))) +
@@ -1072,7 +1116,7 @@ function renderEditor() {
           fld('存放位置（不同時才選）', '<select class="inp" data-bind="v.' + i + '.locationId">' + opt(S.locs, v.locationId, '（同主材料）') + '</select>') +
           fld('備註', inp('v.' + i + '.notes', v.notes)) +
         '</div>' + photoEditor('v' + i, v.photos) + '</details></div>';
-    }).join('') +
+    }).join('') + '</div>' +
     '<div class="row wrap"><button class="btn sm" data-act="addVar">' + ic('plus') + ' 新增一個規格</button><button class="btn sm" data-act="batchVar">' + ic('clipboard') + ' 批次新增規格</button></div>';
   }
   html += '</div><div class="row" style="justify-content:flex-end;gap:10px;margin:18px 0 6px;position:sticky;bottom:0;background:var(--bg);padding:10px 0">' +
@@ -1117,29 +1161,39 @@ document.addEventListener('focusout', function (e) {
 });
 /* 拖動排序（滑鼠、手指都可以） */
 var DR = null;
+/* 排序鎖定：鎖上時不顯示 ⠿，就不會不小心拖到 */
+var DRAGLOCK = (function () { try { return localStorage.getItem('ml_draglock') === '1'; } catch (e) { return false; } })();
+function dh(kind) { return DRAGLOCK ? '' : '<span class="handle" data-drag="' + kind + '" title="按住上下拖曳">⠿</span>'; }
+function lockBtn() { return '<button class="btn ghost sm" data-act="dragLock" title="' + (DRAGLOCK ? '解除鎖定，可以拖曳排序' : '鎖定排序，避免不小心拖到') + '">' + ic(DRAGLOCK ? 'lock' : 'unlock') + (DRAGLOCK ? ' 排序已鎖定' : ' 鎖定排序') + '</button>'; }
 document.addEventListener('pointerdown', function (e) {
   var h = e.target.closest('[data-drag]'); if (!h) return;
   var kind = h.getAttribute('data-drag') === 'tpl' ? 'tpl' : 'var';
   if (kind === 'var' ? !F : !TF) return;
   e.preventDefault();
-  var row = h.closest('.srow');
+  var row = h.closest('.dri');
   DR = { kind: kind, row: row, list: row.parentNode, sheet: row.closest('.sheet'), y: e.clientY, timer: null };
   row.classList.add('dragging');
+  // 拖曳大卡片時先把同一層的卡片收合成一行，比較好拖；並讓手指下的那張卡片留在原位
+  if (row.querySelector(':scope > .vh')) {
+    var before = row.getBoundingClientRect().top;
+    DR.list.classList.add('collapsing');
+    DR.sheet.scrollTop += row.getBoundingClientRect().top - before;
+  }
   try { h.setPointerCapture(e.pointerId); } catch (x) {}
   DR.timer = setInterval(function () {
     if (!DR) return;
     var r = DR.sheet.getBoundingClientRect();
-    if (DR.y < r.top + 70) DR.sheet.scrollTop -= 14; else if (DR.y > r.bottom - 70) DR.sheet.scrollTop += 14; else return;
+    if (DR.y < r.top + 110) DR.sheet.scrollTop -= 16; else if (DR.y > r.bottom - 90) DR.sheet.scrollTop += 16; else return;
     dragTo(DR.y);
   }, 30);
 });
 function dragTo(y) {
-  var kids = Array.prototype.slice.call(DR.list.children).filter(function (c) { return c !== DR.row; });
+  var kids = Array.prototype.slice.call(DR.list.children).filter(function (c) { return c !== DR.row && c.classList.contains('dri') && c.offsetParent !== null; });
   var before = null;
   for (var i = 0; i < kids.length; i++) { var r = kids[i].getBoundingClientRect(); if (y < r.top + r.height / 2) { before = kids[i]; break; } }
   if (before) { if (DR.row.nextSibling !== before) DR.list.insertBefore(DR.row, before); }
   else if (DR.list.lastChild !== DR.row) DR.list.appendChild(DR.row);
-  if (DR.kind === 'var' && F.autoCode) {
+  if (DR.kind === 'var' && F.autoCode && DR.list.querySelector('.scode')) {
     var w = Math.max(2, String(DR.list.children.length).length);
     Array.prototype.forEach.call(DR.list.children, function (c, k) { var n = String(k + 1); while (n.length < w) n = '0' + n; c.querySelector('.scode').textContent = n; });
   }
@@ -1148,8 +1202,9 @@ document.addEventListener('pointermove', function (e) { if (!DR) return; e.preve
 function dragEnd() {
   if (!DR) return;
   clearInterval(DR.timer);
-  var order = Array.prototype.map.call(DR.list.children, function (c) { return Number(c.getAttribute('data-i')); });
+  var order = Array.prototype.filter.call(DR.list.children, function (c) { return c.classList.contains('dri'); }).map(function (c) { return Number(c.getAttribute('data-i')); });
   var kind = DR.kind, sl = DR.list.getAttribute('data-sl');
+  DR.list.classList.remove('collapsing');
   DR.row.classList.remove('dragging'); DR = null;
   if (kind === 'tpl') { tplApplyOrder(sl, order); return; }
   F.vs = order.map(function (i) { return F.vs[i]; });
@@ -1531,10 +1586,10 @@ function renderProjectEditor() {
       '<button class="btn ghost sm" data-act="pfRmRow" data-i="' + i + '">' + ic('trash') + '</button></div>' +
       '<div class="small muted" style="margin:-4px 0 8px">庫存 ' + qtyHtml(v, m) + (r.deductedQty ? '　·　此專案已扣 ' + fmt(r.deductedQty) + ' ' + esc(unitOf(v, m)) : '') + '</div>' +
       '<div class="field"><label>實際用量</label><div class="row"><input class="inp" type="number" step="any" min="0" inputmode="decimal" data-pr="' + i + '" data-f="inQty" value="' + esc(r.inQty) + '">' +
-        (x.cs.length ? '<select class="inp" style="width:auto" data-pr="' + i + '" data-f="inUnit"><option value="">' + esc(unitOf(v, m)) + '</option>' + x.cs.map(function (c) { return '<option value="' + esc(c.use) + '"' + (x.c && x.c.use === c.use ? ' selected' : '') + '>' + esc(c.use) + '</option>'; }).join('') + '</select>' : '<span>' + esc(unitOf(v, m)) + '</span>') +
-        '</div><div class="tiny muted">約 ' + money(Math.round(cost * 100) / 100) + (x.c ? '　·　＝ ' + fmt(Math.round(x.qty * 10000) / 10000) + ' ' + esc(unitOf(v, m)) : '') + '</div></div>' +
+        '<select class="inp" style="width:auto" data-pr="' + i + '" data-f="inUnit">' + unitOpts(v, m, x.c ? x.c.use : '') + '</select>' +
+        '</div><div class="tiny muted">約 ' + money(Math.round(cost * 100) / 100) + (x.c ? '　·　＝ ' + fmt(r4(x.qty)) + ' ' + esc(unitOf(v, m)) : '') + '</div></div>' +
       '<label class="row small" style="margin-bottom:10px"><input type="checkbox" data-pr="' + i + '" data-f="confirmed"' + (r.confirmed || p.status === '已完成' ? ' checked' : '') + (p.status === '已完成' ? ' disabled' : '') + '> 已確認實際用量，扣除庫存</label>' +
-      (short ? '<div class="banner" style="background:var(--danger);margin:-4px 0 10px">' + ic('alert') + ' 庫存不足，需要再扣 ' + fmt(Math.round(need * 10000) / 10000) + ' ' + esc(unitOf(v, m)) + '</div>' : '') + '</div>';
+      (short ? '<div class="banner" style="background:var(--danger);margin:-4px 0 10px">' + ic('alert') + ' 庫存不足，需要再扣 ' + fmt(r4(need)) + ' ' + esc(unitOf(v, m)) + '</div>' : '') + '</div>';
   }
   var rowsHtml = '', packHtml = '';
   PF.rows.forEach(function (r, i) { if (r.kind === 'pack') packHtml += rowHtml(r, i); else rowsHtml += rowHtml(r, i); });
@@ -1592,7 +1647,7 @@ async function saveProjectEditor() {
   loading(true);
   try {
     await upAll([p.photos], p.name + '.jpg');
-    var mats = PF.rows.map(function (r) { var x = pfRowStock(r); return { id: r.id || '', kind: r.kind || '', variantId: r.variantId, qty: Math.round(x.qty * 10000) / 10000, confirmed: r.confirmed, note: r.note || '' }; });
+    var mats = PF.rows.map(function (r) { var x = pfRowStock(r); return { id: r.id || '', kind: r.kind || '', variantId: r.variantId, qty: r4(x.qty), confirmed: r.confirmed, note: r.note || '' }; });
     if (p.laborMode === 'hours' && (p.laborRate === '' || p.laborRate == null) && P.hourlyRate) p.laborRate = String(P.hourlyRate);
     var res = await call('saveProject', { project: Object.assign({}, p, { id: PF.id }), materials: mats, baseUpdatedAt: PF.base, requestId: PF.req });
     upUsed([p.photos]);
@@ -1783,16 +1838,15 @@ function teFind(lineId) {
 }
 function renderTplEditor() {
   var t = TF.t, ci = Math.min(TF.cw, t.colorways.length - 1), cw = t.colorways[ci];
-  function lineHtml(pt, l) {
+  function lineHtml(pt, l, li, many) {
     var m = MBY[l.materialId], v0 = varsOf(l.materialId)[0], cs = v0 && m ? convs(v0, m) : [], vid = lineColor(l, cw), one = varsOf(l.materialId).length <= 1;
-    if (!m) return '<div class="tline"><div class="grow">（材料已刪除）</div><button class="btn ghost sm" data-act="teRmLine" data-l="' + l.id + '">' + ic('trash') + '</button></div>';
+    if (!m) return '<div class="tline dri" data-i="' + li + '"><div class="row">' + (many ? dh('tpl') : '') + '<div class="grow">（材料已刪除）</div><button class="btn ghost sm" data-act="teRmLine" data-l="' + l.id + '">' + ic('trash') + '</button></div></div>';
     var adj = ci > 0 && lineAdjusted(l, cw);
-    return '<div class="tline"><div class="li tcolor"' + (one ? ' style="cursor:default"' : ' data-act="teColor" data-l="' + l.id + '"') + '>' + lineThumb(vid) +
-        '<div class="grow">' + lineText(l, vid) + '</div>' + (one ? '' : '<span class="small muted" style="white-space:nowrap">換色 ›</span>') + '</div>' +
+    return '<div class="tline dri" data-i="' + li + '"><div class="row" style="gap:4px">' + (many ? dh('tpl') : '') + '<div class="li tcolor grow"' + (one ? ' style="cursor:default"' : ' data-act="teColor" data-l="' + l.id + '"') + '>' + lineThumb(vid) +
+        '<div class="grow">' + lineText(l, vid) + '</div>' + (one ? '' : '<span class="small muted" style="white-space:nowrap">換色 ›</span>') + '</div></div>' +
       '<div class="row">' +
         '<input class="inp" type="number" step="any" min="0" inputmode="decimal" style="max-width:110px" data-tl="' + l.id + '" data-f="qty" value="' + esc(ci > 0 && adj ? cw.qty[l.id] : l.qty) + '" placeholder="每件用量">' +
-        (cs.length ? '<select class="inp" style="width:auto" data-tl="' + l.id + '" data-f="unit"><option value="">' + esc(m.unit || '單位') + '</option>' +
-          cs.map(function (c) { return '<option value="' + esc(c.use) + '"' + (l.unit === c.use ? ' selected' : '') + '>' + esc(c.use) + '</option>'; }).join('') + '</select>' : '<span>' + esc(m.unit || '') + '</span>') +
+        (v0 ? '<select class="inp" style="width:auto" data-tl="' + l.id + '" data-f="unit">' + unitOpts(v0, m, l.unit, m.unit) + '</select>' : '<span>' + esc(m.unit || '') + '</span>') +
         (l.spec || l.showSpec ? '<input class="inp grow" data-tl="' + l.id + '" data-f="spec" value="' + esc(l.spec) + '" placeholder="規格，例如：2股合一">' : '<a href="javascript:void 0" class="small grow" data-act="teSpec" data-l="' + l.id + '">' + ic('plus') + ' 規格</a>') +
         '<button class="btn ghost sm" data-act="teRmLine" data-l="' + l.id + '" aria-label="刪除">' + ic('trash') + '</button></div>' +
       (adj ? '<div class="tiny" style="margin-top:4px"><span class="badge">已調整</span> 原本 ' + fmt(l.qty) + ' ' + esc(lineUnit(l)) + '　<a href="javascript:void 0" data-act="teResetQty" data-l="' + l.id + '">改回原本</a></div>' : '') +
@@ -1800,21 +1854,20 @@ function renderTplEditor() {
   }
   function partHtml(pt, pi) {
     var multi = pt.options.length > 1;
-    return '<div class="vrow tpart"><div class="vh"><input class="inp grow" data-tpn="' + pi + '" value="' + esc(pt.name) + '" placeholder="' + (pt.kind === 'pack' ? '名稱，例如：提袋' : '部位名稱，例如：主體、耳朵') + '">' +
+    return '<div class="vrow tpart dri" data-i="' + pi + '"><div class="vh">' + (TF._many ? dh('tpl') : '') + '<input class="inp grow" data-tpn="' + pi + '" value="' + esc(pt.name) + '" placeholder="' + (pt.kind === 'pack' ? '名稱，例如：提袋' : '部位名稱，例如：主體、耳朵') + '">' +
         (pt.kind === 'pack' ? '' : '<button class="btn sm" data-act="teAddOpt" data-p="' + pi + '" title="例如熊耳、兔耳">' + ic('plus') + ' 樣式</button>') +
         '<button class="btn ghost sm" data-act="teRmPart" data-p="' + pi + '">' + ic('trash') + '</button></div>' +
-      pt.options.map(function (o, oi) {
-        return '<div class="topt' + (multi ? ' multi' : '') + '">' +
-          (multi ? '<div class="row" style="margin-bottom:6px"><input class="inp grow" data-ton="' + pi + '.' + oi + '" value="' + esc(o.name) + '" placeholder="樣式名稱，例如：兔耳"><button class="btn ghost sm" data-act="teRmOpt" data-p="' + pi + '" data-o="' + oi + '">' + ic('trash') + '</button></div>' : '') +
-          o.lines.map(function (l) { return lineHtml(pt, l); }).join('') +
+      (multi ? '<div data-sl="opts:' + pi + '">' : '') + pt.options.map(function (o, oi) {
+        return '<div class="topt' + (multi ? ' multi dri" data-i="' + oi : '') + '">' +
+          (multi ? '<div class="row" style="margin-bottom:6px">' + dh('tpl') + '<input class="inp grow" data-ton="' + pi + '.' + oi + '" value="' + esc(o.name) + '" placeholder="樣式名稱，例如：兔耳"><button class="btn ghost sm" data-act="teRmOpt" data-p="' + pi + '" data-o="' + oi + '">' + ic('trash') + '</button></div>' : '') +
+          '<div data-sl="lines:' + pi + '.' + oi + '">' + o.lines.map(function (l, li) { return lineHtml(pt, l, li, o.lines.length > 1); }).join('') + '</div>' +
           '<button class="btn sm" data-act="teAddLine" data-p="' + pi + '" data-o="' + oi + '">' + ic('plus') + ' 加材料／顏色</button></div>';
-      }).join('') + '</div>';
+      }).join('') + (multi ? '</div>' : '') + '</div>';
   }
-  var mats = '', packs = '';
-  t.parts.forEach(function (pt, pi) { if (pt.kind === 'pack') packs += partHtml(pt, pi); else mats += partHtml(pt, pi); });
+  var mats = '', packs = '', nm = t.parts.filter(function (pt) { return pt.kind !== 'pack'; }).length, np = t.parts.length - nm;
+  t.parts.forEach(function (pt, pi) { TF._many = pt.kind === 'pack' ? np > 1 : nm > 1; if (pt.kind === 'pack') packs += partHtml(pt, pi); else mats += partHtml(pt, pi); });
+  mats = '<div data-sl="parts:">' + mats + '</div>'; packs = '<div data-sl="parts:pack">' + packs + '</div>';
   var canSort = t.parts.length > 1 || t.parts.some(function (pt) { return pt.options.length > 1 || pt.options.some(function (o) { return o.lines.length > 1; }); });
-  if (TF.sortMode) return head('調整順序') + tplSortView() +
-    '<div class="row" style="justify-content:flex-end;position:sticky;bottom:0;background:var(--bg);padding:10px 0"><button class="btn primary" data-act="teSortDone">' + ic('check') + ' 完成排序</button></div>';
   return head(TF.id ? '編輯版型' : '新增版型') +
     fld('版型名稱', '<input class="inp" data-tb="name" value="' + esc(t.name) + '" placeholder="例如：小兔子吊飾">', true) +
     fld('照片', photoEditor('t', t.photos)) +
@@ -1824,7 +1877,7 @@ function renderTplEditor() {
       '<div class="row" style="margin-bottom:6px"><input class="inp grow" data-tc="' + ci + '" value="' + esc(cw.name) + '" placeholder="配色名稱，例如：粉紅＋白">' +
         (t.colorways.length > 1 ? '<button class="btn ghost sm" data-act="teRmCw" data-i="' + ci + '">' + ic('trash') + '</button>' : '') + '</div>' +
       '<p class="tiny muted" style="margin:0">' + (ci === 0 ? '在這裡填的用量是每個配色共用的。' : '點顏色可以換色；在這個配色改用量，只會影響這個配色。') + '</p></div>' +
-    '<div class="section"><h2>' + ic('yarn') + ' 使用材料（每件）' + (canSort ? '<a class="more" href="javascript:void 0" data-act="teSort">' + ic('sort') + ' 拖曳排序</a>' : '') + '</h2>' + mats +
+    '<div class="section"><h2>' + ic('yarn') + ' 使用材料（每件）' + (canSort ? '<span class="more">' + lockBtn() + '</span>' : '') + '</h2>' + mats +
       '<button class="btn sm" data-act="teAddPart" data-k="">' + ic('plus') + ' 新增部位</button></div>' +
     '<div class="section"><h2>' + ic('gift') + ' 包裝材料（每件）</h2>' + packs +
       '<button class="btn sm" data-act="teAddPart" data-k="pack">' + ic('plus') + ' 加入包裝材料</button></div>' +
@@ -1833,31 +1886,6 @@ function renderTplEditor() {
     '<div class="row" style="justify-content:flex-end;gap:10px;position:sticky;bottom:0;background:var(--bg);padding:10px 0"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="tplSave">' + ic('save') + ' 儲存</button></div>';
 }
 /* 拖曳排序：部位、樣式、材料列都可以上下拖 */
-function tplSortView() {
-  var t = TF.t, cw = t.colorways[Math.min(TF.cw, t.colorways.length - 1)];
-  function lines(pi, oi, o) {
-    return '<div class="slist" data-sl="lines:' + pi + '.' + oi + '">' + o.lines.map(function (l, li) {
-      var vid = lineColor(l, cw), v = vid ? varById(vid) : null, m = MBY[l.materialId], sp = v ? photosOf(v)[0] : '';
-      return '<div class="srow" data-i="' + li + '"><span class="handle" data-drag="tpl">⠿</span><span class="sthumb">' + (sp ? img(sp, 120) : '') + '</span>' +
-        '<span class="grow small">' + esc(m ? m.name : '') + (v && vLabel(v) ? ' · ' + esc(vLabel(v)) : '') + (l.spec ? ' <span class="muted">' + esc(l.spec) + '</span>' : '') + '</span>' +
-        '<span class="muted small">' + fmt(l.qty) + ' ' + esc(lineUnit(l)) + '</span></div>';
-    }).join('') + '</div>';
-  }
-  function parts(kind) {
-    var list = t.parts.map(function (pt, pi) { return { pt: pt, pi: pi }; }).filter(function (x) { return (x.pt.kind || '') === kind; });
-    if (!list.length) return '';
-    return '<div class="slist" data-sl="parts:' + kind + '">' + list.map(function (x) {
-      var pt = x.pt, multi = pt.options.length > 1;
-      return '<div class="srow tsrow" data-i="' + x.pi + '"><div class="row"><span class="handle" data-drag="tpl">⠿</span><b class="grow">' + esc(partLabel(pt)) + '</b></div>' +
-        (multi ? '<div class="slist" data-sl="opts:' + x.pi + '">' + pt.options.map(function (o, oi) {
-          return '<div class="srow tsrow" data-i="' + oi + '"><div class="row"><span class="handle" data-drag="tpl">⠿</span><span class="grow">' + esc(o.name || '樣式') + '</span></div>' + lines(x.pi, oi, o) + '</div>';
-        }).join('') + '</div>' : lines(x.pi, 0, pt.options[0])) + '</div>';
-    }).join('') + '</div>';
-  }
-  var pk = parts('pack');
-  return '<div class="card small" style="margin-bottom:10px">按住 <b>⠿</b> 上下拖曳。部位、樣式、材料都可以調整順序。</div>' +
-    parts('') + (pk ? '<h2 style="margin:16px 0 8px;font-size:1rem">' + ic('gift') + ' 包裝材料</h2>' + pk : '');
-}
 function tplApplyOrder(sl, order) {
   var t = TF.t, a = String(sl || '').split(':'), k = a[1] || '';
   if (a[0] === 'parts') {
@@ -2352,7 +2380,7 @@ function renderSecurity() {
 /* ================= 第 2 階段：庫存異動 ================= */
 function localDay() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 function varById(id) { return S.vars.filter(function (v) { return v.id === id; })[0]; }
-function r4(n) { return Math.round(n * 10000) / 10000; }
+function r4(n) { return Math.round(n * 1000000) / 1000000; }
 var MOVE_META = { '購買補貨': ['' + ic('cart') + '', '補貨'], '手動使用': ['' + ic('minus') + '', '使用'], '報廢': ['' + ic('trash') + '', '報廢'], '盤點調整': ['' + ic('clipboard') + '', '盤點'] };
 var MV = null;
 function openMove(vid, type, shopId) {
@@ -2363,7 +2391,7 @@ function openMove(vid, type, shopId) {
   setTimeout(function () { var q = $('#mv_qty'); if (q) q.focus(); }, 60);
 }
 function syncMV() {
-  ['qty', 'unit', 'price', 'date', 'note'].forEach(function (k) { var el = $('#mv_' + k); if (el) MV[k] = el.value; });
+  ['qty', 'unit', 'price', 'date', 'note'].forEach(function (k) { var el = $('#mv_' + k); if (el && !(k === 'unit' && el.value === '__add')) MV[k] = el.value; });
 }
 function computeMove() {
   var v = varById(MV.vid), m = MBY[v.materialId], c = convBy(v, m, MV.unit), cur = Number(v.quantity) || 0;
@@ -2389,7 +2417,7 @@ function movePreview() {
   var r = computeMove();
   if (!r.ok) return '<span class="muted">輸入數量後會顯示異動結果</span>';
   var d = r4(r.after - r.cur);
-  var h = '異動 <b class="' + (d >= 0 ? 'delta-p' : 'delta-n') + '">' + (d > 0 ? '+' : '') + fmt(d) + ' ' + esc(unitOf(r.v, r.m)) + '</b>　→　異動後 <b>' + qtyHtml(r.v, r.m, r4(r.after)) + '</b>';
+  var h = '異動 <b class="' + (d >= 0 ? 'delta-p' : 'delta-n') + '">' + (d > 0 ? '+' : '') + (r.c ? fmt(r4(d * r.c.f)) + ' ' + esc(r.c.use) + '</b>（' + (d > 0 ? '+' : '') + fmt(d) + ' ' + esc(unitOf(r.v, r.m)) + '）' : fmt(d) + ' ' + esc(unitOf(r.v, r.m)) + '</b>') + '　→　異動後 <b>' + qtyHtml(r.v, r.m, r4(r.after)) + '</b>';
   if (r.after < -1e-9) h += '<div style="color:var(--danger)">' + ic('alert') + ' 超過目前庫存</div>';
   if (r.avg != null) h += '<div class="small">本次單價 ' + money(r4(r.unitPrice)) + '／' + esc(unitOf(r.v, r.m)) + '　·　平均成本 ' + (r.v.unitCost === '' ? '—' : money(r.v.unitCost)) + ' → <b>' + money(r4(r.avg)) + '</b></div>';
   return h;
@@ -2397,7 +2425,7 @@ function movePreview() {
 function renderMove() {
   var v = varById(MV.vid), m = MBY[v.materialId], c = conv(v, m), u = unitOf(v, m) || '單位', t = MV.type;
   var cs = convs(v, m), cu = convBy(v, m, MV.unit);
-  var unitSel = cs.length ? '<select class="inp" id="mv_unit" style="width:auto"><option value="">' + esc(u) + '</option>' + cs.map(function (x) { return '<option value="' + esc(x.use) + '"' + (cu && cu.use === x.use ? ' selected' : '') + '>' + esc(x.use) + '</option>'; }).join('') + '</select>' : '';
+  var unitSel = '<select class="inp" id="mv_unit" style="width:auto">' + unitOpts(v, m, cu ? cu.use : '', u) + '</select>';
   var qLabel = t === '盤點調整' ? (MV.mode === 'actual' ? '實際盤點數量' : '增減數量（減少請輸入負數，例如 -2）') : MOVE_META[t][1] + '數量';
   return head(MOVE_META[t][0] + ' ' + MOVE_META[t][1]) +
     '<div class="card li" style="margin-bottom:12px;cursor:default">' + ((photosOf(v)[0] || coverOf(m)) ? '<div class="mini">' + img(photosOf(v)[0] || coverOf(m), 120) + '</div>' : '') +
@@ -2735,7 +2763,7 @@ var ACT = {
       hint: '會依「1 ' + (F.m.unit || '庫存單位') + ' ＝ ' + c.f + ' ' + c.use + '」換算成' + (F.m.unit || '庫存單位') }] })
       .then(function (r) {
         if (!r || r.n === '' || isNaN(r.n)) return;
-        F.vs[i].quantity = String(Math.round(Number(r.n) / c.f * 10000) / 10000);
+        F.vs[i].quantity = String(r4(Number(r.n) / c.f));
         refreshOverlay('editor');
       });
   },
@@ -2831,8 +2859,7 @@ var ACT = {
       tplMake(t, cw, n, sel);
     });
   },
-  teSort: function () { TF.sortMode = true; refreshOverlay('teditor'); },
-  teSortDone: function () { TF.sortMode = false; refreshOverlay('teditor'); },
+  dragLock: function () { DRAGLOCK = !DRAGLOCK; try { localStorage.setItem('ml_draglock', DRAGLOCK ? '1' : ''); } catch (e) {} refreshOverlay(); toast(DRAGLOCK ? '已鎖定排序' : '可以按住 ⠿ 拖曳排序'); },
   teTab: function (el) { TF.cw = Number(el.getAttribute('data-i')); refreshOverlay('teditor'); },
   teNewCw: function () {
     var cws = TF.t.colorways, base = cws[Math.min(TF.cw, cws.length - 1)];
@@ -3190,7 +3217,7 @@ document.addEventListener('input', function (e) {
       if (fl && ff === 'qty' && TF.cw > 0) {
         // 在其他配色改用量：只記在這個配色
         if (t.value === '' || Number(t.value) === Number(fl.line.qty)) delete cwx.qty[tl]; else cwx.qty[tl] = t.value;
-      } else if (fl) fl.line[ff] = t.value;
+      } else if (fl && t.value !== '__add') fl.line[ff] = t.value;
     }
   }
   if (VC && t.getAttribute('data-vc')) { VC[t.getAttribute('data-vc')] = t.value; VC.dirty = true; }
@@ -3199,6 +3226,24 @@ document.addEventListener('input', function (e) {
 });
 document.addEventListener('change', function (e) {
   var t = e.target;
+  if (t.tagName === 'SELECT' && t.value === '__add') {
+    // 選「其他單位…」：先把選單改回原本的，新增完再套用新單位
+    var mid = null, apply = null;
+    if (t.id === 'mv_unit' && MV) { mid = varById(MV.vid).materialId; t.value = MV.unit || ''; apply = function (u) { MV.unit = u; refreshOverlay('move'); }; }
+    else if (t.getAttribute('data-pr') !== null && PF) {
+      var row0 = PF.rows[Number(t.getAttribute('data-pr'))], vv = varById(row0.variantId); mid = vv.materialId; t.value = row0.inUnit || '';
+      apply = function (u) {
+        var xs = pfRowStock(row0), nw = convBy(xs.v, xs.m, u);
+        if (row0.inQty !== '' && !isNaN(row0.inQty) && nw) row0.inQty = String(r4(xs.qty * nw.f));
+        row0.inUnit = u; refreshOverlay('peditor');
+      };
+    } else if (t.getAttribute('data-tl') !== null && TF) {
+      var fl0 = teFind(t.getAttribute('data-tl')); mid = fl0.line.materialId; t.value = fl0.line.unit || '';
+      apply = function (u) { fl0.line.unit = u; refreshOverlay('teditor'); };
+    }
+    if (mid) addUnitDialog(mid, apply);
+    return;
+  }
   if (t.id === 'sortSel') { S.sort = t.value; renderResults(); }
   if (PF && (t.getAttribute('data-pb') || t.getAttribute('data-pr') !== null)) {
     var pr2 = t.getAttribute('data-pr');
@@ -3206,7 +3251,7 @@ document.addEventListener('change', function (e) {
       var row = PF.rows[Number(pr2)], xs = pfRowStock(row);
       if (row.inQty !== '' && !isNaN(row.inQty)) {
         var nw = convBy(xs.v, xs.m, t.value);
-        row.inQty = String(Math.round(xs.qty * (nw ? nw.f : 1) * 10000) / 10000);
+        row.inQty = String(r4(xs.qty * (nw ? nw.f : 1)));
       }
       row.inUnit = t.value;
     }
