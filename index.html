@@ -318,6 +318,8 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 .vnav{display:none;position:absolute;top:calc(50% - 30px);width:38px;height:38px;border-radius:50%;border:none;background:rgba(255,255,255,.9);color:var(--text);font-size:1.6rem;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.18)}
 .vnav.prev{left:10px}.vnav.next{right:10px}
 @media (hover:hover) and (pointer:fine){.vnav{display:block}}
+.cwpick{gap:8px;margin:0 0 10px;padding:8px 10px;border-radius:12px;background:color-mix(in srgb,var(--primary) 10%,var(--surface))}
+.cwpick .inp{max-width:260px}
 </style>
 
 </head>
@@ -430,6 +432,7 @@ var ACTIONS = {
       sales: Store.all('Sales'),
       gifts: Store.all('Gifts'),
       templates: Store.all('Templates'),
+      logicVersion: LOGIC_VERSION,
       prefs: Platform.getPrefs(),
       lastChange: Platform.lastChange(),
       links: Platform.links()
@@ -1069,6 +1072,8 @@ function setQuantities_(p) {
 
 /* ---------- 回收桶、復原上一步 ---------- */
 var TRASH_DAYS = 7;
+// 後台程式版本：APP 會檢查，太舊時提醒更新 Logic.gs
+var LOGIC_VERSION = 7;
 function untrashPhotos_(list) {
   if (!Platform.untrashPhoto) return;
   (list || []).forEach(function (x) { parsePhotos_(x).forEach(function (id) { Platform.untrashPhoto(String(id)); }); });
@@ -1221,7 +1226,9 @@ function saveTemplate_(p) {
       var q = num_(c.qty[lid]);
       if (lineMat[lid] && q !== '' && q >= 0) qty[lid] = q;
     });
-    return { id: str_(c.id) || Platform.uuid(), name: str_(c.name) || ('配色 ' + (i + 1)), colors: colors, qty: qty };
+    var own = {};   // 這個配色裡自己換過顏色的樣式材料列
+    Object.keys(c.own || {}).forEach(function (lid) { if (lineMat[lid]) own[lid] = 1; });
+    return { id: str_(c.id) || Platform.uuid(), name: str_(c.name) || ('配色 ' + (i + 1)), colors: colors, qty: qty, own: own };
   });
   var rec = { id: old ? old.id : Platform.uuid(), name: name, photos: JSON.stringify(photos_(t.photos)),
     parts: JSON.stringify(parts), colorways: JSON.stringify(cws), laborHours: num_(t.laborHours), notes: str_(t.notes),
@@ -1766,8 +1773,15 @@ function refreshOverlay(key) {
     if (key && o.key !== key) return;
     var sheet = o.el.querySelector('.sheet'), top = sheet.scrollTop;
     var cars = Array.prototype.map.call(sheet.querySelectorAll('.vcar'), function (c) { return c.scrollLeft; });
+    // 重畫前記住正在輸入的欄位，重畫後游標放回去（換下一格輸入時不會跳掉）
+    var ae = document.activeElement, fsel = null, caret = null;
+    if (ae && sheet.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) {
+      fsel = ae.id ? '#' + ae.id : Array.prototype.filter.call(ae.attributes, function (a) { return /^data-/.test(a.name); }).map(function (a) { return '[' + a.name + '="' + String(a.value).replace(/"/g, '\\"') + '"]'; }).join('');
+      try { caret = [ae.selectionStart, ae.selectionEnd]; } catch (x) {}
+    }
     sheet.innerHTML = o.render();
     sheet.scrollTop = top;
+    if (fsel) { try { var ne = sheet.querySelector(ae.tagName.toLowerCase() + fsel); if (ne) { ne.focus({ preventScroll: true }); if (caret && caret[0] != null) ne.setSelectionRange(caret[0], caret[1]); } } catch (x) {} }
     sheet.querySelectorAll('.vcar').forEach(function (c, i) {
       if (o.key === 'var' && VC && VC.slideTo === 'last') { var n = c.querySelectorAll('.vslide:not(.add)').length; c.scrollLeft = Math.max(0, n - 1) * c.clientWidth; }
       else if (cars[i]) c.scrollLeft = cars[i];
@@ -1776,7 +1790,9 @@ function refreshOverlay(key) {
     if (o.key === 'var' && VC) VC.slideTo = '';
   });
 }
+var LIVE_VIEWS = { tdetail: 1, detail: 1, pdetail: 1, trash: 1 };
 function closeOverlay(key) {
+  setTimeout(function () { var top = stack[stack.length - 1]; if (top && LIVE_VIEWS[top.key]) refreshOverlay(top.key); }, 0);   // 關掉上層後，下面的頁面更新成最新資料
   for (var i = stack.length - 1; i >= 0; i--) {
     if (!key || stack[i].key === key) {
       if (stack[i].key === 'editor' || stack[i].key === 'peditor' || stack[i].key === 'teditor' || stack[i].key === 'var') setTimeout(function () { if (!editorOpen()) upDiscard(); }, 0);
@@ -1798,7 +1814,7 @@ function ask(opts) {
       return '<div class="sheet-head"><h3>' + esc(opts.title) + '</h3></div>' +
         '<p>' + (opts.html || esc(opts.body || '')) + '</p>' +
         '<div class="row" style="justify-content:flex-end;margin-top:16px">' +
-        '<button class="btn" data-act="_no_' + key + '">取消</button>' +
+        '<button class="btn" data-act="_no_' + key + '">' + esc(opts.cancel || '取消') + '</button>' +
         '<button class="btn ' + (opts.danger ? 'danger' : 'primary') + '" data-act="_ok_' + key + '">' + esc(opts.ok || '確定') + '</button></div>';
     });
   });
@@ -2176,6 +2192,19 @@ async function saveVarCard() {
   finally { loading(false); }
 }
 
+/* 編輯畫面有沒有還沒儲存的修改（按 ✕ 或取消時提醒） */
+var SNAP = {};
+function formState(k) {
+  try {
+    if (k === 'editor' && F) return JSON.stringify([F.m, F.vs]);
+    if (k === 'peditor' && PF) return JSON.stringify([PF.p, PF.rows]);
+    if (k === 'teditor' && TF) return JSON.stringify([TF.t.name, TF.t.photos, TF.t.notes, TF.t.laborHours, TF.t.parts, TF.t.colorways]);
+  } catch (e) {}
+  return null;
+}
+function setSnap(k, val) { SNAP[k] = val === undefined ? formState(k) : val; }
+function isDirty(k) { var c = formState(k); return c !== null && SNAP[k] !== undefined && c !== SNAP[k]; }
+
 /* ================= 新增／編輯 ================= */
 var F = null;
 var UNITS = ['卷', '球', '公尺', '公分', '碼', '克', '支', '根', '包', '顆', '個', '片', '條', '張', '組', '盒', '罐'];
@@ -2195,7 +2224,7 @@ function openEditor(mid, preset) {
     F = { id: '', base: '', req: uid(), multi: false, autoCode: true, vs: [v0],
       m: { name: preset.name || '', categoryId: preset.categoryId || (S.f.cats.length === 1 ? S.f.cats[0] : ''), brand: '', spec: '', color: '', unit: preset.unit || '', useUnit: '', unitFactor: '', units: [], locationId: preset.locationId || '', tagsText: '', notes: '', photos: [] } };
   }
-  openOverlay('editor', renderEditor, true);
+  openOverlay('editor', renderEditor, true); setSnap('editor');
 }
 function opt(list, sel, empty) {
   return '<option value="">' + empty + '</option>' + list.map(function (x) { return '<option value="' + x.id + '"' + (x.id === sel ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
@@ -2795,7 +2824,7 @@ function openProjectEditor(id) {
     PF = { id: '', base: '', req: uid(), rows: [],
       p: { name: '', status: '尚未開始', startDate: localDay(), endDate: '', qty: '1', photos: [], tools: [], packCost: '', laborCost: '', laborMode: 'hours', laborHours: '', laborRate: P.hourlyRate ? String(P.hourlyRate) : '', otherCost: '', process: '', notes: '', asMaterial: false, asMaterialCategoryId: '', templateId: '', colorway: '', tplOptions: '' } };
   }
-  openOverlay('peditor', renderProjectEditor, true);
+  openOverlay('peditor', renderProjectEditor, true); setSnap('peditor');
 }
 function pfRowStock(r) {
   var v = varById(r.variantId), m = v ? MBY[v.materialId] : null, c = v ? convBy(v, m, r.inUnit) : null, cs = v ? convs(v, m) : [];
@@ -2848,7 +2877,7 @@ function renderProjectEditor() {
     '<label class="row small" style="margin:0 0 8px"><input type="checkbox" data-pb="asMaterial"' + (p.asMaterial ? ' checked' : '') + '> 完成後可以當作材料，用在其他作品（例如鉤好的小花）</label>' +
     (p.asMaterial ? (p.producedMaterialId ? '<p class="tiny muted">已轉入材料庫。</p>' : fld('完成後放到哪個材料分類', '<select class="inp" data-pb="asMaterialCategoryId">' + opt(S.cats, p.asMaterialCategoryId, '（未分類）') + '</select>') +
       '<p class="tiny muted" style="margin-top:-6px">完成時會在材料庫新增一筆：數量＝製作數量，單價＝每件成本。</p>') : '') +
-    '<div class="section"><h2>' + ic('yarn') + ' 使用材料' + (PF._many[0] || PF._many[1] ? '<span class="more">' + lockBtn() + '</span>' : '') + '</h2>' + rowsHtml +
+    '<div class="section"><h2>' + ic('yarn') + ' 使用材料' + (PF._many[0] || PF._many[1] ? '<span class="more">' + lockBtn() + '</span>' : '') + '</h2>' + pfCwPicker() + rowsHtml +
       '<button class="btn sm" data-act="pfAddRow">' + ic('plus') + ' 從材料庫加入</button></div>' +
     '<div class="section"><h2>' + ic('gift') + ' 包裝材料</h2>' + packHtml +
       '<button class="btn sm" data-act="pfAddPack">' + ic('plus') + ' 從材料庫加入</button></div>' +
@@ -2933,7 +2962,7 @@ function tplParts(t) {
     return { id: pt.id, name: pt.name || '', kind: pt.kind || '', options: [{ id: 'o_' + pt.id, name: '', lines: [{ id: pt.id, materialId: pt.materialId, qty: pt.qty, unit: pt.unit || '', spec: '' }] }] };
   });
 }
-function tplCws(t) { return jsonArr(t.colorways).map(function (c) { return { id: c.id, name: c.name, colors: c.colors || {}, qty: c.qty || {} }; }); }
+function tplCws(t) { return jsonArr(t.colorways).map(function (c) { return { id: c.id, name: c.name, colors: c.colors || {}, qty: c.qty || {}, own: c.own || {} }; }); }
 function partLabel(pt) {
   if (pt.name) return pt.name;
   var l = pt.options[0] && pt.options[0].lines[0], m = l ? MBY[l.materialId] : null;
@@ -3057,10 +3086,40 @@ function tplMake(t, cw, n, sel) {
   p.templateId = t.id; p.colorway = cw.name; p.tplOptions = JSON.stringify(sel);
   if (t.laborHours !== '' && t.laborHours != null && p.laborMode === 'hours') p.laborHours = String(r4((Number(t.laborHours) || 0) * n));
   PF.rows = selLines(t, sel).map(function (x) {
-    var label = partLabel(x.pt) + (x.pt.options.length > 1 && x.opt.name ? '（' + x.opt.name + '）' : '') + (x.line.spec ? '・' + x.line.spec : '');
+    var label = (x.pt.name || '') + (x.pt.options.length > 1 && x.opt.name ? '（' + x.opt.name + '）' : '') + (x.line.spec ? (x.pt.name ? '・' : '') + x.line.spec : '');
     return { id: '', kind: x.pt.kind || '', variantId: lineColor(x.line, cw), inQty: String(r4(lineQty(x.line, cw) * n)), inUnit: x.line.unit || '', confirmed: false, deductedQty: 0, note: label, lineId: x.line.id };
   }).filter(function (r) { return r.variantId; });
   refreshOverlay('peditor');
+  SNAP.peditor = 'new';
+}
+
+/* 專案裡直接換整組配色（從版型做的專案才有） */
+function pfCwPicker() {
+  var t = PF && PF.p.templateId ? tplById(PF.p.templateId) : null; if (!t) return '';
+  var cws = tplCws(t); if (cws.length < 2) return '';
+  return '<div class="row cwpick">' + ic('palette') + '<span class="small">配色</span><select class="inp grow" id="pf_cw">' +
+    cws.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.name === PF.p.colorway ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') +
+    (cws.some(function (c) { return c.name === PF.p.colorway; }) ? '' : '<option value="" selected>' + esc(PF.p.colorway || '（自訂）') + '</option>') + '</select></div>';
+}
+function pfApplyCw(cwId) {
+  var t = tplById(PF.p.templateId), cw = tplCws(t).filter(function (c) { return c.id === cwId; })[0]; if (!cw) return;
+  var sel = Object.assign(defaultSel(t), jsonObj(PF.p.tplOptions)), n = Number(PF.p.qty) || 1, used = {};
+  selLines(t, sel).forEach(function (x) {
+    var idx = -1;
+    PF.rows.forEach(function (r, i) { if (idx < 0 && !used[i] && r.lineId === x.line.id) idx = i; });
+    if (idx < 0) PF.rows.forEach(function (r, i) { var v = varById(r.variantId); if (idx < 0 && !used[i] && v && v.materialId === x.line.materialId) idx = i; });
+    if (idx < 0) return;
+    used[idx] = 1;
+    var r = PF.rows[idx], vid = lineColor(x.line, cw);
+    if (!vid) return;
+    if (vid !== r.variantId) { r.variantId = vid; r.id = ''; r.deductedQty = 0; }   // 換顏色：原本已扣的會在儲存時退回
+    r.lineId = x.line.id; r.inQty = String(r4(lineQty(x.line, cw) * n)); r.inUnit = x.line.unit || ''; r.extra = [];
+  });
+  var sty = styleText(t, sel), old = t.name + '・' + PF.p.colorway + (sty ? '・' + sty : '');
+  if (PF.p.name === old || !PF.p.name) PF.p.name = t.name + '・' + cw.name + (sty ? '・' + sty : '');
+  PF.p.colorway = cw.name;
+  refreshOverlay('peditor');
+  toast('已換成「' + cw.name + '」的顏色和用量');
 }
 
 /* 版型編輯 */
@@ -3076,7 +3135,9 @@ function openTplEditor(id, from) {
     t: t ? { name: t.name, photos: photosOf(t).slice(), notes: t.notes || '', laborHours: t.laborHours === '' ? '' : String(t.laborHours),
              parts: JSON.parse(JSON.stringify(tplParts(t))), colorways: JSON.parse(JSON.stringify(tplCws(t))) }
          : { name: '', photos: [], notes: '', laborHours: '', parts: [], colorways: [] } };
-  if (from) Object.assign(TF.t, from);
+  if (!TF.t.colorways.length && !from) TF.t.colorways.push({ id: uid(), name: '原配色', colors: {}, qty: {} });
+  setSnap('teditor', JSON.stringify([TF.t.name, TF.t.photos, TF.t.notes, TF.t.laborHours, TF.t.parts, TF.t.colorways]));
+  if (from) { Object.assign(TF.t, from); SNAP.teditor = 'new'; }   // 從專案建立的版型還沒存：一定要提醒
   if (!TF.t.colorways.length) TF.t.colorways.push({ id: uid(), name: '原配色', colors: {}, qty: {} });
   openOverlay('teditor', renderTplEditor, true);
 }
@@ -3189,7 +3250,8 @@ function tplFromProject(p) {
     var key = (r.kind || '') + '|' + (r.note || '');
     var pt = byKey[key];
     if (!pt || !r.note) { pt = { id: uid(), name: r.note || '', kind: r.kind || '', options: [{ id: uid(), name: '', lines: [] }] }; parts.push(pt); if (r.note) byKey[key] = pt; }
-    var l = { id: uid(), materialId: v.materialId, qty: String(r4((Number(r.qty) || 0) / n)), unit: '', spec: '' };
+    var vm = MBY[v.materialId], du = defUnit(v, vm, r.kind), dc = du ? convBy(v, vm, du) : null, per = (Number(r.qty) || 0) / n;
+    var l = { id: uid(), materialId: v.materialId, qty: String(r4(dc ? per * dc.f : per)), unit: dc ? du : '', spec: '' };
     pt.options[0].lines.push(l); colors[l.id] = v.id;
   });
   openTplEditor(null, { name: p.name.replace(/・.*$/, ''), parts: parts, colorways: [{ id: uid(), name: p.colorway || '原配色', colors: colors, qty: {} }],
@@ -3842,7 +3904,15 @@ function moveButtons(vid) {
 var ACT = {
   close: function (el) {
     var o = el.closest('.overlay');
-    for (var i = stack.length - 1; i >= 0; i--) if (stack[i].el === o) { var k = stack[i].key; closeOverlay(k); if (k === 'filter') render(); break; }
+    for (var i = stack.length - 1; i >= 0; i--) if (stack[i].el === o) {
+      var k = stack[i].key;
+      if (isDirty(k)) {
+        ask({ title: '還沒儲存，確定要離開？', body: '剛剛的修改會不見。要保留請按「繼續編輯」，再按「儲存」。', ok: '不儲存，離開', cancel: '繼續編輯', danger: true })
+          .then(function (ok) { if (ok) closeOverlay(k); });
+        break;
+      }
+      closeOverlay(k); if (k === 'filter') render(); break;
+    }
   },
   go: function (el) { S.page = el.getAttribute('data-page'); window.scrollTo(0, 0); render(); if (S.page === 'logs') loadTx(true); },
   goSearch: function () { S.page = 'library'; render(); setTimeout(function () { var q = $('#q'); if (q) q.focus(); }, 30); },
@@ -4184,7 +4254,7 @@ var ACT = {
   teTab: function (el) { TF.cw = Number(el.getAttribute('data-i')); refreshOverlay('teditor'); },
   teNewCw: function () {
     var cws = TF.t.colorways, base = cws[Math.min(TF.cw, cws.length - 1)];
-    cws.push({ id: uid(), name: '配色 ' + (cws.length + 1), colors: base ? JSON.parse(JSON.stringify(base.colors)) : {}, qty: base ? JSON.parse(JSON.stringify(base.qty || {})) : {} });
+    cws.push({ id: uid(), name: '配色 ' + (cws.length + 1), colors: base ? JSON.parse(JSON.stringify(base.colors)) : {}, qty: base ? JSON.parse(JSON.stringify(base.qty || {})) : {}, own: base ? JSON.parse(JSON.stringify(base.own || {})) : {} });
     TF.cw = cws.length - 1; refreshOverlay('teditor');
     setTimeout(function () { var x = $('.overlay [data-tc]'); if (x) { x.focus(); x.select(); } }, 80);
   },
@@ -4246,8 +4316,13 @@ var ACT = {
     openColorPicker(f.line.materialId, function (vid) {
       var old = lineColor(f.line, cw);
       cw.colors[f.line.id] = vid;
-      // 同一個部位的其他樣式（例如兔耳是從熊耳複製的），原本同色的也一起換
-      f.pt.options.forEach(function (o) { if (o === f.opt) return; o.lines.forEach(function (l) { if (l.materialId === f.line.materialId && lineColor(l, cw) === old) cw.colors[l.id] = vid; }); });
+      // 只有換「第一個樣式」（原本的，例如熊耳）時，從它複製出來、還沒改過顏色的樣式才會跟著換；
+      // 換其他樣式（例如兔耳）只會改它自己
+      if (f.oi === 0) f.pt.options.forEach(function (o, oi) {
+        if (oi === 0) return;
+        o.lines.forEach(function (l) { if (l.materialId === f.line.materialId && lineColor(l, cw) === old && !(cw.own && cw.own[l.id])) cw.colors[l.id] = vid; });
+      });
+      else { cw.own = cw.own || {}; cw.own[f.line.id] = 1; }
       refreshOverlay('teditor');
     });
   },
@@ -4289,7 +4364,8 @@ var ACT = {
           S.tpls = S.tpls.filter(function (x) { return x.id !== t.id; }).concat([res.template]);
           var sty = styleText(t, Object.assign(defaultSel(t), jsonObj(PF.p.tplOptions))), old = t.name + '・' + PF.p.colorway + (sty ? '・' + sty : '');
           if (PF.p.name === old) PF.p.name = t.name + '・' + name + (sty ? '・' + sty : '');
-          PF.p.colorway = name; refreshOverlay('peditor'); toast('已存成新配色「' + name + '」');
+          PF.p.colorway = name; S.td.cw = cws[cws.length - 1].id; refreshOverlay('peditor'); refreshOverlay('tdetail');
+          toast('已存成新配色「' + name + '」，專案記得按「儲存」');
         })
         .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
     });
@@ -4575,6 +4651,7 @@ document.addEventListener('pointercancel', function () { PTR = false; }, true);
 function laterRefresh(key) { var go = function () { if (PTR) { setTimeout(go, 60); return; } refreshOverlay(key); }; setTimeout(go, 0); }
 document.addEventListener('change', function (e) {
   var t = e.target;
+  if (t.id === 'pf_cw' && PF) { if (t.value) pfApplyCw(t.value); return; }
   if (t.tagName === 'SELECT' && t.value === '__add') {
     // 選「其他單位…」：先把選單改回原本的，新增完再套用新單位
     var mid = null, apply = null;
@@ -5007,18 +5084,20 @@ function fixBase(p, M) {
 
 /* 離線狀態列和待同步清單 */
 function shortTime(iso) { if (!iso) return ''; var d = new Date(iso); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+var NEED_LOGIC = 7;   // 這版 APP 需要的後台程式版本
 function updateNetBar() {
   if (!API_MODE) return;
   var el = $('#netbar');
   if (!el) { var app = $('.app'); if (!app) return; el = document.createElement('div'); el.id = 'netbar'; app.insertBefore(el, app.firstChild); }
   var q = queue(), pend = q.filter(function (x) { return !x.err; }).length, bad = q.length - pend;
-  if (!S.offline && !q.length) { el.innerHTML = ''; return; }
+  var old = S.logicOld ? '<div class="netbar bad" style="cursor:default">' + ic('alert') + '<span class="grow">後台程式還沒更新，版型、復原等新功能可能存不起來。請把 Apps Script 的 Logic.gs、Code.gs 換成最新的，再部署新版本。</span></div>' : '';
+  if (!S.offline && !q.length) { el.innerHTML = old; return; }
   var parts = [];
   if (S.offline) parts.push('離線中' + (S.cachedAt ? '・資料更新到 ' + shortTime(S.cachedAt) : ''));
   if (pend) parts.push('待同步 ' + pend + ' 筆');
   if (bad) parts.push(bad + ' 筆同步失敗');
   el.innerHTML = '<div class="netbar' + (bad ? ' bad' : S.offline ? '' : ' wait') + '" data-act="openQueue">' + ic(S.offline ? 'wifiOff' : bad ? 'alert' : 'refresh') +
-    '<span class="grow">' + parts.join('・') + '</span>' + (q.length ? '<span class="muted">›</span>' : '') + '</div>';
+    '<span class="grow">' + parts.join('・') + '</span>' + (q.length ? '<span class="muted">›</span>' : '') + '</div>' + old;
 }
 function renderQueue() {
   var q = queue();
@@ -5036,7 +5115,8 @@ function renderQueue() {
 function applyBootstrap(d) {
   S.lastChange = d.lastChange || '';
   S.loaded = true;
-  S.cats = d.categories; S.locs = d.locations; S.mats = d.materials; S.vars = d.variants; S.shop = d.shopping || []; S.projects = d.projects || []; S.pm = d.projectMaterials || []; S.sales = d.sales || []; S.gifts = d.gifts || []; S.tpls = d.templates || []; reindexProjects(); S.links = d.links || {};
+  S.cats = d.categories; S.locs = d.locations; S.mats = d.materials; S.vars = d.variants; S.shop = d.shopping || []; S.projects = d.projects || []; S.pm = d.projectMaterials || []; S.sales = d.sales || []; S.gifts = d.gifts || []; S.tpls = d.templates || []; reindexProjects();
+  if (API_MODE && !S.offline) S.logicOld = (Number(d.logicVersion) || 0) < NEED_LOGIC; S.links = d.links || {};
   if (d.prefs && Object.keys(d.prefs).length) { P = Object.assign({}, PREF_DEFAULT, d.prefs); applyPrefs(); try { localStorage.setItem('ml_prefs', JSON.stringify(P)); } catch (e) {} }
   reindex();
 }
