@@ -299,6 +299,25 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 .toast.undo{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 18px}
 .toast.undo button{border:none;background:var(--primary);color:#fff;border-radius:999px;padding:6px 14px;font:inherit;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
 .trashlink{display:flex;align-items:center;justify-content:center;gap:6px;margin:22px auto 8px;color:var(--muted);font-size:.9rem;cursor:pointer;padding:8px}
+.vcarw{margin:0 -2px 12px;position:relative}
+.vcar.photos{display:flex;flex-wrap:nowrap;gap:0;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:18px;background:var(--surface2);-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.vcar::-webkit-scrollbar{display:none}
+.vslide{flex:0 0 100%;scroll-snap-align:center;aspect-ratio:1/1;max-height:62vh;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.vslide img{width:100%;height:100%;object-fit:cover;cursor:zoom-in}
+.vslide .x{position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:50%;border:none;background:rgba(0,0,0,.5);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.vslide .vnum{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.45);color:#fff;font-size:.75rem;padding:2px 8px;border-radius:999px}
+.vslide.add{flex-direction:column;gap:6px;cursor:pointer;color:var(--primary);border:2px dashed color-mix(in srgb,var(--primary) 45%,transparent);border-radius:18px;box-sizing:border-box}
+.vslide.add .bigico{width:44px;height:44px}
+.vslide.up img{opacity:.55}
+.vslide.up::after{content:'';position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:3px solid rgba(255,255,255,.75);border-top-color:var(--primary);animation:spin .8s linear infinite}
+.vdots{display:flex;justify-content:center;gap:6px;margin-top:8px}
+.vdots i{width:7px;height:7px;border-radius:50%;background:var(--line)}
+.vdots i.on{background:var(--primary);width:16px;border-radius:4px}
+.vcarw.dragover .vcar,.vcar.dragover{outline:3px dashed var(--primary);outline-offset:-3px}
+@media (min-width:700px){.vslide{aspect-ratio:4/3}}
+.vnav{display:none;position:absolute;top:calc(50% - 30px);width:38px;height:38px;border-radius:50%;border:none;background:rgba(255,255,255,.9);color:var(--text);font-size:1.6rem;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.vnav.prev{left:10px}.vnav.next{right:10px}
+@media (hover:hover) and (pointer:fine){.vnav{display:block}}
 </style>
 
 </head>
@@ -1661,6 +1680,7 @@ window.__phErr = function (img) {
   if (!id || img.getAttribute('data-tried')) return;
   img.setAttribute('data-tried', '1');
   if (photoCache[id]) { img.src = photoCache[id]; return; }
+  if (API_MODE && S.offline) { img.style.visibility = 'hidden'; return; }   // 離線：這張照片還沒存到這台裝置
   call('photoData', { id: id }).then(function (r) { photoCache[id] = r.dataUrl; img.src = r.dataUrl; })
     .catch(function () { img.style.visibility = 'hidden'; });
 };
@@ -1745,8 +1765,15 @@ function refreshOverlay(key) {
   stack.forEach(function (o) {
     if (key && o.key !== key) return;
     var sheet = o.el.querySelector('.sheet'), top = sheet.scrollTop;
+    var cars = Array.prototype.map.call(sheet.querySelectorAll('.vcar'), function (c) { return c.scrollLeft; });
     sheet.innerHTML = o.render();
     sheet.scrollTop = top;
+    sheet.querySelectorAll('.vcar').forEach(function (c, i) {
+      if (o.key === 'var' && VC && VC.slideTo === 'last') { var n = c.querySelectorAll('.vslide:not(.add)').length; c.scrollLeft = Math.max(0, n - 1) * c.clientWidth; }
+      else if (cars[i]) c.scrollLeft = cars[i];
+      c.dispatchEvent(new Event('scroll'));
+    });
+    if (o.key === 'var' && VC) VC.slideTo = '';
   });
 }
 function closeOverlay(key) {
@@ -2100,8 +2127,8 @@ function renderVar() {
   var u = unitOf(v, m);
   return head(esc(m.name) + (vLabel(v) ? ' · ' + esc(vLabel(v)) : '')) +
     (m.deletedAt ? '<div class="banner">這個材料在回收桶中</div>' + (ph.length ? '<div class="gallery">' + ph.map(function (p) { return img(p, 1000, 'data-act="viewPhoto" data-pid2="' + esc(p) + '"'); }).join('') + '</div>' : '') :
-    '<div class="card vedit">' + photoEditor('c', VC.photos) +
-      '<div class="cols2" style="margin-top:10px">' +
+    photoSlides('c', VC.photos) + '<div class="card vedit">' +
+      '<div class="cols2">' +
         fld('編號', '<input class="inp" data-vc="code" value="' + esc(VC.code) + '">') +
         fld('名稱／顏色', '<input class="inp" data-vc="name" value="' + esc(VC.name) + '">') +
         fld('數量（' + esc(u) + '）', '<input class="inp" type="number" step="any" min="0" inputmode="decimal" data-vc="quantity" value="' + esc(VC.quantity) + '">') +
@@ -2183,6 +2210,25 @@ function photoEditor(scope, list) {
     ? '<label class="ph add">' + ic('camera') + (matchMedia('(hover: hover) and (pointer: fine)').matches ? '選擇或拖曳' : '拍照/相簿') + '<input type="file" accept="image/*" multiple hidden data-photo="' + scope + '"></label>'
     : '') + '</div><div class="tiny muted" style="margin:4px 0 12px">最多 5 張，第一張為代表縮圖</div>';
 }
+/* 顏色卡的照片：大圖一頁一頁往右滑，最後一頁是「＋」新增照片 */
+function photoSlides(scope, list) {
+  var pc = matchMedia('(hover: hover) and (pointer: fine)').matches, n = list.length + (list.length < 5 ? 1 : 0);
+  return '<div class="vcarw"><div class="photos vcar" data-scope="' + scope + '">' + list.map(function (p, i) {
+    var up = String(p).indexOf('data:') === 0 && UPL.jobs[p];
+    return '<div class="vslide' + (up ? ' up' : '') + '"' + (up ? ' data-u="' + upKey(p) + '"' : '') + '>' + img(p, 1000, 'data-act="viewPhoto" data-pid2="' + esc(p) + '"') +
+      '<button class="x" data-act="rmPhoto" data-scope="' + scope + '" data-i="' + i + '" aria-label="刪除照片">' + ic('x') + '</button>' +
+      (list.length > 1 ? '<span class="vnum">' + (i + 1) + ' / ' + list.length + '</span>' : '') + '</div>';
+  }).join('') + (list.length < 5
+    ? '<label class="vslide add">' + ic('camera', 'bigico') + '<span>' + (pc ? '新增照片（可以拖曳進來）' : '新增照片') + '</span><span class="tiny muted">最多 5 張</span>' +
+      '<input type="file" accept="image/*" multiple hidden data-photo="' + scope + '"></label>' : '') + '</div>' +
+    (n > 1 ? '<button class="vnav prev" data-act="vcarNav" data-d="-1" aria-label="上一張">‹</button><button class="vnav next" data-act="vcarNav" data-d="1" aria-label="下一張">›</button>' : '') +
+    (n > 1 ? '<div class="vdots">' + Array.apply(null, Array(n)).map(function (_, i) { return '<i' + (i === 0 ? ' class="on"' : '') + '></i>'; }).join('') + '</div>' : '') + '</div>';
+}
+document.addEventListener('scroll', function (e) {
+  var c = e.target; if (!c.classList || !c.classList.contains('vcar')) return;
+  var k = Math.round(c.scrollLeft / Math.max(1, c.clientWidth)), d = c.parentNode.querySelectorAll('.vdots i');
+  d.forEach(function (x, i) { x.classList.toggle('on', i === k); });
+}, true);
 function renderEditor() {
   var m = F.m, v0 = F.vs[0];
   var unitList = '<datalist id="unitList">' + UNITS.map(function (u) { return '<option value="' + u + '">'; }).join('') + '</datalist>';
@@ -4104,6 +4150,7 @@ var ACT = {
     setPref('pins', pins); refreshOverlay(); render();
     toast(k >= 0 ? '已取消釘選' : '已釘選，會排在最前面');
   },
+  vcarNav: function (el) { var c = el.parentNode.querySelector('.vcar'); c.scrollBy({ left: Number(el.getAttribute('data-d')) * c.clientWidth, behavior: 'smooth' }); },
   doUndo: function () { var u = UNDO; UNDO = null; if (u && u.el) u.el.remove(); if (u) u.fn(); },
   restoreVar: function (el) {
     loading(true);
@@ -4583,11 +4630,11 @@ function upStart(d, name) {
     [F && F.m && F.m.photos].concat(F && F.vs ? F.vs.map(function (v) { return v.photos; }) : [], [PF && PF.p && PF.p.photos, TF && TF.t && TF.t.photos, VC && VC.photos]).forEach(function (l) {
       if (Array.isArray(l)) for (var i = 0; i < l.length; i++) if (l[i] === d) l[i] = id;
     });
-    document.querySelectorAll('.ph[data-u="' + upKey(d) + '"]').forEach(function (el) { el.classList.remove('up'); });
+    document.querySelectorAll('[data-u="' + upKey(d) + '"]').forEach(function (el) { el.classList.remove('up'); });
     if (!editorOpen()) upDiscard();
   }, function () {
     delete UPL.jobs[d];
-    document.querySelectorAll('.ph[data-u="' + upKey(d) + '"]').forEach(function (el) { el.classList.remove('up'); });
+    document.querySelectorAll('[data-u="' + upKey(d) + '"]').forEach(function (el) { el.classList.remove('up'); });
   });
   return job;
 }
@@ -4626,7 +4673,7 @@ function addPhotos(scope, fileList) {
   if (all.length > files.length) toast('照片最多 5 張，多的已略過');
   if (!files.length) return;
   loading(true);
-  if (scope === 'c') VC.dirty = true;
+  if (scope === 'c') { VC.dirty = true; VC.slideTo = 'last'; }
   var nm = ((scope === 'c' ? (MBY[varById(VC.id).materialId] || {}).name : scope === 't' ? TF.t.name : scope === 'p' ? PF.p.name : F.m.name) || 'photo') + '.jpg';
   Promise.all(files.map(resizeImage)).then(function (urls) { urls.forEach(function (u) { list.push(u); upStart(u, nm); }); refreshOverlay(ovk); })
     .catch(function (err) { toast(errMsg(err), true); }).then(function () { loading(false); });
@@ -4698,6 +4745,30 @@ function saveCache() {
     kvSet('boot', { api: apiUrl(), at: at, data: JSON.parse(JSON.stringify(snapshot())) }).then(function () { S.cachedAt = at; });
   }, 1500);
 }
+/* 先把所有照片的縮圖存到這台裝置（背景慢慢下載），離線時也看得到顏色照片 */
+var PREF = { running: false, done: {} };
+function prefetchPhotos() {
+  if (!API_MODE || S.offline || PREF.running || !('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return;
+  if (navigator.connection && navigator.connection.saveData) return;
+  var ids = [];
+  function add(x) { photosOf(x).forEach(function (id) { if (id && !PREF.done[id] && !/^(data:|lp_)/.test(id) && ids.indexOf(id) < 0) ids.push(id); }); }
+  S.vars.forEach(function (v) { if (!v.deletedAt) add(v); });
+  S.mats.forEach(function (m) { if (!m.deletedAt) add(m); });
+  S.cats.forEach(function (c) { if (c.photo && !/^(ic:|data:)/.test(c.photo) && !PREF.done[c.photo] && c.photo.length > 12 && ids.indexOf(c.photo) < 0) ids.push(c.photo); });
+  (S.tpls || []).forEach(function (t) { if (!t.deletedAt) add(t); });
+  activeProjects().forEach(add);
+  if (!ids.length) return;
+  PREF.running = true;
+  var i = 0;
+  function next() {
+    if (S.offline || i >= ids.length) { PREF.running = false; return; }
+    var id = ids[i++];
+    fetch('https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w400', { mode: 'no-cors', credentials: 'include' })
+      .then(function () { PREF.done[id] = 1; }, function () {}).then(function () { setTimeout(next, 150); });
+  }
+  next(); next(); next();
+}
+
 /* 把一筆排隊中的異動先套用到畫面上的庫存（和後台 stockMove 的算法一樣） */
 function applyMove(p) {
   var v = varById(p.variantId); if (!v) return;
@@ -4979,6 +5050,7 @@ function start() {
     var g = $('#gate'); if (g) g.remove();
     applyBootstrap(d); render(); loadBackupStatus();
     if (pendingCount()) setTimeout(function () { goOnline(); }, 300);
+    setTimeout(prefetchPhotos, 4000);
   }).catch(function (e) {
     var m = errMsg(e);
     if (API_MODE && isNetErr(e)) { startOffline(); return; }

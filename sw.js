@@ -1,8 +1,9 @@
 // 我的材料庫：離線用的快取
 // - APP 畫面：有網路時永遠拿最新版（順便存一份），沒網路時用存下來的那份。
-// - 照片縮圖：看過的照片會存起來，離線時也看得到（最多 400 張，舊的會自動清掉）。
+// - 照片縮圖：看過的照片（APP 也會在背景先存好）會存起來，離線時也看得到（最多 1000 張，舊的會自動清掉）。
+//   離線時如果沒有同樣大小的縮圖，就拿同一張照片其他大小的來用。
 // - 資料不經過這裡：資料由 APP 自己存在裝置上，送到後台的請求（POST）不快取。
-var SHELL = 'ml-shell-v2', PHOTOS = 'ml-photos-v1', MAX_PHOTOS = 400;
+var SHELL = 'ml-shell-v3', PHOTOS = 'ml-photos-v1', MAX_PHOTOS = 1000;
 var FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(SHELL).then(function (c) {
@@ -49,6 +50,15 @@ self.addEventListener('fetch', function (e) {
         return fetch(req).then(function (res) {
           if (res.ok || res.type === 'opaque') { c.put(req, res.clone()).then(trim).catch(function () {}); }
           return res;
+        }).catch(function (err) {
+          // 離線：找同一張照片（同樣的 id）其他大小的縮圖
+          var id = url.searchParams.get('id');
+          if (!id) throw err;
+          return c.keys().then(function (ks) {
+            var k = ks.filter(function (r) { try { return new URL(r.url).searchParams.get('id') === id; } catch (x) { return false; } }).pop();
+            if (!k) throw err;
+            return c.match(k);
+          });
         });
       });
     }));
