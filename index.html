@@ -1588,10 +1588,12 @@ function unitOf(v, m) { return v.unit || m.unit || ''; }
 /* 單位換算：一個材料可以有多個使用單位，例如 1 球 ＝ 50 克 ＝ 150 公尺 */
 /* 自動換算的長度、重量單位：有「公尺」就可以用「公分」，有「公斤」就可以用「克」 */
 var UNIT_FAMS = [{ '公尺': 1, '公分': 0.01 }, { '公斤': 1000, '克': 1, _only: '克' }];
+/* 後台存到小數 6 位：1 包 ＝ 30 根 會存成 0.033333，這裡還原成剛好 1/30 */
+function snapF(f) { if (!(f > 0) || f >= 1) return f; var inv = 1 / f, ri = Math.round(inv); return ri > 0 && Math.abs(inv - ri) < 1e-3 * ri ? 1 / ri : f; }
 function unitsOf(m, own) {
   if (!m) return [];
   var out = [];
-  try { var a = JSON.parse(m.units || '[]'); if (Array.isArray(a)) a.forEach(function (x) { var f = Number(x.factor); if (x.unit && f > 0) out.push({ use: String(x.unit), f: f }); }); } catch (e) {}
+  try { var a = JSON.parse(m.units || '[]'); if (Array.isArray(a)) a.forEach(function (x) { var f = snapF(Number(x.factor)); if (x.unit && f > 0) out.push({ use: String(x.unit), f: f }); }); } catch (e) {}
   if (!out.length && m.useUnit && Number(m.unitFactor) > 0) out.push({ use: m.useUnit, f: Number(m.unitFactor) });
   if (own) return out;
   UNIT_FAMS.forEach(function (fam) {
@@ -1611,7 +1613,7 @@ function defUnit(v, m, kind) {
   if (kind === 'pack' || !v || !m) return '';
   var cs = convs(v, m);
   if (cs.some(function (c) { return c.use === '克'; })) return '克';
-  var own = cs.filter(function (c) { return !c.auto; });
+  var own = cs.filter(function (c) { return !c.auto && c.f >= 1; });   // 比庫存單位大的（包）不當預設
   return own[0] ? own[0].use : '';
 }
 /* 再加一個單位（例如 1 球＋20 克）：加總後換成庫存單位 */
@@ -2387,7 +2389,7 @@ function unitText(m) {
   return (small.length ? '1 ' + su + ' ＝ ' + small.map(function (c) { return fmt(c.f) + ' ' + c.use; }).join(' ＝ ') : '') +
     (small.length && big.length ? '、' : '') + big.map(function (c) { return '1 ' + c.use + ' ＝ ' + fmt(r6(1 / c.f)) + ' ' + su; }).join('、');
 }
-function uFactor(u) { var f = Number(u.factor); return f > 0 ? (u.rev ? r6(1 / f) : f) : 0; }
+function uFactor(u) { var f = Number(u.factor); return f > 0 ? (u.rev ? 1 / f : f) : 0; }   // 反方向不四捨五入，1 包 ＝ 30 根才會剛好
 function fConvs(i) {
   var v = F.vs[i];
   if (v.unit && v.unit !== F.m.unit) return [];
