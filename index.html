@@ -1515,6 +1515,13 @@ function splitTags(s) { return String(s || '').split(/[,，、]/).map(function (
 function photosOf(x) { if (!x) return []; if (Array.isArray(x.photos)) return x.photos; try { var a = JSON.parse(x.photos || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 
 function call(action, payload) {
+  return call0(action, payload).then(function (r) {
+    // 存檔成功：畫面上的「改過」記號清掉，關視窗就不會再問
+    if (!OFF_READ[action] && !/^(upload|bootstrap|sync|backupStatus|list|get)/.test(action)) stack.forEach(function (o) { o.el.touched = false; });
+    return r;
+  });
+}
+function call0(action, payload) {
   if (typeof offEnabled === 'function' && offEnabled() && S.offline) return offlineCall(action, payload);
   var raw = payload;
   payload = Object.assign({}, payload || {});
@@ -1805,7 +1812,18 @@ function openOverlay(key, renderFn, full) {
   var el = document.createElement('div');
   el.className = 'overlay' + (full ? ' full' : '');
   el.innerHTML = '<div class="sheet"></div>';
-  el.addEventListener('click', function (e) { if (e.target === el && !full) { closeOverlay(key); if (key === 'filter') render(); } });
+  // 點到視窗外：有改過東西就先問，不會直接消失
+  el.addEventListener('input', function () { el.touched = true; });
+  el.addEventListener('change', function () { el.touched = true; });
+  el.addEventListener('click', function (e) {
+    if (e.target !== el || full) return;
+    if (ovDirty(key, el)) {
+      ask({ title: '還沒儲存，確定要離開？', body: '剛剛的修改會不見。要保留請按「繼續編輯」，再按「儲存」。', ok: '不儲存，離開', cancel: '繼續編輯', danger: true })
+        .then(function (ok) { if (ok) { closeOverlay(key); if (key === 'filter') render(); } });
+      return;
+    }
+    closeOverlay(key); if (key === 'filter') render();
+  });
   document.body.appendChild(el);
   stack.push({ key: key, el: el, render: renderFn });
   refreshOverlay(key);
@@ -2252,6 +2270,8 @@ function formState(k) {
   return null;
 }
 function setSnap(k, val) { SNAP[k] = val === undefined ? formState(k) : val; }
+/* 有存檔比對的畫面用比對；其他小視窗只要動過輸入框就算 */
+function ovDirty(k, el) { if (k === 'filter' || /^(ask|dlg|_)/.test(k)) return false; return formState(k) !== null ? isDirty(k) : !!(el && el.touched); }
 function isDirty(k) { var c = formState(k); return c !== null && SNAP[k] !== undefined && c !== SNAP[k]; }
 
 /* ================= 新增／編輯 ================= */
@@ -4362,7 +4382,7 @@ var ACT = {
     var o = el.closest('.overlay');
     for (var i = stack.length - 1; i >= 0; i--) if (stack[i].el === o) {
       var k = stack[i].key;
-      if (isDirty(k)) {
+      if (ovDirty(k, o)) {
         ask({ title: '還沒儲存，確定要離開？', body: '剛剛的修改會不見。要保留請按「繼續編輯」，再按「儲存」。', ok: '不儲存，離開', cancel: '繼續編輯', danger: true })
           .then(function (ok) { if (ok) closeOverlay(k); });
         break;
@@ -5773,6 +5793,7 @@ function handleBack() {
     var b = top.el.querySelector('[data-act="close"]');
     if (b) ACT.close(b);
     else if (ACT['_no_' + top.key]) ACT['_no_' + top.key]();
+    else if (!top.el.classList.contains('full')) top.el.dispatchEvent(new MouseEvent('click', { bubbles: false }));   // 跟點視窗外一樣：改過會先問
     else { closeOverlay(top.key); if (top.key === 'filter') render(); }
     return true;
   }
