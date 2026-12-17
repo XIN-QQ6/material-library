@@ -342,6 +342,9 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 .trchk{flex:none;width:22px;height:22px;border-radius:6px;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#fff}
 .trrow.on .trchk{background:var(--primary);border-color:var(--primary)}
 .trrow.on{background:color-mix(in srgb,var(--primary) 10%,transparent)}
+.tqrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto;gap:8px;align-items:center}
+.tspecrow{margin-top:8px;gap:6px;align-items:center;flex-wrap:nowrap}
+.tspecrow .inp{min-width:0;flex:1}
 </style>
 
 </head>
@@ -3569,12 +3572,14 @@ function designLineHtml(pt, l, li, many, off) {
   var adj = ci > 0 && (lineAdjusted(l, cw) || specAdjusted(l, cw)), sp = ci > 0 ? lineSpec(l, cw) : l.spec;
   return '<div class="tline dri' + (off ? ' off' : '') + '" data-i="' + li + '"><div class="row" style="gap:4px">' + (many ? dh('tpl') : '') + '<div class="li tcolor grow"' + (one ? ' style="cursor:default"' : ' data-act="teColor" data-l="' + l.id + '"') + '>' + lineThumb(vid) +
       '<div class="grow">' + lineText(l, vid) + '</div>' + (one ? '' : '<span class="small muted" style="white-space:nowrap">換色 ›</span>') + '</div></div>' +
-    '<div class="row">' +
-      '<input class="inp" type="number" step="any" min="0" inputmode="decimal" style="max-width:110px" data-tl="' + l.id + '" data-f="qty" value="' + esc(ci > 0 && adj ? cw.qty[l.id] : l.qty) + '" placeholder="每件用量">' +
-      (v0 ? '<select class="inp" style="width:auto" data-tl="' + l.id + '" data-f="unit">' + unitOpts(v0, m, l.unit, m.unit) + '</select>' : '<span>' + esc(m.unit || '') + '</span>') +
-      (sp || (l.showSpec && (l.specTab === undefined || l.specTab === ci)) ? '<input class="inp grow" data-tl="' + l.id + '" data-f="spec" value="' + esc(sp) + '" placeholder="規格，例如：2股合一"><button class="btn ghost sm" data-act="teSpecRm" data-l="' + l.id + '" aria-label="移除規格">' + ic('x') + '</button>' : '<a href="javascript:void 0" class="small grow" data-act="teSpec" data-l="' + l.id + '">' + ic('plus') + ' 規格</a>') +
+    '<div class="row tqrow">' +
+      '<input class="inp" type="number" step="any" min="0" inputmode="decimal" data-tl="' + l.id + '" data-f="qty" value="' + esc(ci > 0 && lineAdjusted(l, cw) ? cw.qty[l.id] : l.qty) + '" placeholder="每件用量">' +
+      (v0 ? '<select class="inp" data-tl="' + l.id + '" data-f="unit">' + unitOpts(v0, m, l.unit, m.unit) + '</select>' : '<span>' + esc(m.unit || '') + '</span>') +
       '<button class="btn ghost sm" data-act="teRmLine" data-l="' + l.id + '" aria-label="刪除">' + ic('trash') + '</button></div>' +
-    (adj ? '<div class="tiny" style="margin-top:4px"><span class="badge">已調整</span> 原本 ' + fmt(l.qty) + ' ' + esc(lineUnit(l)) + (l.spec ? '・' + esc(l.spec) : '') + '　<a href="javascript:void 0" data-act="teResetQty" data-l="' + l.id + '">改回原本</a></div>' : '') +
+    // 規格自己一行，手機上才看得到整段字
+    (sp || (l.showSpec && (l.specTab === undefined || l.specTab === ci)) ? '<div class="row tspecrow"><input class="inp grow" data-tl="' + l.id + '" data-f="spec" value="' + esc(sp) + '" placeholder="規格，例如：2股合一"><button class="btn ghost sm" data-act="teSpecRm" data-l="' + l.id + '" aria-label="移除規格">' + ic('x') + '</button></div>'
+      : '<a href="javascript:void 0" class="small" style="display:inline-block;margin-top:6px" data-act="teSpec" data-l="' + l.id + '">' + ic('plus') + ' 規格</a>') +
+    (adj ? '<div class="tiny" style="margin-top:4px"><span class="badge">已調整</span> ' + [lineAdjusted(l, cw) ? '原本用量 ' + fmt(l.qty) + ' ' + esc(lineUnit(l)) : '', specAdjusted(l, cw) ? (l.spec ? '原本規格「' + esc(l.spec) + '」' : '原本沒有規格') : ''].filter(Boolean).join('・') + '　<a href="javascript:void 0" data-act="teResetQty" data-l="' + l.id + '">改回原本</a></div>' : '') +
     '</div>';
 }
 function designPartHtml(pt, pi, many) {
@@ -3604,7 +3609,7 @@ function designTabsHtml() {
   return '<div class="tabs">' + t.colorways.map(function (c, i) {
       return '<button class="' + (i === ci ? 'on' : '') + '" data-act="teTab" data-i="' + i + '">' + esc(c.name || '配色 ' + (i + 1)) + '</button>';
     }).join('') + '<button data-act="teNewCw" title="新增配色">' + ic('plus') + '</button></div>' +
-    '<div class="row" style="margin-bottom:6px"><input class="inp grow" data-tc="' + ci + '" value="' + esc(cw.name) + '" placeholder="配色名稱，例如：粉紅＋白">' +
+    '<div class="row" style="margin-bottom:6px"><input class="inp grow" data-tc="' + ci + '" value="' + esc(cw.name) + '" placeholder="配色名稱">' +
       (TF.proj ? '<span class="small">做</span><input class="inp" type="number" min="0" step="1" inputmode="numeric" style="width:72px" data-tcn="' + ci + '" value="' + esc(cw.count) + '"><span class="small">件</span>' : '') +
       (t.colorways.length > 1 ? '<button class="btn ghost sm" data-act="teRmCw" data-i="' + ci + '">' + ic('trash') + '</button>' : '') + '</div>' +
     '<p class="tiny muted" style="margin:0 0 8px">' + (ci === 0 ? '下面填的是每 1 件的用量，每個配色共用。' : '點顏色可以換色；在這個配色改用量，只會影響這個配色。') + '</p>';
@@ -4394,7 +4399,7 @@ var ACT = {
   teSpecRm: function (el) {
     var f = teFind(el.getAttribute('data-l')); if (!f) return;
     var cw = dzCw();
-    if (TF.cw > 0) { cw.spec = cw.spec || {}; if (f.line.spec) cw.spec[f.line.id] = ''; else delete cw.spec[f.line.id]; }
+    if (TF.cw > 0) { cw.spec = cw.spec || {}; if (f.line.spec) cw.spec[f.line.id] = ''; else delete cw.spec[f.line.id]; if (f.line.specTab === TF.cw || !f.line.spec) { f.line.showSpec = false; delete f.line.specTab; } }
     else { f.line.spec = ''; f.line.showSpec = false; }
     refreshOverlay(TF.ov || 'teditor');
   },
@@ -5760,6 +5765,37 @@ function showFirstPin() {
     '<p class="tiny muted" style="margin-top:12px">找不到配對碼：打開 Apps Script 編輯器，選函式「showSetupCode」按「執行」，下方的執行紀錄就會顯示配對碼。</p>' +
     (API_MODE ? '<p class="tiny"><a href="javascript:void 0" data-act="gApiReset">修改後台網址</a></p>' : ''));
 }
+/* 手機返回鍵：先關上層畫面 → 再回首頁 → 在首頁連按兩次才離開 */
+var BACK_AT = 0;
+function handleBack() {
+  var top = stack[stack.length - 1];
+  if (top) {
+    var b = top.el.querySelector('[data-act="close"]');
+    if (b) ACT.close(b);
+    else if (ACT['_no_' + top.key]) ACT['_no_' + top.key]();
+    else { closeOverlay(top.key); if (top.key === 'filter') render(); }
+    return true;
+  }
+  if (S.page && S.page !== 'home' && $('#nav') && $('#nav').children.length) { S.page = 'home'; window.scrollTo(0, 0); render(); return true; }
+  return false;
+}
+/* 輸入框都關掉瀏覽器的自動填入（手機鍵盤上方那列鑰匙、信用卡、地址圖示） */
+(function noAutofill() {
+  function fix(root) { if (root.querySelectorAll) root.querySelectorAll('input:not([autocomplete]),textarea:not([autocomplete])').forEach(function (x) { x.setAttribute('autocomplete', 'off'); }); }
+  fix(document);
+  try { new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(fix); }); }).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+})();
+(function backInit() {
+  try {
+    history.replaceState({ ml: 'base' }, '');
+    history.pushState({ ml: 'top' }, '');
+    window.addEventListener('popstate', function () {
+      if (handleBack()) { history.pushState({ ml: 'top' }, ''); return; }
+      if (Date.now() - BACK_AT < 2000) { history.back(); return; }   // 2 秒內再按一次：真的離開
+      BACK_AT = Date.now(); toast('再按一次返回就會離開'); history.pushState({ ml: 'top' }, '');
+    });
+  } catch (e) {}
+})();
 start();
 function showLoadError(e) {
   $('#main').innerHTML = '<div class="card empty" style="margin-top:40px"><div class="big">' + ic('alert', 'bigico') + '</div><b>載入失敗</b><br><span class="small">' + esc(errMsg(e)) + '</span><br><br>' +
