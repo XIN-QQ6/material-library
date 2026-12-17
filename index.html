@@ -345,6 +345,8 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 .tqrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto;gap:8px;align-items:center}
 .tspecrow{margin-top:8px;gap:6px;align-items:center;flex-wrap:nowrap}
 .tspecrow .inp{min-width:0;flex:1}
+.qfbox{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.qfbox .qfin{width:96px}
 </style>
 
 </head>
@@ -1102,7 +1104,14 @@ function setQuantities_(p) {
   var vMap = byId_(Store.all('Variants')), mMap = byId_(Store.all('Materials')), out = [];
   (Array.isArray(p.items) ? p.items : []).forEach(function (it) {
     var v = vMap[it.id]; if (!v || v.deletedAt) return;
-    if (setVarQty_(v, mMap[v.materialId], num_(it.quantity), p.requestId)) out.push(v);
+    var ch = false;
+    if (it.quantity !== undefined && it.quantity !== '') ch = setVarQty_(v, mMap[v.materialId], num_(it.quantity), p.requestId);
+    // 快速填也可以一起改單價
+    if (it.unitCost !== undefined && it.unitCost !== '' && !isNaN(Number(it.unitCost))) {
+      if (Number(it.unitCost) < 0) throw new Error('單價不可小於 0');
+      if (Math.abs(num_(it.unitCost) - (Number(v.unitCost) || 0)) > 1e-9) { v.unitCost = num_(it.unitCost); v.updatedAt = Platform.now(); Store.update('Variants', v); ch = true; }
+    }
+    if (ch) out.push(v);
   });
   if (p.requestId) Platform.rememberRequest(p.requestId, 'ok');
   return { variants: out };
@@ -1111,7 +1120,7 @@ function setQuantities_(p) {
 /* ---------- 回收桶、復原上一步 ---------- */
 var TRASH_DAYS = 7;
 // 後台程式版本：APP 會檢查，太舊時提醒更新 Logic.gs
-var LOGIC_VERSION = 10;
+var LOGIC_VERSION = 11;
 function untrashPhotos_(list) {
   if (!Platform.untrashPhoto) return;
   (list || []).forEach(function (x) { parsePhotos_(x).forEach(function (id) { Platform.untrashPhoto(String(id)); }); });
@@ -1817,6 +1826,7 @@ function openOverlay(key, renderFn, full) {
   el.addEventListener('change', function () { el.touched = true; });
   el.addEventListener('click', function (e) {
     if (e.target !== el || full) return;
+    if (qfAuto(key, el)) return;
     if (ovDirty(key, el)) {
       ask({ title: '還沒儲存，確定要離開？', body: '剛剛的修改會不見。要保留請按「繼續編輯」，再按「儲存」。', ok: '不儲存，離開', cancel: '繼續編輯', danger: true })
         .then(function (ok) { if (ok) { closeOverlay(key); if (key === 'filter') render(); } });
@@ -2167,8 +2177,9 @@ function renderDetail() {
         var qf = S.qfill === m.id;
         return '<div class="li dvrow dri" data-i="' + vi + '" data-vi="' + vi + '"' + (hide ? ' style="display:none"' : '') + (qf ? ' style="cursor:default"' : ' data-act="openVar" data-id="' + v.id + '"') + '>' + (vs.length > 1 && !qf && !m.deletedAt ? dh('dv') : '') + (vs.length > 1 ? '<div class="mini">' + (p ? img(p, 120) : ic('palette')) + '</div>' : '') +
           '<div class="grow"><div style="font-weight:600">' + esc(vLabel(v) || (vs.length > 1 ? '（未命名規格）' : m.name)) + '</div>' +
-          '<div class="tiny muted">' + [v.unitCost !== '' ? '單價 ' + costText(v, m) : '', v.purchaseDate ? '購於 ' + v.purchaseDate : '', vl ? '' + ic('pin') + ' ' + vl.name : ''].filter(Boolean).join(' · ') + '</div></div>' +
-          (qf ? '<div class="row" style="gap:6px"><input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qf="' + v.id + '" value="' + esc(v.quantity) + '"><span class="small">' + esc(unitOf(v, m)) + '</span></div>'
+          '<div class="tiny muted">' + [v.unitCost !== '' && !qf ? '單價 ' + costText(v, m) : '', v.purchaseDate ? '購於 ' + v.purchaseDate : '', vl ? '' + ic('pin') + ' ' + vl.name : ''].filter(Boolean).join(' · ') + '</div></div>' +
+          (qf ? '<div class="qfbox"><div class="row" style="gap:6px"><span class="tiny muted">數量</span><input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qf="' + v.id + '" value="' + esc(S.qfv && S.qfv[v.id] !== undefined ? S.qfv[v.id] : v.quantity) + '"><span class="small">' + esc(unitOf(v, m)) + '</span></div>' +
+              '<div class="row" style="gap:6px"><span class="tiny muted">單價</span><input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qfc="' + v.id + '" value="' + esc(S.qfv && S.qfv['c:' + v.id] !== undefined ? S.qfv['c:' + v.id] : v.unitCost) + '" placeholder="$"><span class="small">/' + esc(unitOf(v, m)) + '</span></div></div>'
             : '<div style="text-align:right">' + qtyHtml(v, m) + (isLow(v) ? '<br><span class="badge low">低庫存</span>' : '') + '</div>' + (vs.length > 1 ? '<span class="muted">›</span>' : '')) + '</div>';
       }).join('') + '</div></div>' +
     '<div class="row wrap actbar" style="justify-content:space-between">' +
@@ -4382,6 +4393,7 @@ var ACT = {
     var o = el.closest('.overlay');
     for (var i = stack.length - 1; i >= 0; i--) if (stack[i].el === o) {
       var k = stack[i].key;
+      if (qfAuto(k, o)) break;
       if (ovDirty(k, o)) {
         ask({ title: '還沒儲存，確定要離開？', body: '剛剛的修改會不見。要保留請按「繼續編輯」，再按「儲存」。', ok: '不儲存，離開', cancel: '繼續編輯', danger: true })
           .then(function (ok) { if (ok) closeOverlay(k); });
@@ -4425,23 +4437,21 @@ var ACT = {
   },
   vcSpec: function () { VC.showSpec = true; refreshOverlay('var'); var x = $('.overlay [data-vc="spec"]'); if (x) x.focus(); },
   vcSave: function () { saveVarCard(); },
-  qfOn: function () { S.qfill = detailId; refreshOverlay(); },
-  qfOff: function () { S.qfill = ''; refreshOverlay(); },
+  qfOn: function () { S.qfill = detailId; S.qfv = {}; refreshOverlay(); },
+  qfOff: function () { S.qfill = ''; S.qfv = {}; refreshOverlay(); },
   qfSave: function () {
-    var items = [];
-    document.querySelectorAll('.overlay [data-qf]').forEach(function (el) {
-      var v = varById(el.getAttribute('data-qf')); if (!v || el.value === '') return;
-      if (Math.abs(Number(el.value) - (Number(v.quantity) || 0)) > 1e-9) items.push({ id: v.id, quantity: el.value });
-    });
-    if (!items.length) { S.qfill = ''; refreshOverlay(); toast('數量都沒有變動'); return; }
-    if (items.some(function (x) { return isNaN(x.quantity) || Number(x.quantity) < 0; })) { toast('數量不可小於 0', true); return; }
+    var items = qfPending();
+    if (!items.length) { S.qfill = ''; refreshOverlay(); toast('沒有變動'); return Promise.resolve(true); }
+    if (items.some(function (x) { return x.quantity !== undefined && (isNaN(x.quantity) || Number(x.quantity) < 0); })) { toast('數量不可小於 0', true); return Promise.resolve(false); }
+    if (items.some(function (x) { return x.unitCost !== undefined && (isNaN(x.unitCost) || Number(x.unitCost) < 0); })) { toast('單價不可小於 0', true); return Promise.resolve(false); }
     loading(true);
     var mk = stockUndo(items.map(function (x) { return x.id; }), null, '', '快速填數量');
-    call('setQuantities', { items: items, requestId: uid() }).then(function (res) {
+    return call('setQuantities', { items: items, requestId: uid() }).then(function (res) {
       var undo = mk(res.variants || []);
       (res.variants || []).forEach(function (nv) { S.vars = S.vars.map(function (x) { return x.id === nv.id ? nv : x; }); });
-      S.qfill = ''; reindex(); render(); toastUndo('已更新 ' + (res.variants || []).length + ' 個顏色的數量', undo);
-    }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+      S.qfill = ''; S.qfv = {}; reindex(); render(); refreshOverlay(); toastUndo('已更新 ' + (res.variants || []).length + ' 個顏色', undo);
+      return true;
+    }).catch(function (e) { toast(errMsg(e), true); return false; }).then(function (r) { loading(false); return r; });
   },
   openVar: function (el) {
     VC = null;
@@ -5197,10 +5207,36 @@ document.addEventListener('click', function (e) {
   var a = el.getAttribute('data-act');
   if (el.tagName === 'INPUT' && el.type === 'checkbox') { ACT[a] && ACT[a](el); return; }
   if (el.tagName === 'A') e.preventDefault();
+  // 快速填數量填到一半，按了別的按鈕（編輯、補貨…）：直接幫你存好，再做那個動作（可按「復原」）
+  if (S.qfill && ACT[a] && !/^(qf|close$|doUndo$|_)/.test(a) && el.closest('.overlay') && qfPending().length) {
+    e.preventDefault();
+    ACT.qfSave().then(function (done) { if (done && ACT[a]) ACT[a](el); });
+    return;
+  }
   if (ACT[a]) ACT[a](el);
 });
+/* 快速填數量時關掉畫面：直接存好再關 */
+function qfAuto(key, el) {
+  if (!S.qfill || !el.querySelector('[data-qf]') || !qfPending().length) return false;
+  ACT.qfSave().then(function (done) { if (done) closeOverlay(key); });
+  return true;
+}
+function qfPending() {
+  var by = {};
+  document.querySelectorAll('.overlay [data-qf]').forEach(function (el) {
+    var v = varById(el.getAttribute('data-qf')); if (!v || el.value === '') return;
+    if (Math.abs(Number(el.value) - (Number(v.quantity) || 0)) > 1e-9) (by[v.id] = by[v.id] || { id: v.id }).quantity = el.value;
+  });
+  document.querySelectorAll('.overlay [data-qfc]').forEach(function (el) {
+    var v = varById(el.getAttribute('data-qfc')); if (!v || el.value === '') return;
+    if (Math.abs(Number(el.value) - (Number(v.unitCost) || 0)) > 1e-9) (by[v.id] = by[v.id] || { id: v.id }).unitCost = el.value;
+  });
+  return Object.keys(by).map(function (k) { return by[k]; });
+}
 document.addEventListener('input', function (e) {
   syncTF(e.target);
+  if (e.target.hasAttribute && e.target.hasAttribute('data-qf')) { S.qfv = S.qfv || {}; S.qfv[e.target.getAttribute('data-qf')] = e.target.value; }
+  if (e.target.hasAttribute && e.target.hasAttribute('data-qfc')) { S.qfv = S.qfv || {}; S.qfv['c:' + e.target.getAttribute('data-qfc')] = e.target.value; }   // 畫面重畫時保留填到一半的數字
   var t = e.target, b = t.getAttribute('data-bind');
   if (F && t.getAttribute('data-un') !== null) { F.m.units[Number(t.getAttribute('data-un'))][t.getAttribute('data-f')] = t.value; return; }
   if (b && F) {
@@ -5706,7 +5742,7 @@ function fixBase(p, M) {
 
 /* 離線狀態列和待同步清單 */
 function shortTime(iso) { if (!iso) return ''; var d = new Date(iso); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
-var NEED_LOGIC = 10;   // 這版 APP 需要的後台程式版本
+var NEED_LOGIC = 11;   // 這版 APP 需要的後台程式版本
 function updateNetBar() {
   if (!API_MODE) return;
   var el = $('#netbar');
@@ -5787,7 +5823,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261217105654';
+var APP_BUILD = '20261217113420';
 var UPD_AT = 0, UPD_READY = false;
 function checkUpdate(force) {
   if (!APP_BUILD || !API_MODE || S.offline || UPD_READY) return;
