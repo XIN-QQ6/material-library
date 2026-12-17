@@ -1850,10 +1850,16 @@ function openOverlay(key, renderFn, full) {
   el.className = 'overlay' + (full ? ' full' : '');
   el.innerHTML = '<div class="sheet"></div>';
   // 點到視窗外：有改過東西就先問，不會直接消失
-  el.addEventListener('input', function () { el.touched = true; });
-  el.addEventListener('change', function () { el.touched = true; });
+  function mark(e) { if (!e.target.closest('.search')) el.touched = true; }   // 搜尋欄不算「改過」
+  el.addEventListener('input', mark);
+  el.addEventListener('change', mark);
+  el.addEventListener('focusout', function (e) { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) el.blurAt = Date.now(); });
   el.addEventListener('click', function (e) {
     if (e.target !== el || full) return;
+    // 正在打字（鍵盤開著）時點旁邊：只收起鍵盤，不關畫面
+    var ae = document.activeElement;
+    if (ae && el.contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) { ae.blur(); return; }
+    if (Date.now() - (el.blurAt || 0) < 400) return;
     // 有改過：點旁邊不做任何事，避免不小心關掉
     if (qfHas(el) || ovDirty(key, el)) { if (!el.fromBack) toast('還沒儲存：要關掉請按右上角 ✕'); else leaveAsk(key, el); el.fromBack = false; return; }
     closeOverlay(key); if (key === 'filter') render();
@@ -5312,7 +5318,11 @@ document.addEventListener('input', function (e) {
   }
   if (t.id === 'q') { S.q = t.value; renderResults(); }
   if (t.id === 'vq' && F) { F.vq = t.value; filterRows('.overlay .vrow', F.vs, F.vq, 'vq_n'); return; }
-  if (t.id === 'dq') { S.dq = t.value; filterRows('.overlay .dvrow', varsOf(detailId), S.dq, 'dq_n'); return; }
+  if (t.id === 'dq') {
+    // 搜尋時畫面不要變矮（不然旁邊空出一大塊，很容易點到外面）
+    var sh = t.closest('.sheet'); if (sh && !sh.style.minHeight) sh.style.minHeight = sh.offsetHeight + 'px';
+    S.dq = t.value; filterRows('.overlay .dvrow', varsOf(detailId), S.dq, 'dq_n'); return;
+  }
   if (t.id === 'pk_q' && PK) { PK.q = t.value; renderPickerList(); }
   if (t.id === 'pj_q') { S.pj.q = t.value; renderPjList(); }
   if (PF) {
@@ -5886,7 +5896,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261217162102';
+var APP_BUILD = '20261217162515';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function checkUpdate(force) {
