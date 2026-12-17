@@ -2317,7 +2317,12 @@ function formState(k) {
   var skip = function (key, v) { return key === 'showSpec' || key === 'showNote' ? undefined : v; };   // 只是展開欄位，不算修改
   try {
     if (k === 'editor' && F) return JSON.stringify([F.m, F.vs], skip);
-    if (k === 'peditor' && PF) return JSON.stringify([PF.p, PF.rows, PF.design], skip);
+    if (k === 'peditor' && PF) {
+      // 只比對「你會改的東西」：畫面自己算出來的（各組的材料列、總件數、比例）不算
+      var p = {}; Object.keys(PF.p).forEach(function (x) { if (!/^(groups|design|qty|updatedAt)$/.test(x)) p[x] = PF.p[x]; });
+      var rows = PF.rows.filter(function (r) { return !r.groupId; }).map(function (r) { return [r.kind || '', r.variantId, String(r.inQty === undefined ? r.qty : r.inQty), r.inUnit || '', r.note || '', !!r.confirmed]; });
+      return JSON.stringify([p, rows, PF.design], function (key, v) { return key === 'showSpec' || key === 'specTab' || key === 'showNote' ? undefined : (typeof v === 'number' ? String(v) : v); });
+    }
     if (k === 'teditor' && TF) return JSON.stringify([TF.t.name, TF.t.photos, TF.t.notes, TF.t.laborHours, TF.t.parts, TF.t.colorways], skip);
   } catch (e) {}
   return null;
@@ -2346,7 +2351,7 @@ function openEditor(mid, preset) {
     F = { id: '', base: '', req: uid(), multi: false, autoCode: true, vs: [v0],
       m: { name: preset.name || '', categoryId: preset.categoryId || (S.f.cats.length === 1 ? S.f.cats[0] : ''), brand: '', spec: '', color: '', unit: preset.unit || '', useUnit: '', unitFactor: '', units: [], locationId: preset.locationId || '', tagsText: '', notes: '', photos: [] } };
   }
-  openOverlay('editor', renderEditor, true); setSnap('editor');
+  openOverlay('editor', renderEditor, true); setSnap('editor'); setTimeout(function () { setSnap('editor'); }, 0);   // 畫面畫好後再記一次，畫面自己補的欄位不算修改
 }
 function opt(list, sel, empty) {
   return '<option value="">' + empty + '</option>' + list.map(function (x) { return '<option value="' + x.id + '"' + (x.id === sel ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
@@ -3025,7 +3030,7 @@ function openProjectEditor(id, silent) {
   PF.dz = { t: PF.design, cw: 0, ov: 'peditor', proj: true };
   designSync();
   if (silent) return;
-  openOverlay('peditor', renderProjectEditor, true); setSnap('peditor');
+  openOverlay('peditor', renderProjectEditor, true); setSnap('peditor'); setTimeout(function () { setSnap('peditor'); }, 0);
 }
 /* 舊專案一次轉成新格式（不改用量、不多扣庫存） */
 async function convertOldProjects(ids) {
@@ -5903,7 +5908,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261217165934';
+var APP_BUILD = '20261217174311';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function checkUpdate(force) {
