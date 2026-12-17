@@ -5785,6 +5785,27 @@ function showFirstPin() {
     '<p class="tiny muted" style="margin-top:12px">找不到配對碼：打開 Apps Script 編輯器，選函式「showSetupCode」按「執行」，下方的執行紀錄就會顯示配對碼。</p>' +
     (API_MODE ? '<p class="tiny"><a href="javascript:void 0" data-act="gApiReset">修改後台網址</a></p>' : ''));
 }
+/* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
+   沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
+var APP_BUILD = '20261217105654';
+var UPD_AT = 0, UPD_READY = false;
+function checkUpdate(force) {
+  if (!APP_BUILD || !API_MODE || S.offline || UPD_READY) return;
+  if (!force && Date.now() - UPD_AT < 5 * 60 * 1000) return;
+  UPD_AT = Date.now();
+  fetch('./index.html?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+    var m = /var APP_BUILD = '(\d+)'/.exec(t || '');
+    if (!m || m[1] <= APP_BUILD) return;
+    UPD_READY = true;
+    if (!stack.length) { location.reload(); return; }
+    var b = document.createElement('div'); b.className = 'toast undo'; b.style.bottom = '84px';
+    b.innerHTML = '<span>有新版本</span><button onclick="location.reload()">' + ic('refresh') + ' 更新</button>';
+    document.body.appendChild(b);
+  }).catch(function () {});
+}
+document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(function () { checkUpdate(false); }, 1500); });
+setInterval(function () { if (!document.hidden) checkUpdate(true); }, 30 * 60 * 1000);
+setTimeout(function () { checkUpdate(true); }, 20000);
 /* 手機返回鍵：先關上層畫面 → 再回首頁 → 在首頁連按兩次才離開 */
 var BACK_AT = 0;
 function handleBack() {
