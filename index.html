@@ -345,9 +345,13 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 .tqrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto;gap:8px;align-items:center}
 .tspecrow{margin-top:8px;gap:6px;align-items:center;flex-wrap:nowrap}
 .tspecrow .inp{min-width:0;flex:1}
-.dvrow.qfrow{flex-wrap:wrap}
-.qfbox{display:flex;flex-basis:100%;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:nowrap}
-.qfbox .qfin{width:76px;min-width:0;padding-left:8px;padding-right:8px}
+.dvrow.qfrow .grow{min-width:0}
+.dvrow.qfrow .grow>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qfbox .qfin::-webkit-inner-spin-button,.qfbox .qfin::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.qfbox .qfin{-moz-appearance:textfield}
+.qfbox{display:flex;flex:none;align-items:center;gap:3px;flex-wrap:nowrap;white-space:nowrap}
+.qfbox .qfin{width:52px;min-width:0;height:30px;min-height:0;padding:2px 6px;font-size:14px;border-radius:8px}
+.qfbox .small{font-size:12px}
 </style>
 
 </head>
@@ -2122,6 +2126,9 @@ function renderResults() {
       groups.map(function (g) { return matCard(g.m, g.vs); }).join('') + '</div>' : '');
 }
 /* 釘選常用的材料：排在最前面（材料庫、選材料時都一樣），手機和電腦會同步 */
+/* 顏色清單要顯示哪些資訊（每台裝置自己設定；預設只顯示數量，畫面比較清爽） */
+var VSHOW_OPTS = [['price', '單價'], ['pconv', '單價換算（例如 $0.9／克）'], ['qconv', '數量換算（例如 約 100 克）'], ['date', '購買日期'], ['loc', '存放位置']];
+function vShow(k) { return (P.vshow || []).indexOf(k) >= 0; }
 function isPinned(mid) { return (P.pins || []).indexOf(mid) >= 0; }
 function pinFirst(list, getId) { var a = [], b = []; list.forEach(function (x) { (isPinned(getId(x)) ? a : b).push(x); }); return a.concat(b); }
 function pinBadge(mid) { return isPinned(mid) ? '<span class="pinb">' + ic('star') + '</span>' : ''; }
@@ -2184,7 +2191,7 @@ function renderDetail() {
       (m.deletedAt ? '' : vs.length === 1 ? moveButtons(vs[0].id) : '<p class="small muted" style="margin:0 0 8px">點顏色就可以登記使用、補貨、報廢或盤點。</p>') +
       (vs.length > 1 && !m.deletedAt ? (S.qfill === m.id
         ? '<div class="row qfbar"><span class="small grow">' + ic('edit') + ' 直接填每個顏色的數量</span><button class="btn sm" data-act="qfOff">取消</button><button class="btn sm primary" data-act="qfSave">' + ic('save') + ' 全部儲存</button></div>'
-        : '<div class="row" style="justify-content:flex-end;margin:-4px 0 8px">' + lockBtn() + '<button class="btn sm" data-act="qfOn">' + ic('edit') + ' 快速填數量</button></div>') : '') +
+        : '<div class="row" style="justify-content:flex-end;margin:-4px 0 8px">' + lockBtn() + '<button class="btn sm" data-act="vShowSet" aria-label="顯示哪些資訊">' + ic('adjust') + ' 顯示</button><button class="btn sm" data-act="qfOn">' + ic('edit') + ' 快速填數量</button></div>') : '') +
       (vs.length > 6 ? vSearch('dq', S.dq, '搜尋顏色、編號…') : '') + '<div class="card list" data-sl="dv:' + m.id + '">' +
       vs.map(function (v, vi) {
         var vl = locById(v.locationId), p = photosOf(v)[0];
@@ -2192,10 +2199,10 @@ function renderDetail() {
         var qf = S.qfill === m.id;
         return '<div class="li dvrow dri' + (qf ? ' qfrow' : '') + '" data-i="' + vi + '" data-vi="' + vi + '"' + (hide ? ' style="display:none"' : '') + (qf ? ' style="cursor:default"' : ' data-act="openVar" data-id="' + v.id + '"') + '>' + (vs.length > 1 && !qf && !m.deletedAt ? dh('dv') : '') + (vs.length > 1 ? '<div class="mini">' + (p ? img(p, 120) : ic('palette')) + '</div>' : '') +
           '<div class="grow"><div style="font-weight:600">' + esc(vLabel(v) || (vs.length > 1 ? '（未命名規格）' : m.name)) + '</div>' +
-          '<div class="tiny muted">' + [v.unitCost !== '' && !qf ? '單價 ' + costText(v, m) : '', v.purchaseDate ? '購於 ' + v.purchaseDate : '', vl ? '' + ic('pin') + ' ' + vl.name : ''].filter(Boolean).join(' · ') + '</div></div>' +
-          (qf ? '<div class="qfbox"><span class="tiny muted">單價</span>' + '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qfc="' + v.id + '" value="' + esc(S.qfv && S.qfv['c:' + v.id] !== undefined ? S.qfv['c:' + v.id] : v.unitCost) + '" placeholder="0">' + '<span class="small">元/' + esc(unitOf(v, m)) + '</span>' +
-              '<span class="tiny muted" style="margin-left:6px">數量</span>' + '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qf="' + v.id + '" value="' + esc(S.qfv && S.qfv[v.id] !== undefined ? S.qfv[v.id] : v.quantity) + '">' + '<span class="small">' + esc(unitOf(v, m)) + '</span></div>'
-            : '<div style="text-align:right">' + qtyHtml(v, m) + (isLow(v) ? '<br><span class="badge low">低庫存</span>' : '') + '</div>' + (vs.length > 1 ? '<span class="muted">›</span>' : '')) + '</div>';
+          (function () { var t = [v.unitCost !== '' && !qf && vShow('price') ? '單價 ' + (vShow('pconv') ? costText(v, m) : money(v.unitCost) + '／' + esc(unitOf(v, m) || '單位')) : '', v.purchaseDate && vShow('date') ? '購於 ' + v.purchaseDate : '', vl && vShow('loc') ? '' + ic('pin') + ' ' + vl.name : ''].filter(Boolean).join(' · '); return t ? '<div class="tiny muted">' + t + '</div>' : ''; })() + '</div>' +
+          (qf ? '<div class="qfbox">' + '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qfc="' + v.id + '" value="' + esc(S.qfv && S.qfv['c:' + v.id] !== undefined ? S.qfv['c:' + v.id] : v.unitCost) + '" placeholder="0">' + '<span class="small">元/' + esc(unitOf(v, m)) + '</span>' +
+              '<span style="width:6px"></span>' + '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qf="' + v.id + '" value="' + esc(S.qfv && S.qfv[v.id] !== undefined ? S.qfv[v.id] : v.quantity) + '">' + '<span class="small">' + esc(unitOf(v, m)) + '</span></div>'
+            : '<div style="text-align:right">' + (vShow('qconv') ? qtyHtml(v, m) : fmt(v.quantity) + ' ' + esc(unitOf(v, m))) + (isLow(v) ? '<br><span class="badge low">低庫存</span>' : '') + '</div>' + (vs.length > 1 ? '<span class="muted">›</span>' : '')) + '</div>';
       }).join('') + '</div></div>' +
     '<div class="row wrap actbar" style="justify-content:space-between">' +
       (m.deletedAt
@@ -4731,6 +4738,20 @@ var ACT = {
       tplMake(t, cw, n, sel);
     });
   },
+  vShowSet: function () {
+    openOverlay('vshow', function () {
+      return head('顏色清單要顯示') + '<p class="small muted">勾選的資訊會出現在每個顏色的名稱下面。點進顏色還是看得到全部。</p>' +
+        '<div class="card list">' + VSHOW_OPTS.map(function (o) {
+          return '<label class="li" style="gap:10px"><input type="checkbox" data-act="vShowTgl" data-k="' + o[0] + '"' + (vShow(o[0]) ? ' checked' : '') + '><span class="grow">' + o[1] + '</span></label>';
+        }).join('') + '</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" data-act="close">完成</button></div>';
+    });
+  },
+  vShowTgl: function (el) {
+    var k = el.getAttribute('data-k'), a = (P.vshow || []).filter(function (x) { return x !== k; });
+    if (el.checked) a.push(k);
+    if (k === 'pconv' && el.checked && a.indexOf('price') < 0) a.push('price');   // 單價換算要連單價一起顯示
+    setPref('vshow', a); refreshOverlay('vshow'); refreshOverlay();
+  },
   pinMat: function (el) {
     var id = el.getAttribute('data-id'), pins = (P.pins || []).slice(), k = pins.indexOf(id);
     if (k >= 0) pins.splice(k, 1); else pins.unshift(id);
@@ -5839,7 +5860,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261217141336';
+var APP_BUILD = '20261217143356';
 var UPD_AT = 0, UPD_READY = false;
 function checkUpdate(force) {
   if (!APP_BUILD || !API_MODE || S.offline || UPD_READY) return;
