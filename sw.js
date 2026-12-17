@@ -2,8 +2,9 @@
 // - APP 畫面：有網路時永遠拿最新版（順便存一份），沒網路時用存下來的那份。
 // - 照片縮圖：看過的照片（APP 也會在背景先存好）會存起來，離線時也看得到（最多 1000 張，舊的會自動清掉）。
 //   離線時如果沒有同樣大小的縮圖，就拿同一張照片其他大小的來用。
+// - 檢查新版本（index.html?v=…）一律走網路。
 // - 資料不經過這裡：資料由 APP 自己存在裝置上，送到後台的請求（POST）不快取。
-var SHELL = 'ml-shell-v3', PHOTOS = 'ml-photos-v1', MAX_PHOTOS = 1000;
+var SHELL = 'ml-shell-v4', PHOTOS = 'ml-photos-v1', MAX_PHOTOS = 1000;
 var FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(SHELL).then(function (c) {
@@ -25,6 +26,8 @@ self.addEventListener('fetch', function (e) {
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.origin === self.location.origin) {
+    // APP 檢查有沒有新版時（網址帶 ?v=），一定要去網路拿，不能用存起來的舊版
+    if (url.searchParams.has('v') || req.cache === 'no-store') { e.respondWith(fetch(req, { cache: 'no-store' })); return; }
     if (req.mode === 'navigate') {
       e.respondWith(fetch(req, { cache: 'no-store' }).then(function (res) {
         if (res.ok && /\/(index\.html)?$/.test(url.pathname)) { var cp = res.clone(); caches.open(SHELL).then(function (c) { c.put('./index.html', cp); }); }

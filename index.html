@@ -345,8 +345,9 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 .tqrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto;gap:8px;align-items:center}
 .tspecrow{margin-top:8px;gap:6px;align-items:center;flex-wrap:nowrap}
 .tspecrow .inp{min-width:0;flex:1}
-.qfbox{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
-.qfbox .qfin{width:96px}
+.dvrow.qfrow{flex-wrap:wrap}
+.qfbox{display:flex;flex-basis:100%;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:nowrap}
+.qfbox .qfin{width:76px;min-width:0;padding-left:8px;padding-right:8px}
 </style>
 
 </head>
@@ -355,7 +356,7 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
   <div id="main"><div class="empty"><div class="spinner" style="margin:60px auto"></div>載入中…</div></div>
 </div>
 <nav class="nav"><div class="in" id="nav"></div></nav>
-<script>window.API_MODE=true;if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){navigator.serviceWorker.register("sw.js").catch(function(){});}</script>
+<script>window.API_MODE=true;if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(function(r){window.__swReg=r;}).catch(function(){});}</script>
 <script>
 var OfflineLogic = (function () {
 var Store, Platform;
@@ -1523,8 +1524,22 @@ function errMsg(e) { return String((e && e.message) || e || '發生錯誤').repl
 function splitTags(s) { return String(s || '').split(/[,，、]/).map(function (t) { return t.trim(); }).filter(Boolean); }
 function photosOf(x) { if (!x) return []; if (Array.isArray(x.photos)) return x.photos; try { var a = JSON.parse(x.photos || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 
+/* 試算表會把「2026-12-13」自動變成日期格式，讀回來變成 2026-12-12T16:00:00.000Z；
+   日期欄位一律換回台灣時間的「年-月-日」 */
+function fixDates(x, depth) {
+  if (!x || typeof x !== 'object' || (depth || 0) > 6) return x;
+  if (Array.isArray(x)) { x.forEach(function (y) { fixDates(y, (depth || 0) + 1); }); return x; }
+  Object.keys(x).forEach(function (k) {
+    var v = x[k];
+    if (typeof v === 'string' && /date$/i.test(k) && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(v)) {
+      var d = new Date(v);
+      if (!isNaN(d)) x[k] = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    } else if (v && typeof v === 'object') fixDates(v, (depth || 0) + 1);
+  });
+  return x;
+}
 function call(action, payload) {
-  return call0(action, payload).then(function (r) {
+  return call0(action, payload).then(fixDates).then(function (r) {
     // 存檔成功：畫面上的「改過」記號清掉，關視窗就不會再問
     if (!OFF_READ[action] && !/^(upload|bootstrap|sync|backupStatus|list|get)/.test(action)) stack.forEach(function (o) { o.el.touched = false; });
     return r;
@@ -2175,11 +2190,11 @@ function renderDetail() {
         var vl = locById(v.locationId), p = photosOf(v)[0];
         var hide = vs.length > 6 && S.dq && !vHit(v, S.dq);
         var qf = S.qfill === m.id;
-        return '<div class="li dvrow dri" data-i="' + vi + '" data-vi="' + vi + '"' + (hide ? ' style="display:none"' : '') + (qf ? ' style="cursor:default"' : ' data-act="openVar" data-id="' + v.id + '"') + '>' + (vs.length > 1 && !qf && !m.deletedAt ? dh('dv') : '') + (vs.length > 1 ? '<div class="mini">' + (p ? img(p, 120) : ic('palette')) + '</div>' : '') +
+        return '<div class="li dvrow dri' + (qf ? ' qfrow' : '') + '" data-i="' + vi + '" data-vi="' + vi + '"' + (hide ? ' style="display:none"' : '') + (qf ? ' style="cursor:default"' : ' data-act="openVar" data-id="' + v.id + '"') + '>' + (vs.length > 1 && !qf && !m.deletedAt ? dh('dv') : '') + (vs.length > 1 ? '<div class="mini">' + (p ? img(p, 120) : ic('palette')) + '</div>' : '') +
           '<div class="grow"><div style="font-weight:600">' + esc(vLabel(v) || (vs.length > 1 ? '（未命名規格）' : m.name)) + '</div>' +
           '<div class="tiny muted">' + [v.unitCost !== '' && !qf ? '單價 ' + costText(v, m) : '', v.purchaseDate ? '購於 ' + v.purchaseDate : '', vl ? '' + ic('pin') + ' ' + vl.name : ''].filter(Boolean).join(' · ') + '</div></div>' +
-          (qf ? '<div class="qfbox"><div class="row" style="gap:6px"><span class="tiny muted">數量</span><input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qf="' + v.id + '" value="' + esc(S.qfv && S.qfv[v.id] !== undefined ? S.qfv[v.id] : v.quantity) + '"><span class="small">' + esc(unitOf(v, m)) + '</span></div>' +
-              '<div class="row" style="gap:6px"><span class="tiny muted">單價</span><input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qfc="' + v.id + '" value="' + esc(S.qfv && S.qfv['c:' + v.id] !== undefined ? S.qfv['c:' + v.id] : v.unitCost) + '" placeholder="$"><span class="small">/' + esc(unitOf(v, m)) + '</span></div></div>'
+          (qf ? '<div class="qfbox"><span class="tiny muted">單價</span>' + '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qfc="' + v.id + '" value="' + esc(S.qfv && S.qfv['c:' + v.id] !== undefined ? S.qfv['c:' + v.id] : v.unitCost) + '" placeholder="0">' + '<span class="small">元/' + esc(unitOf(v, m)) + '</span>' +
+              '<span class="tiny muted" style="margin-left:6px">數量</span>' + '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qf="' + v.id + '" value="' + esc(S.qfv && S.qfv[v.id] !== undefined ? S.qfv[v.id] : v.quantity) + '">' + '<span class="small">' + esc(unitOf(v, m)) + '</span></div>'
             : '<div style="text-align:right">' + qtyHtml(v, m) + (isLow(v) ? '<br><span class="badge low">低庫存</span>' : '') + '</div>' + (vs.length > 1 ? '<span class="muted">›</span>' : '')) + '</div>';
       }).join('') + '</div></div>' +
     '<div class="row wrap actbar" style="justify-content:space-between">' +
@@ -5771,6 +5786,7 @@ function renderQueue() {
 
 /* ================= 啟動 ================= */
 function applyBootstrap(d) {
+  fixDates(d);
   S.lastChange = d.lastChange || '';
   S.loaded = true;
   S.cats = d.categories; S.locs = d.locations; S.mats = d.materials; S.vars = d.variants; S.shop = d.shopping || []; S.projects = d.projects || []; S.pm = d.projectMaterials || []; S.sales = d.sales || []; S.gifts = d.gifts || []; S.tpls = d.templates || []; reindexProjects();
@@ -5823,12 +5839,13 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261217113420';
+var APP_BUILD = '20261217141336';
 var UPD_AT = 0, UPD_READY = false;
 function checkUpdate(force) {
   if (!APP_BUILD || !API_MODE || S.offline || UPD_READY) return;
   if (!force && Date.now() - UPD_AT < 5 * 60 * 1000) return;
   UPD_AT = Date.now();
+  try { if (window.__swReg) window.__swReg.update(); } catch (e) {}   // 順便更新離線快取的程式
   fetch('./index.html?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
     var m = /var APP_BUILD = '(\d+)'/.exec(t || '');
     if (!m || m[1] <= APP_BUILD) return;
