@@ -287,7 +287,7 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 .collapsing > .dri > :not(.vh){display:none!important}
 .collapsing > .dri{margin-bottom:6px;padding-bottom:0}
 .xunit{margin-top:6px}
-.xunit .inp[type=number]{max-width:120px}
+.xunit .inp[type=number],.xunit .inp.numin{max-width:120px}
 .dvrow .handle{margin-right:-4px}
 .toolrow.h{grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto}
 .toolrow.h .toolnote{grid-column:2 / 4}
@@ -1903,6 +1903,7 @@ function closeOverlay(key) {
   stack.forEach(function (o) {
     if (key && o.key !== key) return;
     if (o.key === 'detail' || (o.key === 'var' && SAVED_AT > (o.at || 0))) S.dq = '';
+    if (o.key === 'detail') { S.qfill = ''; S.qfv = {}; }   // 關掉材料就結束快速填
   });
   setTimeout(function () { var top = stack[stack.length - 1]; if (top && LIVE_VIEWS[top.key]) refreshOverlay(top.key); }, 0);   // 關掉上層後，下面的頁面更新成最新資料
   for (var i = stack.length - 1; i >= 0; i--) {
@@ -2207,7 +2208,7 @@ function renderDetail() {
     '<div class="section"><h2>' + (vs.length > 1 ? '顏色／規格（' + vs.length + '）' : '庫存') + '</h2>' +
       (m.deletedAt ? '' : vs.length === 1 ? moveButtons(vs[0].id) : '<p class="small muted" style="margin:0 0 8px">點顏色就可以登記使用、補貨、報廢或盤點。</p>') +
       '<div class="dvtools">' + (vs.length > 1 && !m.deletedAt ? (S.qfill === m.id
-        ? '<div class="row qfbar"><span class="small grow">' + ic('edit') + ' 直接填每個顏色的數量</span><button class="btn sm" data-act="qfOff">取消</button><button class="btn sm primary" data-act="qfSave">' + ic('save') + ' 全部儲存</button></div>'
+        ? ''
         : '<div class="row" style="justify-content:flex-end;margin:-4px 0 8px">' + lockBtn() + '<button class="btn sm" data-act="vShowSet" aria-label="顯示哪些資訊">' + ic('adjust') + ' 顯示</button><button class="btn sm" data-act="qfOn">' + ic('edit') + ' 快速填數量</button></div>') : '') +
       (vs.length > 6 ? vSearch('dq', S.dq, '搜尋顏色、編號…') : '') + '</div><div class="card list" data-sl="dv:' + m.id + '">' +
       vs.map(function (v, vi) {
@@ -2224,6 +2225,7 @@ function renderDetail() {
     '<div class="row wrap actbar" style="justify-content:space-between">' +
       (m.deletedAt
         ? '<button class="btn" data-act="restore" data-id="' + m.id + '">' + ic('undo') + ' 還原</button>'
+        : S.qfill === m.id ? '<span></span><span class="row" style="gap:10px"><button class="btn" data-act="qfOff">取消</button><button class="btn primary" data-act="qfSave">' + ic('save') + ' 全部儲存</button></span>'
         : '<button class="btn danger" data-act="softDelete" data-id="' + m.id + '">' + ic('trash') + ' 移到回收桶</button><button class="btn primary" data-act="edit" data-id="' + m.id + '">' + ic('edit') + ' 編輯</button>') +
     '</div>' +
     '';
@@ -2268,7 +2270,7 @@ function renderVar() {
         (VC.spec || VC.showSpec ? fld('規格', '<div class="row"><input class="inp grow" data-vc="spec" value="' + esc(VC.spec) + '" placeholder="4股"><button class="btn ghost sm" data-act="vcSpecRm" aria-label="移除規格">' + ic('x') + '</button></div>') : '') +
       '</div>' +
       '<div class="row">' + (VC.spec || VC.showSpec ? '' : '<a href="javascript:void 0" class="small" data-act="vcSpec">' + ic('plus') + ' 規格</a>') +
-        '<span class="grow"></span><button class="btn primary" data-act="vcSave">' + ic('save') + ' 儲存</button></div>' +
+        '</div>' +
       '</div>') +
     '<div class="card vstock"><div class="small muted">目前數量</div><div class="vq">' + qtyHtml(v, m) + (isLow(v) ? ' <span class="badge low">低庫存</span>' : '') + '</div>' +
       (m.deletedAt ? '' : moveButtons(v.id)) + '</div>' +
@@ -2278,7 +2280,8 @@ function renderVar() {
       '</tbody></table></div><p class="tiny muted">每次補貨獨立記錄，平均成本用加權平均計算。</p></div>' : '') +
     '<div class="section"><h2>庫存紀錄</h2>' +
     (varTx.items == null ? '<div class="card muted small">載入中…</div>' :
-      varTx.items.length ? '<div class="card list">' + varTx.items.map(txRow).join('') + '</div>' : '<div class="card muted small">尚無紀錄</div>') + '</div>';
+      varTx.items.length ? '<div class="card list">' + varTx.items.map(txRow).join('') + '</div>' : '<div class="card muted small">尚無紀錄</div>') + '</div>' +
+    (VC && !m.deletedAt ? '<div class="row actbar" style="justify-content:flex-end;gap:10px"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="vcSave">' + ic('save') + ' 儲存</button></div>' : '');
 }
 
 var VC = null;   // 顏色卡：直接改這個顏色
@@ -5302,6 +5305,12 @@ function qfPending() {
   return Object.keys(by).map(function (k) { return by[k]; });
 }
 document.addEventListener('input', function (e) {
+  // 任何視窗裡的搜尋：打字時視窗維持原本高度，不會縮成一小塊又跳回來
+  if (e.target.closest && e.target.closest('.search')) { var sh0 = e.target.closest('.sheet'); if (sh0 && !sh0.style.minHeight) sh0.style.minHeight = sh0.offsetHeight + 'px'; }
+  if (e.target.classList && e.target.classList.contains('numin')) {   // 中文輸入法打的全形數字、句號，自動換成一般數字
+    var t = e.target, v0 = t.value, v1 = v0.replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/[。．]/g, '.').replace(/[－—]/g, '-').replace(/[^0-9.\-]/g, '');
+    if (v1 !== v0) { var pos = t.selectionStart - (v0.length - v1.length); t.value = v1; try { t.setSelectionRange(pos, pos); } catch (x) {} }
+  }
   syncTF(e.target);
   if (e.target.hasAttribute && e.target.hasAttribute('data-qf')) { S.qfv = S.qfv || {}; S.qfv[e.target.getAttribute('data-qf')] = e.target.value; }
   if (e.target.hasAttribute && e.target.hasAttribute('data-qfc')) { S.qfv = S.qfv || {}; S.qfv['c:' + e.target.getAttribute('data-qfc')] = e.target.value; }   // 畫面重畫時保留填到一半的數字
@@ -5319,8 +5328,6 @@ document.addEventListener('input', function (e) {
   if (t.id === 'q') { S.q = t.value; renderResults(); }
   if (t.id === 'vq' && F) { F.vq = t.value; filterRows('.overlay .vrow', F.vs, F.vq, 'vq_n'); return; }
   if (t.id === 'dq') {
-    // 搜尋時畫面不要變矮（不然旁邊空出一大塊，很容易點到外面）
-    var sh = t.closest('.sheet'); if (sh && !sh.style.minHeight) sh.style.minHeight = sh.offsetHeight + 'px';
     S.dq = t.value; filterRows('.overlay .dvrow', varsOf(detailId), S.dq, 'dq_n'); return;
   }
   if (t.id === 'pk_q' && PK) { PK.q = t.value; renderPickerList(); }
@@ -5896,7 +5903,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261217162515';
+var APP_BUILD = '20261217165934';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function checkUpdate(force) {
@@ -5935,7 +5942,12 @@ function handleBack() {
 }
 /* 輸入框都關掉瀏覽器的自動填入（手機鍵盤上方那列鑰匙、信用卡、地址圖示） */
 (function noAutofill() {
-  function fix(root) { if (root.querySelectorAll) root.querySelectorAll('input:not([autocomplete]),textarea:not([autocomplete])').forEach(function (x) { x.setAttribute('autocomplete', 'off'); }); }
+  function fix(root) {
+    if (!root.querySelectorAll) return;
+    root.querySelectorAll('input:not([autocomplete]),textarea:not([autocomplete])').forEach(function (x) { x.setAttribute('autocomplete', 'off'); });
+    // 數字欄改成一般文字欄＋數字鍵盤：電腦點進去不會被強制切成英文輸入
+    root.querySelectorAll('input[type=number]').forEach(function (x) { x.type = 'text'; x.classList.add('numin'); if (!x.getAttribute('inputmode')) x.setAttribute('inputmode', 'decimal'); });
+  }
   fix(document);
   try { new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(fix); }); if (stack.length) stickTools(); }).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
 })();
