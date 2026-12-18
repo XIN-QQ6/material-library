@@ -237,7 +237,7 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 .icpick button.on{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 16%,transparent)}
 .list .li .btn.ghost.sm{padding:5px 6px}
 .list .li .grow{min-width:5em}
-.rot-left{transform:rotate(-90deg)}.rot-right{transform:rotate(-90deg)}
+.rot-left{transform:rotate(-90deg)}.rot-right{transform:rotate(-90deg)}.rot-down{transform:rotate(180deg)}
 .pkfoot{position:sticky;bottom:0;background:var(--bg);padding:12px 0 4px;display:flex;justify-content:flex-end}
 .pkchk{color:var(--primary);display:inline-flex}.pkchk .ico{width:1.4em;height:1.4em}
 .li.picked{background:color-mix(in srgb,var(--primary) 10%,transparent);border-radius:10px}
@@ -355,6 +355,12 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 .dvtools{position:sticky;top:var(--shh,52px);z-index:1;background:var(--bg);padding:4px 0 2px;margin-bottom:6px}
 .dvtools .row{margin-top:0!important;margin-bottom:6px!important}
 .cattabs{margin-top:10px}
+.cols2>*,.fld{min-width:0}
+.uchips{display:flex;flex-wrap:wrap;gap:6px;max-width:100%;padding:6px 0 2px;-webkit-overflow-scrolling:touch}
+.uchips .chip{flex:none;cursor:pointer}
+.chip.sm{padding:3px 10px;font-size:.82rem}
+.chip.add{border-style:dashed;cursor:pointer}
+.icon-btn:disabled{opacity:.3;cursor:default}
 </style>
 
 </head>
@@ -2350,6 +2356,20 @@ function isDirty(k) { var c = formState(k); return c !== null && SNAP[k] !== und
 /* ================= 新增／編輯 ================= */
 var F = null;
 var UNITS = ['卷', '球', '公尺', '公分', '碼', '克', '支', '根', '包', '顆', '個', '片', '條', '張', '組', '盒', '罐'];
+/* 單位選單：內建＋你自訂的（設定裡可以管理，所有裝置同步） */
+function allUnits() {
+  var out = [];
+  (P.units || []).concat(UNITS).forEach(function (u) { u = String(u || '').trim(); if (u && out.indexOf(u) < 0) out.push(u); });
+  return out;
+}
+function unitDatalist(id) { return '<datalist id="' + id + '">' + allUnits().map(function (u) { return '<option value="' + esc(u) + '">'; }).join('') + '</datalist>'; }
+/* 單位下拉選單：內建＋自訂，最後一個是「＋ 自訂單位…」 */
+function unitSelect(attrs, cur) {
+  var us = allUnits(); if (cur && us.indexOf(cur) < 0) us = [cur].concat(us);
+  return '<select class="inp" data-usel="1" ' + attrs + '><option value=""' + (cur ? '' : ' selected') + '>（請選擇）</option>' +
+    us.map(function (u) { return '<option value="' + esc(u) + '"' + (cur === u ? ' selected' : '') + '>' + esc(u) + '</option>'; }).join('') +
+    '<option value="__add">＋ 自訂單位…</option></select>';
+}
 function blankVar() { return { id: '', code: '', name: '', color: '', spec: '', quantity: '', unit: '', unitCost: '', purchaseDate: '', lowStock: '', lowStockUnit: '', locationId: '', notes: '', photos: [] }; }
 function openEditor(mid, preset) {
   if (mid) {
@@ -2402,14 +2422,14 @@ document.addEventListener('scroll', function (e) {
 }, true);
 function renderEditor() {
   var m = F.m, v0 = F.vs[0];
-  var unitList = '<datalist id="unitList">' + UNITS.map(function (u) { return '<option value="' + u + '">'; }).join('') + '</datalist>';
+  var unitList = unitDatalist('unitList');
   var html = head(F.id ? '編輯材料' : '完整新增') + unitList +
     fld('材料名稱', inp('m.name', m.name), true) +
     '<div class="cols2">' +
       fld('分類', '<select class="inp" data-bind="m.categoryId">' + opt(S.cats, m.categoryId, '（未分類）') + '</select>') +
       fld('存放位置', '<select class="inp" data-bind="m.locationId">' + opt(S.locs, m.locationId, '（未指定）') + '</select>') +
       fld('品牌', inp('m.brand', m.brand)) + fld('規格', inp('m.spec', m.spec, 'placeholder="4股"')) +
-      fld('庫存單位（購買時的單位）', inp('m.unit', m.unit, 'list="unitList" placeholder="球、卷、包…"')) +
+      fld('庫存單位（購買時的單位）', unitSelect('data-bind="m.unit"', m.unit)) +
       '<div class="field unitbox" style="grid-column:1/-1"><label>使用單位（選填，可以有好幾個）</label>' +
         m.units.map(function (u, k) {
           var fi = '<input class="inp" type="number" step="any" min="0" inputmode="decimal" data-un="' + k + '" data-f="factor" value="' + esc(u.factor) + '" placeholder="' + (u.rev ? '100' : '50') + '">',
@@ -2650,11 +2670,11 @@ function mergeMaterial(res) {
 var Q = null;
 function renderQuick() {
   return head('' + ic('bolt') + ' 快速新增') +
-    '<datalist id="unitList2">' + UNITS.map(function (u) { return '<option value="' + u + '">'; }).join('') + '</datalist>' +
+    unitDatalist('unitList2') +
     fld('材料名稱', '<input class="inp" id="qa_name" value="' + esc(Q.name) + '">', true) +
     fld('分類', '<select class="inp" id="qa_cat">' + opt(S.cats, Q.categoryId, '（未分類）') + '</select>') +
     '<div class="cols2">' + fld('數量', '<input class="inp" id="qa_qty" type="number" step="any" min="0" inputmode="decimal" value="' + esc(Q.quantity) + '">') +
-    fld('單位', '<input class="inp" id="qa_unit" list="unitList2" value="' + esc(Q.unit) + '" placeholder="支、卷…">') + '</div>' +
+    fld('單位', unitSelect('id="qa_unit"', Q.unit)) + '</div>' +
     fld('存放位置', '<select class="inp" id="qa_loc">' + opt(S.locs, Q.locationId, '（未指定）') + '</select>') +
     '<p class="tiny muted">之後可以再進入材料補上顏色、品牌、價格、照片等資料。</p>' +
     '<div class="row" style="justify-content:space-between;margin-top:10px"><button class="btn" data-act="quickToFull">' + ic('note') + ' 改用完整新增</button><button class="btn primary" data-act="saveQuick">儲存</button></div>';
@@ -2721,6 +2741,15 @@ function renderSettings() {
       '<div class="setrow" data-act="setRate"><span class="grow">預設時薪</span><span class="muted">' + (P.hourlyRate !== undefined && P.hourlyRate !== '' ? money(P.hourlyRate) + '／小時' : '未設定') + ' ›</span></div>' +
       '<div class="setrow" style="cursor:default"><span class="grow">照片畫質</span>' + seg('quality', [['low', '省空間'], ['std', '標準'], ['high', '高畫質']]) + '</div>' +
     '</div></div>' +
+    '<div class="section"><h2>' + ic('tag') + ' 自訂單位</h2><div class="card">' +
+      '<p class="small muted" style="margin:0 0 8px">內建：' + UNITS.join('、') + '。自訂的單位會照這裡的順序排在單位選單最前面，按 ↑↓ 調整順序，所有裝置共用。</p>' +
+      (P.units || []).map(function (u, i, a) {
+        return '<div class="setrow" style="cursor:default;gap:4px"><span class="grow">' + esc(u) + '</span>' +
+          '<button class="icon-btn" data-act="mvUnitPreset" data-i="' + i + '" data-d="-1"' + (i ? '' : ' disabled') + ' aria-label="往上">' + ic('up') + '</button>' +
+          '<button class="icon-btn" data-act="mvUnitPreset" data-i="' + i + '" data-d="1"' + (i < a.length - 1 ? '' : ' disabled') + ' aria-label="往下">' + ic('up', 'rot-down') + '</button>' +
+          '<button class="icon-btn" data-act="rmUnitPreset" data-u="' + esc(u) + '" aria-label="刪除">' + ic('trash') + '</button></div>';
+      }).join('') +
+      '<div style="margin-top:8px"><span class="chip add" data-act="addUnitPreset">' + ic('plus') + ' 新增自訂單位</span></div></div></div>' +
     '<div class="section"><h2>' + ic('folder') + ' 管理</h2><div class="card">' +
       '<div class="setrow" data-act="manage" data-t="Categories"><span class="tile">' + ic('tag') + '</span><span class="grow">分類管理</span><span class="muted">' + S.cats.length + ' ›</span></div>' +
       '<div class="setrow" data-act="manage" data-t="Locations"><span class="tile">' + ic('pin') + '</span><span class="grow">存放位置管理</span><span class="muted">' + S.locs.length + ' ›</span></div>' +
@@ -4462,6 +4491,31 @@ var ACT = {
   go: function (el) { S.page = el.getAttribute('data-page'); if (S.page === 'library' && S.f.home) S.f = { cats: [], locs: [], color: '', tag: '', low: false };   // 從首頁分類帶過去的篩選，按下方「材料庫」就清掉
     window.scrollTo(0, 0); render(); if (S.page === 'logs') loadTx(true); },
   goSearch: function () { S.page = 'library'; render(); setTimeout(function () { var q = $('#q'); if (q) q.focus(); }, 30); },
+  pickUnit: function (el) {
+    var t = document.querySelector(el.getAttribute('data-t')), u = el.getAttribute('data-u'); if (!t) return;
+    t.value = u; t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true }));
+    el.parentNode.querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('on', c === el); });
+  },
+  addUnitPreset: function (el) {
+    var sel = el.getAttribute('data-t');
+    formDialog({ title: '新增自訂單位', ok: '新增', fields: [{ key: 'u', label: '單位名稱', value: '', placeholder: '例如：綑、捲、袋' }] }).then(function (r) {
+      var u = r && String(r.u || '').trim(); if (!u) return;
+      if (allUnits().indexOf(u) < 0) setPref('units', (P.units || []).concat([u]));
+      refreshOverlay();
+      var t = sel && document.querySelector(sel);
+      if (t) { t.value = u; t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true })); }
+      toast('已加入常用單位「' + u + '」');
+    });
+  },
+  mvUnitPreset: function (el) {
+    var a = (P.units || []).slice(), i = Number(el.getAttribute('data-i')), j = i + Number(el.getAttribute('data-d'));
+    if (j < 0 || j >= a.length) return;
+    var x = a[i]; a[i] = a[j]; a[j] = x; setPref('units', a);
+  },
+  rmUnitPreset: function (el) {
+    var u = el.getAttribute('data-u');
+    setPref('units', (P.units || []).filter(function (x) { return x !== u; }));
+  },
   catTab: function (el) {
     var id = el.getAttribute('data-id');
     S.f.cats = id ? [id] : []; delete S.f.home;
@@ -5330,6 +5384,25 @@ function qfPending() {
   });
   return Object.keys(by).map(function (k) { return by[k]; });
 }
+// 單位下拉選到「＋ 自訂單位…」：輸入新單位，加進選單並選好
+document.addEventListener('change', function (e) {
+  var t = e.target; if (!t.hasAttribute || !t.hasAttribute('data-usel') || t.value !== '__add') return;
+  e.stopImmediatePropagation();
+  var prev = t.getAttribute('data-prev') || '', bsel = t.getAttribute('data-bind') ? '[data-bind="' + t.getAttribute('data-bind') + '"]' : t.id ? '#' + t.id : '';
+  t.value = prev;
+  formDialog({ title: '新增自訂單位', ok: '新增', fields: [{ key: 'u', label: '單位名稱', value: '', placeholder: '例如：綑、捲、袋' }] }).then(function (r) {
+    var u = r && String(r.u || '').trim(); if (!u) return;
+    if (allUnits().indexOf(u) < 0) setPref('units', (P.units || []).concat([u]));
+    if (!t.isConnected) t = document.querySelector(bsel) || t;   // 視窗關掉時畫面可能重畫過，重新找一次
+    var o = document.createElement('option'); o.value = u; o.textContent = u;
+    if (![].some.call(t.options, function (x) { return x.value === u; })) t.insertBefore(o, t.options[1] || null);
+    t.value = u; t.setAttribute('data-prev', u);
+    t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true }));
+    toast('已加入自訂單位「' + u + '」');
+  });
+}, true);
+document.addEventListener('focusin', function (e) { var t = e.target; if (t.hasAttribute && t.hasAttribute('data-usel')) t.setAttribute('data-prev', t.value); }, true);
+document.addEventListener('input', function (e) { var t = e.target; if (t.hasAttribute && t.hasAttribute('data-usel') && t.value === '__add') e.stopImmediatePropagation(); }, true);   // 選到「自訂」時先不要存進去
 document.addEventListener('input', function (e) {
   // 任何視窗裡的搜尋：打字時視窗維持原本高度，不會縮成一小塊又跳回來
   if (e.target.closest && e.target.closest('.search')) { var sh0 = e.target.closest('.sheet'); if (sh0 && !sh0.style.minHeight) sh0.style.minHeight = sh0.offsetHeight + 'px'; }
@@ -5929,7 +6002,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261218080838';
+var APP_BUILD = '20261218101414';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function checkUpdate(force) {
