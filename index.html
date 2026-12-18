@@ -368,9 +368,10 @@ body.is-dragging img{-webkit-user-drag:none;pointer-events:none}
 .updbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);box-shadow:0 6px 24px rgba(0,0,0,.15);border-radius:14px;padding:8px 8px 8px 14px;font-size:.9rem;white-space:nowrap}
 .trow{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 6px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .trow::-webkit-scrollbar{display:none}
-.tpick{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;padding:0;cursor:pointer;color:var(--muted);font:inherit;font-size:.72rem;width:58px}
+.tpick{flex:none;display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:0;padding:2px;cursor:pointer;color:var(--muted);font:inherit;font-size:.72rem;width:62px}
 .tpick span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60px}
-.tdot{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;box-shadow:inset 0 0 0 1px #0002;outline:2px solid transparent;outline-offset:2px}
+.tdot{display:flex;align-items:center;justify-content:center;gap:4px;width:58px;height:30px;border-radius:15px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);outline:2px solid transparent;outline-offset:2px}
+.tdot b{display:block;width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px #0002}
 .tpick.on .tdot{outline-color:var(--primary)}.tpick.on{color:var(--text);font-weight:600}
 .tdot.add{background:var(--surface2);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
 .tprev{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px;color:var(--text)}
@@ -1646,7 +1647,7 @@ var THEMES = [['cream', '奶油自然風', ['#FAF6EE', '#8FA98A', '#B08A6E']], [
   ['mono', '灰黑極簡', ['#F6F6F5', '#3F4448', '#9A9EA3'], 1], ['orange', '暖橘', ['#FCF5EE', '#E0864F', '#E5B45A'], 1],
   ['lavender', '薰衣草', ['#F7F4FB', '#9A85CF', '#E3A3C0'], 1]];
 function allThemes() { return THEMES.map(function (t) { return { id: t[0], name: t[1], c: t[2] }; }).concat((P.themes || []).map(function (t) { return { id: 'c:' + t.id, name: t.name, c: t.c, mine: 1 }; })); }
-function themeDot(c) { return '<i class="tdot" style="background:conic-gradient(' + c[1] + ' 0 33%,' + c[2] + ' 0 66%,' + c[0] + ' 0)"></i>'; }
+function themeDot(c) { return '<i class="tdot">' + c.map(function (x) { return '<b style="background:' + x + '"></b>'; }).join('') + '</i>'; }   // 背景、主色、點綴三顆小圓點
 /* ===== 主題：用 3 個顏色（背景、主色、點綴）自動算出整套配色 ===== */
 function hex2hsl(h) {
   h = String(h || '').replace('#', ''); if (h.length === 3) h = h.replace(/./g, '$&$&');
@@ -6258,7 +6259,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261218162405';
+var APP_BUILD = '20261218164213';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
