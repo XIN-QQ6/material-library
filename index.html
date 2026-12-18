@@ -354,6 +354,7 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 .qfbox .small{font-size:12px}
 .dvtools{position:sticky;top:var(--shh,52px);z-index:1;background:var(--bg);padding:4px 0 2px;margin-bottom:6px}
 .dvtools .row{margin-top:0!important;margin-bottom:6px!important}
+.cattabs{margin-top:10px}
 </style>
 
 </head>
@@ -2031,10 +2032,10 @@ function varRow(m, v) {
 
 /* ================= 材料庫 ================= */
 var SORTS = { new: '新增日期（新→舊）', old: '新增日期（舊→新）', name: '名稱', qtyAsc: '數量（少→多）', qtyDesc: '數量（多→少）', priceDesc: '價格（高→低）', priceAsc: '價格（低→高）' };
-function filterCount() { var f = S.f; return f.cats.length + f.locs.length + (f.color ? 1 : 0) + (f.tag ? 1 : 0) + (f.low ? 1 : 0); }
+function filterCount() { var f = S.f; return (f.cats.length > 1 ? f.cats.length : 0) + f.locs.length + (f.color ? 1 : 0) + (f.tag ? 1 : 0) + (f.low ? 1 : 0); }
 function renderLibrary() {
   var f = S.f, chips = [];
-  f.cats.forEach(function (id) { var c = catById(id); if (c) chips.push(['cats', id, catText(c)]); });
+  if (f.cats.length > 1) f.cats.forEach(function (id) { var c = catById(id); if (c) chips.push(['cats', id, catText(c)]); });   // 只選一個分類時，上方分頁已經看得出來
   f.locs.forEach(function (id) { var l = locById(id); if (l) chips.push(['locs', id, l.name]); });
   if (f.color) chips.push(['color', '', f.color]);
   if (f.tag) chips.push(['tag', '', '#' + f.tag]);
@@ -2042,6 +2043,7 @@ function renderLibrary() {
   return '<div class="topbar"><h1>材料庫</h1><button class="btn sm" data-act="quickAdd">' + ic('bolt') + ' 快速新增</button><button class="btn sm primary" data-act="newFull">' + ic('plus') + ' 新增</button></div>' +
     '<div class="search"><span>' + ic('search') + '</span><input id="q" placeholder="搜尋名稱、顏色、品牌、標籤、位置…" value="' + esc(S.q) + '" autocomplete="off">' +
     (S.q ? '<button class="btn ghost sm" data-act="clearQ">' + ic('x') + '</button>' : '') + '</div>' +
+    catTabs() +
     '<div class="toolbar">' +
       '<button class="btn sm" data-act="openFilter">' + ic('filter') + ' 篩選' + (filterCount() ? '（' + filterCount() + '）' : '') + '</button>' +
       '<select class="sel" id="sortSel">' + Object.keys(SORTS).map(function (k) { return '<option value="' + k + '"' + (S.sort === k ? ' selected' : '') + '>' + SORTS[k] + '</option>'; }).join('') + '</select>' +
@@ -2053,10 +2055,23 @@ function renderLibrary() {
     }).join('') + '<a href="javascript:void 0" class="small" data-act="clearFilters">全部清除</a></div>' : '') +
     '<div id="results"></div>' + (trashCount() ? trashLink() : '');
 }
+/* 材料庫上方的分類分頁：全部｜毛線｜毛根…（只列有材料的分類） */
+function catTabs() {
+  var mats = activeMats(), cnt = {}, none = 0;
+  mats.forEach(function (m) { if (catById(m.categoryId)) cnt[m.categoryId] = (cnt[m.categoryId] || 0) + 1; else none++; });
+  var cats = S.cats.filter(function (c) { return cnt[c.id]; });
+  if (!cats.length) return '';
+  var cur = S.f.cats.length === 1 ? S.f.cats[0] : (S.f.cats.length ? '?' : '');
+  return '<div class="tabs cattabs">' +
+    '<button class="' + (cur === '' ? 'on' : '') + '" data-act="catTab" data-id="">全部<span class="tcount">' + mats.length + '</span></button>' +
+    cats.map(function (c) { return '<button class="' + (cur === c.id ? 'on' : '') + '" data-act="catTab" data-id="' + c.id + '">' + esc(c.name) + '<span class="tcount">' + cnt[c.id] + '</span></button>'; }).join('') +
+    (none ? '<button class="' + (cur === '_none' ? 'on' : '') + '" data-act="catTab" data-id="_none">未分類<span class="tcount">' + none + '</span></button>' : '') +
+    '</div>';
+}
 function filteredRows() {
   var toks = S.q.toLowerCase().split(/\s+/).filter(Boolean), f = S.f, color = f.color.toLowerCase(), rows = [];
   activeMats().forEach(function (m) {
-    if (f.cats.length && f.cats.indexOf(m.categoryId) < 0) return;
+    if (f.cats.length && f.cats.indexOf(m.categoryId) < 0 && !(f.cats[0] === '_none' && !catById(m.categoryId))) return;
     if (f.tag && splitTags(m.tags).indexOf(f.tag) < 0) return;
     var c = catById(m.categoryId), ml = locById(m.locationId);
     var hm = [m.name, m.brand, m.spec, m.color, m.tags, m.notes, c && c.name, ml && ml.name].join(' ').toLowerCase();
@@ -4447,6 +4462,12 @@ var ACT = {
   go: function (el) { S.page = el.getAttribute('data-page'); if (S.page === 'library' && S.f.home) S.f = { cats: [], locs: [], color: '', tag: '', low: false };   // 從首頁分類帶過去的篩選，按下方「材料庫」就清掉
     window.scrollTo(0, 0); render(); if (S.page === 'logs') loadTx(true); },
   goSearch: function () { S.page = 'library'; render(); setTimeout(function () { var q = $('#q'); if (q) q.focus(); }, 30); },
+  catTab: function (el) {
+    var id = el.getAttribute('data-id');
+    S.f.cats = id ? [id] : []; delete S.f.home;
+    render();
+    var t = $('.cattabs .on'); if (t && t.scrollIntoView) t.scrollIntoView({ inline: 'center', block: 'nearest' });
+  },
   goCat: function (el) { S.f = { cats: [el.getAttribute('data-id')], locs: [], color: '', tag: '', low: false, home: true }; S.q = ''; S.page = 'library'; window.scrollTo(0, 0); render(); },
   goLow: function () { S.f = { cats: [], locs: [], color: '', tag: '', low: true, home: true }; S.q = ''; S.page = 'library'; render(); },
   clearQ: function () { S.q = ''; render(); },
@@ -5908,7 +5929,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261217174311';
+var APP_BUILD = '20261218080838';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function checkUpdate(force) {
