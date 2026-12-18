@@ -1784,14 +1784,25 @@ function purl(id, size) {
   if (DEMO) return window.demoPhoto(id);
   return photoCache[id] || ('https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + (size || 400));
 }
+/* 照片載不出來：Google 雲端硬碟一次被要太多張縮圖時會暫時拒絕，
+   先等一下再試一次（換別的大小），還是不行才請後台直接把照片傳過來 */
+var PH_BACKEND = 0;
 window.__phErr = function (img) {
-  var id = img.getAttribute('data-pid');
-  if (!id || img.getAttribute('data-tried')) return;
-  img.setAttribute('data-tried', '1');
+  var id = img.getAttribute('data-pid'), n = Number(img.getAttribute('data-tried') || 0);
+  if (!id || n >= 3) return;
+  img.setAttribute('data-tried', String(n + 1));
   if (photoCache[id]) { img.src = photoCache[id]; return; }
   if (API_MODE && S.offline) { img.style.visibility = 'hidden'; return; }   // 離線：這張照片還沒存到這台裝置
-  call('photoData', { id: id }).then(function (r) { photoCache[id] = r.dataUrl; img.src = r.dataUrl; })
-    .catch(function () { img.style.visibility = 'hidden'; });
+  PREF.pause = Date.now() + 20000;   // 有照片載不出來：背景預先下載先停一下，把網路讓給畫面上的照片
+  if (n === 0) { setTimeout(function () { if (img.isConnected) img.src = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + (400 + Math.floor(Math.random() * 40)); }, 1200 + Math.random() * 1500); return; }
+  var go = function () {
+    if (PH_BACKEND >= 3) return setTimeout(go, 400);   // 一次最多 3 張請後台傳
+    PH_BACKEND++;
+    call('photoData', { id: id }).then(function (r) { photoCache[id] = r.dataUrl; if (img.isConnected) img.src = r.dataUrl; })
+      .catch(function () { if (img.isConnected) img.style.visibility = 'hidden'; })
+      .then(function () { PH_BACKEND--; });
+  };
+  go();
 };
 function img(id, size, extra) {
   return id ? '<img loading="lazy" src="' + esc(purl(id, size)) + '" data-pid="' + esc(id) + '" onerror="__phErr(this)" alt="" ' + (extra || '') + '>' : '';
@@ -2395,13 +2406,18 @@ var UNITS = ['卷', '球', '公尺', '公分', '碼', '克', '支', '根', '包'
 /* 單位選單：內建＋你自訂的（設定裡可以管理，所有裝置同步） */
 function allUnits() {
   var have = [], out = [];
-  (P.units || []).concat(UNITS).forEach(function (u) { u = String(u || '').trim(); if (u && have.indexOf(u) < 0) have.push(u); });
+  var hid = P.uhide || [];   // 用不到的內建單位可以隱藏
+  (P.units || []).concat(UNITS).forEach(function (u) { u = String(u || '').trim(); if (u && have.indexOf(u) < 0 && hid.indexOf(u) < 0) have.push(u); });
   // 你在設定裡排好的順序優先，沒排到的（新加的）照原本的順序接在後面
   var ord = (P.uorder || []).filter(function (u) { return have.indexOf(u) >= 0; });
   (P.units || []).forEach(function (u) { if (ord.indexOf(u) < 0 && out.indexOf(u) < 0) out.push(u); });   // 新加的自訂單位放最前面
   ord.forEach(function (u) { if (out.indexOf(u) < 0) out.push(u); });
   have.forEach(function (u) { if (out.indexOf(u) < 0) out.push(u); });
   return out;
+}
+function addCustomUnit(u) {
+  if ((P.uhide || []).indexOf(u) >= 0) setPref('uhide', P.uhide.filter(function (x) { return x !== u; }));   // 被隱藏的內建單位：恢復就好
+  else if (allUnits().indexOf(u) < 0) setPref('units', (P.units || []).concat([u]));
 }
 function unitDatalist(id) { return '<datalist id="' + id + '">' + allUnits().map(function (u) { return '<option value="' + esc(u) + '">'; }).join('') + '</datalist>'; }
 /* 單位下拉選單：內建＋自訂，最後一個是「＋ 自訂單位…」 */
@@ -4571,7 +4587,7 @@ var ACT = {
     var sel = el.getAttribute('data-t');
     formDialog({ title: '新增自訂單位', ok: '新增', fields: [{ key: 'u', label: '單位名稱', value: '', placeholder: '例如：綑、捲、袋' }] }).then(function (r) {
       var u = r && String(r.u || '').trim(); if (!u) return;
-      if (allUnits().indexOf(u) < 0) setPref('units', (P.units || []).concat([u]));
+      addCustomUnit(u);
       refreshOverlay();
       var t = sel && document.querySelector(sel);
       if (t) { t.value = u; t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -4582,14 +4598,27 @@ var ACT = {
   openUnits: function () {
     openOverlay('units', function () {
       return head(ic('scale') + ' 單位管理') +
-        '<p class="small muted">按住 ⠿ 上下拖曳調整順序，單位選單會照這個順序排列（內建的也可以），所有裝置共用。</p>' +
+        '<p class="small muted">按住 ⠿ 上下拖曳調整順序，按垃圾桶刪除（內建的是隱藏，隨時可以恢復）。單位選單會照這裡排列，所有裝置共用。</p>' +
         '<div class="card list" data-sl="un">' + allUnits().map(function (u, i) {
           var mine = (P.units || []).indexOf(u) >= 0;
           return '<div class="li dri" data-i="' + i + '" style="cursor:default;gap:8px"><span class="handle" data-drag="un" title="按住上下拖曳">⠿</span><span class="grow">' + esc(u) + (mine ? '' : ' <span class="tiny muted">內建</span>') + '</span>' +
-            (mine ? '<button class="icon-btn" data-act="rmUnitPreset" data-u="' + esc(u) + '" aria-label="刪除">' + ic('trash') + '</button>' : '') + '</div>';
+            (mine ? '<button class="icon-btn" data-act="rmUnitPreset" data-u="' + esc(u) + '" aria-label="刪除">' + ic('trash') + '</button>'
+                  : '<button class="icon-btn" data-act="hideUnit" data-u="' + esc(u) + '" aria-label="隱藏">' + ic('trash') + '</button>') + '</div>';
         }).join('') + '</div>' +
+        ((P.uhide || []).length ? '<h3 class="small muted" style="margin:16px 0 6px">已隱藏的內建單位</h3><div class="card list">' + P.uhide.map(function (u) {
+          return '<div class="li" style="cursor:default;gap:8px"><span class="grow muted">' + esc(u) + '</span><button class="btn sm" data-act="unhideUnit" data-u="' + esc(u) + '">' + ic('undo') + ' 恢復</button></div>';
+        }).join('') + '</div>' : '') +
         '<div class="row actbar" style="justify-content:space-between"><button class="btn" data-act="addUnitPreset">' + ic('plus') + ' 新增自訂單位</button><button class="btn primary" data-act="close">完成</button></div>';
     });
+  },
+  hideUnit: function (el) {
+    var u = el.getAttribute('data-u');
+    setPref('uhide', (P.uhide || []).filter(function (x) { return x !== u; }).concat([u])); refreshOverlay('units');
+    toast('已隱藏「' + u + '」，用這個單位的材料不受影響');
+  },
+  unhideUnit: function (el) {
+    var u = el.getAttribute('data-u');
+    setPref('uhide', (P.uhide || []).filter(function (x) { return x !== u; })); refreshOverlay('units');
   },
   mvUnitPreset: function (el) {
     var a = allUnits(), i = Number(el.getAttribute('data-i')), j = i + Number(el.getAttribute('data-d'));
@@ -5498,7 +5527,7 @@ document.addEventListener('change', function (e) {
   t.value = prev;
   formDialog({ title: '新增自訂單位', ok: '新增', fields: [{ key: 'u', label: '單位名稱', value: '', placeholder: '例如：綑、捲、袋' }] }).then(function (r) {
     var u = r && String(r.u || '').trim(); if (!u) return;
-    if (allUnits().indexOf(u) < 0) setPref('units', (P.units || []).concat([u]));
+    addCustomUnit(u);
     if (!t.isConnected) t = document.querySelector(bsel) || t;   // 視窗關掉時畫面可能重畫過，重新找一次
     var o = document.createElement('option'); o.value = u; o.textContent = u;
     if (![].some.call(t.options, function (x) { return x.value === u; })) t.insertBefore(o, t.options[1] || null);
@@ -5781,11 +5810,12 @@ function prefetchPhotos() {
   var i = 0;
   function next() {
     if (S.offline || i >= ids.length) { PREF.running = false; return; }
+    if (PREF.pause && Date.now() < PREF.pause || document.hidden) return setTimeout(next, 3000);   // 畫面上的照片優先
     var id = ids[i++];
     fetch('https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w400', { mode: 'no-cors', credentials: 'include' })
-      .then(function () { PREF.done[id] = 1; }, function () {}).then(function () { setTimeout(next, 150); });
+      .then(function () { PREF.done[id] = 1; }, function () {}).then(function () { setTimeout(next, 600); });
   }
-  next(); next(); next();
+  next();   // 一次只下載一張、慢慢來，避免被雲端硬碟暫時擋掉
 }
 
 /* 把一筆排隊中的異動先套用到畫面上的庫存（和後台 stockMove 的算法一樣） */
@@ -6073,7 +6103,7 @@ function start() {
     var g = $('#gate'); if (g) g.remove();
     applyBootstrap(d); render(); loadBackupStatus();
     if (pendingCount()) setTimeout(function () { goOnline(); }, 300);
-    setTimeout(prefetchPhotos, 4000);
+    setTimeout(prefetchPhotos, 25000);
   }).catch(function (e) {
     var m = errMsg(e);
     if (API_MODE && isNetErr(e)) { startOffline(); return; }
@@ -6108,7 +6138,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261218135620';
+var APP_BUILD = '20261218145306';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
