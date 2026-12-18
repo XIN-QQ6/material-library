@@ -2271,8 +2271,8 @@ function renderResults() {
 }
 /* 釘選常用的材料：排在最前面（材料庫、選材料時都一樣），手機和電腦會同步 */
 /* 顏色清單要顯示哪些資訊（每台裝置自己設定；預設只顯示數量，畫面比較清爽） */
-var VSHOW_OPTS = [['price', '單價'], ['pconv', '單價換算（例如 $0.9／克）'], ['qconv', '數量換算（例如 約 100 克）'], ['date', '購買日期'], ['loc', '存放位置']];
-function vShow(k) { return (P.vshow || []).indexOf(k) >= 0; }
+var VSHOW_OPTS = [['photo', '照片'], ['price', '單價'], ['pconv', '單價換算（例如 $0.9／克）'], ['qconv', '數量換算（例如 約 100 克）'], ['date', '購買日期'], ['loc', '存放位置']];
+function vShow(k) { if (k === 'photo') return P.vphoto !== false; return (P.vshow || []).indexOf(k) >= 0; }   // 照片預設顯示
 function isPinned(mid) { return (P.pins || []).indexOf(mid) >= 0; }
 function pinFirst(list, getId) { var a = [], b = []; list.forEach(function (x) { (isPinned(getId(x)) ? a : b).push(x); }); return a.concat(b); }
 function pinBadge(mid) { return isPinned(mid) ? '<span class="pinb">' + ic('star') + '</span>' : ''; }
@@ -2341,7 +2341,7 @@ function renderDetail() {
         var vl = locById(v.locationId), p = photosOf(v)[0];
         var hide = vs.length > 6 && S.dq && !vHit(v, S.dq);
         var qf = S.qfill === m.id;
-        return '<div class="li dvrow dri' + (qf ? ' qfrow' : '') + '" data-i="' + vi + '" data-vi="' + vi + '"' + (hide ? ' style="display:none"' : '') + (qf ? ' style="cursor:default"' : ' data-act="openVar" data-id="' + v.id + '"') + '>' + (vs.length > 1 && !qf && !m.deletedAt ? dh('dv') : '') + (vs.length > 1 ? '<div class="mini">' + (p ? img(p, 120) : ic('palette')) + '</div>' : '') +
+        return '<div class="li dvrow dri' + (qf ? ' qfrow' : '') + '" data-i="' + vi + '" data-vi="' + vi + '"' + (hide ? ' style="display:none"' : '') + (qf ? ' style="cursor:default"' : ' data-act="openVar" data-id="' + v.id + '"') + '>' + (vs.length > 1 && !qf && !m.deletedAt ? dh('dv') : '') + (vs.length > 1 && vShow('photo') ? '<div class="mini">' + (p ? img(p, 120) : ic('palette')) + '</div>' : '') +
           '<div class="grow"><div style="font-weight:600">' + esc(vLabel(v) || (vs.length > 1 ? '（未命名規格）' : m.name)) + '</div>' +
           (function () { var t = [v.unitCost !== '' && !qf && vShow('price') ? '單價 ' + (vShow('pconv') ? costText(v, m) : money(v.unitCost) + '／' + esc(unitOf(v, m) || '單位')) : '', v.purchaseDate && vShow('date') ? '購於 ' + v.purchaseDate : '', vl && vShow('loc') ? '' + ic('pin') + ' ' + vl.name : ''].filter(Boolean).join(' · '); return t ? '<div class="tiny muted">' + t + '</div>' : ''; })() + '</div>' +
           (qf ? '<div class="qfbox">' + '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qfc="' + v.id + '" value="' + esc(S.qfv && S.qfv['c:' + v.id] !== undefined ? S.qfv['c:' + v.id] : v.unitCost) + '" placeholder="0">' + '<span class="small">元/' + esc(unitOf(v, m)) + '</span>' +
@@ -5081,7 +5081,9 @@ var ACT = {
     });
   },
   vShowTgl: function (el) {
-    var k = el.getAttribute('data-k'), a = (P.vshow || []).filter(function (x) { return x !== k; });
+    var k = el.getAttribute('data-k');
+    if (k === 'photo') { setPref('vphoto', el.checked); refreshOverlay('vshow'); refreshOverlay(); return; }
+    var a = (P.vshow || []).filter(function (x) { return x !== k; });
     if (el.checked) a.push(k);
     if (k === 'pconv' && el.checked && a.indexOf('price') < 0) a.push('price');   // 單價換算要連單價一起顯示
     setPref('vshow', a); refreshOverlay('vshow'); refreshOverlay();
@@ -6256,7 +6258,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261218151016';
+var APP_BUILD = '20261218162405';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
