@@ -365,6 +365,7 @@ body.is-dragging,body.is-dragging *{user-select:none!important;-webkit-user-sele
 body.is-dragging img{-webkit-user-drag:none;pointer-events:none}
 .dri img{-webkit-user-drag:none}
 .flipx{transform:scaleX(-1)}
+.updbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);box-shadow:0 6px 24px rgba(0,0,0,.15);border-radius:14px;padding:8px 8px 8px 14px;font-size:.9rem;white-space:nowrap}
 </style>
 
 </head>
@@ -2691,6 +2692,7 @@ function dragEnd(e) {
   if (kind === 'tpl') { tplApplyOrder(sl, order); return; }
   if (kind === 'pf') { pfApplyOrder(sl, order); return; }
   if (kind === 'dv') { dvApplyOrder(sl, order); return; }
+  if (kind === 'un') { var au = allUnits(); setPref('uorder', order.map(function (i) { return au[i]; })); refreshOverlay('units'); return; }
   F.vs = order.map(function (i) { return F.vs[i]; });
   renumber(); refreshOverlay('editor');
 }
@@ -2812,20 +2814,12 @@ function renderSettings() {
       '<div class="setrow" data-act="setRate"><span class="grow">預設時薪</span><span class="muted">' + (P.hourlyRate !== undefined && P.hourlyRate !== '' ? money(P.hourlyRate) + '／小時' : '未設定') + ' ›</span></div>' +
       '<div class="setrow" style="cursor:default"><span class="grow">照片畫質</span>' + seg('quality', [['low', '省空間'], ['std', '標準'], ['high', '高畫質']]) + '</div>' +
     '</div></div>' +
-    '<div class="section"><h2>' + ic('tag') + ' 自訂單位</h2><div class="card">' +
-      '<p class="small muted" style="margin:0 0 8px">單位選單會照這裡的順序排列，按 ↑↓ 調整（內建的也可以），所有裝置共用。</p>' +
-      allUnits().map(function (u, i, a) {
-        var mine = (P.units || []).indexOf(u) >= 0;
-        return '<div class="setrow" style="cursor:default;gap:4px"><span class="grow">' + esc(u) + (mine ? '' : ' <span class="tiny muted">內建</span>') + '</span>' +
-          '<button class="icon-btn" data-act="mvUnitPreset" data-i="' + i + '" data-d="-1"' + (i ? '' : ' disabled') + ' aria-label="往上">' + ic('up') + '</button>' +
-          '<button class="icon-btn" data-act="mvUnitPreset" data-i="' + i + '" data-d="1"' + (i < a.length - 1 ? '' : ' disabled') + ' aria-label="往下">' + ic('up', 'rot-down') + '</button>' +
-          (mine ? '<button class="icon-btn" data-act="rmUnitPreset" data-u="' + esc(u) + '" aria-label="刪除">' + ic('trash') + '</button>' : '<span class="icon-btn" style="visibility:hidden"></span>') + '</div>';
-      }).join('') +
-      '<div style="margin-top:8px"><span class="chip add" data-act="addUnitPreset">' + ic('plus') + ' 新增自訂單位</span></div></div></div>' +
     '<div class="section"><h2>' + ic('folder') + ' 管理</h2><div class="card">' +
       '<div class="setrow" data-act="manage" data-t="Categories"><span class="tile">' + ic('tag') + '</span><span class="grow">分類管理</span><span class="muted">' + S.cats.length + ' ›</span></div>' +
+      '<div class="setrow" data-act="openUnits"><span class="tile">' + ic('scale') + '</span><span class="grow">單位管理</span><span class="muted">' + allUnits().length + ' ›</span></div>' +
       '<div class="setrow" data-act="manage" data-t="Locations"><span class="tile">' + ic('pin') + '</span><span class="grow">存放位置管理</span><span class="muted">' + S.locs.length + ' ›</span></div>' +
       '<div class="setrow" data-act="openShop"><span class="tile">' + ic('bag') + '</span><span class="grow">待購清單</span><span class="muted">' + S.shop.filter(function (x) { return !x.done; }).length + ' ›</span></div>' +
+      '<div class="setrow" data-act="checkUpd"><span class="tile">' + ic('download') + '</span><span class="grow">檢查更新<div class="tiny muted">目前版本 ' + (APP_BUILD ? APP_BUILD.replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d).*/, '$1-$2-$3 $4:$5') : '—') + '</div></span><span class="muted">›</span></div>' +
       '<div class="setrow" data-act="openTrash"><span class="tile warn">' + ic('trash') + '</span><span class="grow">回收桶</span><span class="muted">' + trash + ' ›</span></div>' +
     '</div></div>' +
     renderSecurity() +
@@ -4584,6 +4578,19 @@ var ACT = {
       toast('已加入常用單位「' + u + '」');
     });
   },
+  checkUpd: function () { toast('檢查中…'); checkUpdate(true, true); },
+  openUnits: function () {
+    openOverlay('units', function () {
+      return head(ic('scale') + ' 單位管理') +
+        '<p class="small muted">按住 ⠿ 上下拖曳調整順序，單位選單會照這個順序排列（內建的也可以），所有裝置共用。</p>' +
+        '<div class="card list" data-sl="un">' + allUnits().map(function (u, i) {
+          var mine = (P.units || []).indexOf(u) >= 0;
+          return '<div class="li dri" data-i="' + i + '" style="cursor:default;gap:8px"><span class="handle" data-drag="un" title="按住上下拖曳">⠿</span><span class="grow">' + esc(u) + (mine ? '' : ' <span class="tiny muted">內建</span>') + '</span>' +
+            (mine ? '<button class="icon-btn" data-act="rmUnitPreset" data-u="' + esc(u) + '" aria-label="刪除">' + ic('trash') + '</button>' : '') + '</div>';
+        }).join('') + '</div>' +
+        '<div class="row actbar" style="justify-content:space-between"><button class="btn" data-act="addUnitPreset">' + ic('plus') + ' 新增自訂單位</button><button class="btn primary" data-act="close">完成</button></div>';
+    });
+  },
   mvUnitPreset: function (el) {
     var a = allUnits(), i = Number(el.getAttribute('data-i')), j = i + Number(el.getAttribute('data-d'));
     if (j < 0 || j >= a.length) return;
@@ -4591,7 +4598,7 @@ var ACT = {
   },
   rmUnitPreset: function (el) {
     var u = el.getAttribute('data-u');
-    setPref('units', (P.units || []).filter(function (x) { return x !== u; }));
+    setPref('units', (P.units || []).filter(function (x) { return x !== u; })); refreshOverlay('units');
   },
   copyMat: async function (el) {
     var mid = el.getAttribute('data-id'), m = matById(mid), ids = [];
@@ -6101,26 +6108,38 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261218131236';
+var APP_BUILD = '20261218135620';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
-function checkUpdate(force) {
-  if (!APP_BUILD || !API_MODE || S.offline || UPD_READY) return;
-  if (!force && Date.now() - UPD_AT < 5 * 60 * 1000) return;
+function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
+function checkUpdate(force, manual) {
+  if (!APP_BUILD || !API_MODE || S.offline) { if (manual) toast(S.offline ? '離線中，連上網路後再檢查' : '這個版本不支援自動更新'); return Promise.resolve(); }
+  if (UPD_READY) { if (manual) location.reload(); else updBar(); return Promise.resolve(); }
+  if (!force && Date.now() - UPD_AT < 5 * 60 * 1000) return Promise.resolve();
   UPD_AT = Date.now();
   try { if (window.__swReg) window.__swReg.update(); } catch (e) {}   // 順便更新離線快取的程式
-  fetch('./index.html?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+  return fetch('./index.html?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
     var m = /var APP_BUILD = '(\d+)'/.exec(t || '');
-    if (!m || m[1] <= APP_BUILD) return;
+    if (!m || m[1] <= APP_BUILD) { if (manual) toast('已經是最新版本'); return; }
     UPD_READY = true;
-    // 只有在你沒在操作時才自動換新版（剛打開、或從背景切回來）；正在用就只顯示「有新版本」讓你自己按
-    if (!stack.length && Date.now() - LAST_USE > 60000 && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) { location.reload(); return; }
-    var b = document.createElement('div'); b.className = 'toast undo'; b.style.bottom = '84px';
-    b.innerHTML = '<span>有新版本</span><button onclick="location.reload()">' + ic('refresh') + ' 更新</button>';
-    document.body.appendChild(b);
-  }).catch(function () {});
+    // 沒在操作（剛打開、從背景切回來、或手動檢查）就直接換新版；正在用就顯示「有新版本」讓你自己按
+    if (manual || (idleNow() && Date.now() - LAST_USE > 60000)) { location.reload(); return; }
+    updBar();
+  }).catch(function () { if (manual) toast('檢查失敗，請確認網路', true); });
 }
-document.addEventListener('visibilitychange', function () { if (!document.hidden) { LAST_USE = 0; setTimeout(function () { checkUpdate(false); }, 1500); } });   // 剛切回來還沒開始操作
+/* 「有新版本」提示列：一直留著，不會被其他提示蓋掉 */
+function updBar() {
+  if ($('#updbar')) return;
+  var b = document.createElement('div'); b.id = 'updbar'; b.className = 'updbar';
+  b.innerHTML = '<span>' + ic('download') + ' 有新版本</span><button class="btn sm primary" onclick="location.reload()">更新</button><button class="btn sm ghost" onclick="this.parentNode.remove()" aria-label="稍後">' + ic('x') + '</button>';
+  document.body.appendChild(b);
+}
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) return;
+  LAST_USE = 0;
+  if (UPD_READY && idleNow()) { location.reload(); return; }   // 已經知道有新版：切回來就直接換
+  setTimeout(function () { checkUpdate(false); }, 1500);
+});
 setInterval(function () { if (!document.hidden) checkUpdate(true); }, 30 * 60 * 1000);
 setTimeout(function () { checkUpdate(true); }, 20000);
 /* 手機返回鍵：先關上層畫面 → 再回首頁 → 在首頁連按兩次才離開 */
