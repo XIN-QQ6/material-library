@@ -2276,7 +2276,16 @@ var VSHOW_OPTS = [['photo', '照片'], ['price', '單價'], ['pconv', '單價換
 /* 顯示設定：每個材料可以有自己的設定，沒有就用「全部材料」的設定 */
 function vsOwn() { return (P.vshowBy || {})[detailId] || null; }
 function vsCfg() { return vsOwn() || { photo: P.vphoto !== false, keys: P.vshow || [] }; }
-function vShow(k) { var c = vsCfg(); if (k === 'photo') return c.photo !== false; return (c.keys || []).indexOf(k) >= 0; }   // 照片預設顯示
+function vShow(k) {
+  var c = vsCfg();
+  if (k === 'photo') {
+    if (c.photo === false) return false;
+    if (vsOwn()) return true;   // 這個材料自己設定要顯示：就算沒照片也顯示
+    return varsOf(detailId).some(function (v) { return photosOf(v).length; });   // 顏色都沒有照片：預設不顯示，不要一排空白圖示
+  }
+  return (c.keys || []).indexOf(k) >= 0;
+}
+function vShowBox(k) { var c = vsCfg(); return k === 'photo' ? c.photo !== false : (c.keys || []).indexOf(k) >= 0; }   // 設定視窗裡的勾勾
 function isPinned(mid) { return (P.pins || []).indexOf(mid) >= 0; }
 function pinFirst(list, getId) { var a = [], b = []; list.forEach(function (x) { (isPinned(getId(x)) ? a : b).push(x); }); return a.concat(b); }
 function pinBadge(mid) { return isPinned(mid) ? '<span class="pinb">' + ic('star') + '</span>' : ''; }
@@ -5083,7 +5092,7 @@ var ACT = {
         '<div class="seg" style="margin-bottom:10px"><button class="' + (own ? '' : 'on') + '" data-act="vShowOwn" data-v="0">全部材料</button><button class="' + (own ? 'on' : '') + '" data-act="vShowOwn" data-v="1">只有「' + esc(m ? m.name : '這個材料') + '」</button></div>' +
         '<p class="small muted">' + (own ? '這個材料用自己的設定，不影響其他材料。' : '沒有自己設定的材料都照這裡顯示。') + '點進顏色還是看得到全部。</p>' +
         '<div class="card list">' + VSHOW_OPTS.map(function (o) {
-          return '<label class="li" style="gap:10px"><input type="checkbox" data-act="vShowTgl" data-k="' + o[0] + '"' + (vShow(o[0]) ? ' checked' : '') + '><span class="grow">' + o[1] + '</span></label>';
+          return '<label class="li" style="gap:10px"><input type="checkbox" data-act="vShowTgl" data-k="' + o[0] + '"' + (vShowBox(o[0]) ? ' checked' : '') + '><span class="grow">' + o[1] + (o[0] === 'photo' && !vsOwn() ? '<div class="tiny muted">顏色都沒有照片的材料會自動不顯示</div>' : '') + '</span></label>';
         }).join('') + '</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" data-act="close">完成</button></div>';
     });
   },
@@ -6276,7 +6285,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261218164534';
+var APP_BUILD = '20261218165921';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
