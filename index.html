@@ -2393,8 +2393,13 @@ var F = null;
 var UNITS = ['卷', '球', '公尺', '公分', '碼', '克', '支', '根', '包', '顆', '個', '片', '條', '張', '組', '盒', '罐'];
 /* 單位選單：內建＋你自訂的（設定裡可以管理，所有裝置同步） */
 function allUnits() {
-  var out = [];
-  (P.units || []).concat(UNITS).forEach(function (u) { u = String(u || '').trim(); if (u && out.indexOf(u) < 0) out.push(u); });
+  var have = [], out = [];
+  (P.units || []).concat(UNITS).forEach(function (u) { u = String(u || '').trim(); if (u && have.indexOf(u) < 0) have.push(u); });
+  // 你在設定裡排好的順序優先，沒排到的（新加的）照原本的順序接在後面
+  var ord = (P.uorder || []).filter(function (u) { return have.indexOf(u) >= 0; });
+  (P.units || []).forEach(function (u) { if (ord.indexOf(u) < 0 && out.indexOf(u) < 0) out.push(u); });   // 新加的自訂單位放最前面
+  ord.forEach(function (u) { if (out.indexOf(u) < 0) out.push(u); });
+  have.forEach(function (u) { if (out.indexOf(u) < 0) out.push(u); });
   return out;
 }
 function unitDatalist(id) { return '<datalist id="' + id + '">' + allUnits().map(function (u) { return '<option value="' + esc(u) + '">'; }).join('') + '</datalist>'; }
@@ -2808,12 +2813,13 @@ function renderSettings() {
       '<div class="setrow" style="cursor:default"><span class="grow">照片畫質</span>' + seg('quality', [['low', '省空間'], ['std', '標準'], ['high', '高畫質']]) + '</div>' +
     '</div></div>' +
     '<div class="section"><h2>' + ic('tag') + ' 自訂單位</h2><div class="card">' +
-      '<p class="small muted" style="margin:0 0 8px">內建：' + UNITS.join('、') + '。自訂的單位會照這裡的順序排在單位選單最前面，按 ↑↓ 調整順序，所有裝置共用。</p>' +
-      (P.units || []).map(function (u, i, a) {
-        return '<div class="setrow" style="cursor:default;gap:4px"><span class="grow">' + esc(u) + '</span>' +
+      '<p class="small muted" style="margin:0 0 8px">單位選單會照這裡的順序排列，按 ↑↓ 調整（內建的也可以），所有裝置共用。</p>' +
+      allUnits().map(function (u, i, a) {
+        var mine = (P.units || []).indexOf(u) >= 0;
+        return '<div class="setrow" style="cursor:default;gap:4px"><span class="grow">' + esc(u) + (mine ? '' : ' <span class="tiny muted">內建</span>') + '</span>' +
           '<button class="icon-btn" data-act="mvUnitPreset" data-i="' + i + '" data-d="-1"' + (i ? '' : ' disabled') + ' aria-label="往上">' + ic('up') + '</button>' +
           '<button class="icon-btn" data-act="mvUnitPreset" data-i="' + i + '" data-d="1"' + (i < a.length - 1 ? '' : ' disabled') + ' aria-label="往下">' + ic('up', 'rot-down') + '</button>' +
-          '<button class="icon-btn" data-act="rmUnitPreset" data-u="' + esc(u) + '" aria-label="刪除">' + ic('trash') + '</button></div>';
+          (mine ? '<button class="icon-btn" data-act="rmUnitPreset" data-u="' + esc(u) + '" aria-label="刪除">' + ic('trash') + '</button>' : '<span class="icon-btn" style="visibility:hidden"></span>') + '</div>';
       }).join('') +
       '<div style="margin-top:8px"><span class="chip add" data-act="addUnitPreset">' + ic('plus') + ' 新增自訂單位</span></div></div></div>' +
     '<div class="section"><h2>' + ic('folder') + ' 管理</h2><div class="card">' +
@@ -4579,9 +4585,9 @@ var ACT = {
     });
   },
   mvUnitPreset: function (el) {
-    var a = (P.units || []).slice(), i = Number(el.getAttribute('data-i')), j = i + Number(el.getAttribute('data-d'));
+    var a = allUnits(), i = Number(el.getAttribute('data-i')), j = i + Number(el.getAttribute('data-d'));
     if (j < 0 || j >= a.length) return;
-    var x = a[i]; a[i] = a[j]; a[j] = x; setPref('units', a);
+    var x = a[i]; a[i] = a[j]; a[j] = x; setPref('uorder', a);
   },
   rmUnitPreset: function (el) {
     var u = el.getAttribute('data-u');
@@ -6095,7 +6101,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261218130816';
+var APP_BUILD = '20261218131236';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function checkUpdate(force) {
