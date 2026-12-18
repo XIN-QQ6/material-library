@@ -364,6 +364,7 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 body.is-dragging,body.is-dragging *{user-select:none!important;-webkit-user-select:none!important;cursor:grabbing!important}
 body.is-dragging img{-webkit-user-drag:none;pointer-events:none}
 .dri img{-webkit-user-drag:none}
+.flipx{transform:scaleX(-1)}
 </style>
 
 </head>
@@ -1820,13 +1821,30 @@ function toast(msg, isErr) {
 /* 「復原」提示：做完動作後 10 秒內可以按「復原」回到上一步 */
 var UNDO = null;
 var TSEL = {};
-function toastUndo(msg, fn) {
+function toastUndo(msg, fn, label) {
   var old = $('.toast.undo'); if (old) old.remove();
   var t = document.createElement('div'), id = uid();
-  t.className = 'toast undo'; t.innerHTML = '<span>' + esc(msg) + '</span><button data-act="doUndo">' + ic('undo') + ' 復原</button>';
+  t.className = 'toast undo'; t.innerHTML = '<span>' + esc(msg) + '</span><button data-act="doUndo">' + ic('undo') + ' ' + (label || '復原') + '</button>';
   document.body.appendChild(t);
   UNDO = { id: id, fn: fn, el: t };
   setTimeout(function () { if (UNDO && UNDO.id === id) UNDO = null; t.remove(); }, 10000);
+}
+/* 材料目前的樣子（給復原／取消復原用） */
+function matSnap(id) {
+  var om = matById(id);
+  return { m: Object.assign({}, om, { photos: photosOf(om), tags: splitTags(om.tags), units: unitsOf(om, true).map(function (c) { return { unit: c.use, factor: c.f }; }) }),
+    vs: varsOf(id).map(function (v) { var o = Object.assign({}, v, { photos: photosOf(v) }); delete o.updatedAt; return o; }) };
+}
+/* 編輯材料後的「復原」；按了復原之後，還可以按「取消復原」改回剛剛儲存的樣子 */
+function matUndoToast(msg, to, back, baseAt) {
+  toastUndo(msg, function () {
+    loading(true);
+    call('saveMaterial', { material: to.m, variants: to.vs, baseUpdatedAt: baseAt, restore: true, restorePhotos: true, requestId: uid() }).then(function (r) {
+      mergeMaterial(r); render(); refreshOverlay();
+      matUndoToast('已復原「' + to.m.name + '」的修改', back, to, r.material.updatedAt);
+      var t = $('.toast.undo button'); if (t) t.innerHTML = ic('undo', 'flipx') + ' 取消復原';
+    }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+  });
 }
 function runUndo(promise, msg) {
   loading(true);
@@ -2676,9 +2694,7 @@ async function saveEditor() {
   var oldMat = null;
   if (F.id) {
     // 編輯前的內容，給「復原」用
-    var om = matById(F.id);
-    oldMat = { m: Object.assign({}, om, { photos: photosOf(om), tags: splitTags(om.tags), units: unitsOf(om, true).map(function (c) { return { unit: c.use, factor: c.f }; }) }),
-      vs: varsOf(F.id).map(function (v) { var o = Object.assign({}, v, { photos: photosOf(v) }); delete o.updatedAt; return o; }) };
+    oldMat = matSnap(F.id);
   }
   loading(true);
   try {
@@ -2694,9 +2710,7 @@ async function saveEditor() {
     var prevM = F.id ? oldMat : null;
     mergeMaterial(res);
     closeOverlay('editor');
-    if (prevM) toastUndo('已更新', function () {
-      runUndo(call('saveMaterial', { material: prevM.m, variants: prevM.vs, baseUpdatedAt: res.material.updatedAt, restore: true, restorePhotos: true, requestId: uid() }).then(mergeMaterial), '已復原「' + prevM.m.name + '」的修改');
-    });
+    if (prevM) matUndoToast('已更新「' + res.material.name + '」', prevM, matSnap(res.material.id), res.material.updatedAt);
     else toast('已新增「' + res.material.name + '」');
     F = null;
     render();
@@ -6068,7 +6082,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261218113113';
+var APP_BUILD = '20261218115435';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function checkUpdate(force) {
