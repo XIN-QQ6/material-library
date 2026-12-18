@@ -366,6 +366,23 @@ body.is-dragging img{-webkit-user-drag:none;pointer-events:none}
 .dri img{-webkit-user-drag:none}
 .flipx{transform:scaleX(-1)}
 .updbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);box-shadow:0 6px 24px rgba(0,0,0,.15);border-radius:14px;padding:8px 8px 8px 14px;font-size:.9rem;white-space:nowrap}
+.trow{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 6px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.trow::-webkit-scrollbar{display:none}
+.tpick{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;padding:0;cursor:pointer;color:var(--muted);font:inherit;font-size:.72rem;width:58px}
+.tpick span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60px}
+.tdot{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;box-shadow:inset 0 0 0 1px #0002;outline:2px solid transparent;outline-offset:2px}
+.tpick.on .tdot{outline-color:var(--primary)}.tpick.on{color:var(--text);font-weight:600}
+.tdot.add{background:var(--surface2);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
+.tprev{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px;color:var(--text)}
+.tp-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:var(--shadow)}
+.tp-tag{display:inline-block;margin-left:8px;font-size:.75rem;padding:1px 8px;border-radius:99px;background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--text)}
+.tp-sub{color:var(--muted);font-size:.85rem;margin:6px 0 8px}
+.tp-bar{height:6px;border-radius:9px;background:var(--surface2);overflow:hidden;margin-bottom:10px}.tp-bar i{display:block;width:60%;height:100%;background:var(--primary)}
+.tp-btns{display:flex;gap:8px;justify-content:flex-end}.tp-btn{padding:6px 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:.85rem}
+.tp-btn.pri{background:var(--primary);border-color:var(--primary);color:var(--primary-ink)}
+.tcol{display:flex;align-items:center;gap:10px;margin:8px 0}
+.tcol input[type=color]{width:42px;height:42px;border:1px solid var(--line);border-radius:12px;padding:2px;background:var(--surface);flex:none}
+.tcol .hexin{width:96px;flex:none;font-family:ui-monospace,monospace}
 </style>
 
 </head>
@@ -1622,9 +1639,50 @@ var P = Object.assign({}, PREF_DEFAULT);
 try { Object.assign(P, JSON.parse(localStorage.getItem('ml_prefs') || '{}')); } catch (e) {}
 var VBY = {}, MBY = {};
 
+var THEMES = [['cream', '奶油自然風', ['#FAF6EE', '#8FA98A', '#B08A6E']], ['milktea', '奶茶療癒風', ['#F5EDE4', '#B89478', '#D9B99B']],
+  ['fresh', '清新簡約風', ['#F4F7F6', '#5FA8A0', '#8BB8D9']], ['pink', '夢幻粉嫩風', ['#FDF2F5', '#E79AB4', '#B9A3E3']],
+  // 新增的內建主題（用 3 個顏色自動配色）
+  ['mint', '薄荷綠', ['#F2F8F5', '#5DB496', '#8FC3DC'], 1], ['fog', '霧藍', ['#F2F5F9', '#7393BD', '#B3A6D4'], 1],
+  ['mono', '灰黑極簡', ['#F6F6F5', '#3F4448', '#9A9EA3'], 1], ['orange', '暖橘', ['#FCF5EE', '#E0864F', '#E5B45A'], 1],
+  ['lavender', '薰衣草', ['#F7F4FB', '#9A85CF', '#E3A3C0'], 1]];
+function allThemes() { return THEMES.map(function (t) { return { id: t[0], name: t[1], c: t[2] }; }).concat((P.themes || []).map(function (t) { return { id: 'c:' + t.id, name: t.name, c: t.c, mine: 1 }; })); }
+function themeDot(c) { return '<i class="tdot" style="background:conic-gradient(' + c[1] + ' 0 33%,' + c[2] + ' 0 66%,' + c[0] + ' 0)"></i>'; }
+/* ===== 主題：用 3 個顏色（背景、主色、點綴）自動算出整套配色 ===== */
+function hex2hsl(h) {
+  h = String(h || '').replace('#', ''); if (h.length === 3) h = h.replace(/./g, '$&$&');
+  var r = parseInt(h.slice(0, 2), 16) / 255, g = parseInt(h.slice(2, 4), 16) / 255, b = parseInt(h.slice(4, 6), 16) / 255;
+  if ([r, g, b].some(isNaN)) return [0, 0, 50];
+  var mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, s = 0, hh = 0, d = mx - mn;
+  if (d) { s = l > .5 ? d / (2 - mx - mn) : d / (mx + mn); hh = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hh *= 60; }
+  return [hh, s * 100, l * 100];
+}
+function hsl(h, s, l) { return 'hsl(' + Math.round(h) + ',' + Math.max(0, Math.min(100, s)).toFixed(1) + '%,' + Math.max(0, Math.min(100, l)).toFixed(1) + '%)'; }
+function lum(hex) { var h = String(hex).replace('#', ''); var c = [0, 2, 4].map(function (i) { var v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; }
+function themeVars(c, dark) {
+  var B = hex2hsl(c[0]), Pp = hex2hsl(c[1]);
+  var bs = Math.min(B[1], 40), ph = Pp[0], ps = Math.min(Pp[1], 35);
+  var v = dark ? {
+    bg: hsl(B[0], Math.min(bs, 14), 11), surface: hsl(B[0], Math.min(bs, 12), 15), surface2: hsl(B[0], Math.min(bs, 12), 19), line: hsl(B[0], Math.min(bs, 10), 25),
+    text: hsl(ph, Math.min(ps, 18), 91), muted: hsl(ph, Math.min(ps, 12), 66), shadow: '0 2px 10px rgba(0,0,0,.35)'
+  } : {
+    bg: c[0], surface: hsl(B[0], bs, Math.min(99.5, B[2] + (100 - B[2]) * .6)), surface2: hsl(B[0], bs, Math.max(0, B[2] - 4)), line: hsl(B[0], Math.min(bs + 5, 40), Math.max(0, B[2] - 11)),
+    text: hsl(ph, Math.min(ps, 25), 24), muted: hsl(ph, Math.min(ps, 14), 50), shadow: '0 2px 10px rgba(60,50,40,.08)'
+  };
+  v.primary = c[1]; v.accent = c[2];
+  if (dark && lum(c[1]) < .08) v.primary = hsl(Pp[0], Pp[1], 70);   // 深色模式下太暗的主色調亮，按鈕才看得到
+  v['primary-ink'] = lum(dark && lum(c[1]) < .08 ? '#B0B0B0' : c[1]) > .55 ? '#2b2b2b' : '#fff';
+  return v;
+}
+var THEME_VARS = ['bg', 'surface', 'surface2', 'line', 'text', 'muted', 'shadow', 'primary', 'accent', 'primary-ink'];
+function themeColors(id) {
+  if (/^c:/.test(id)) { var t = (P.themes || []).filter(function (x) { return 'c:' + x.id === id; })[0]; return t ? t.c : null; }
+  var b = THEMES.filter(function (t) { return t[0] === id; })[0]; return b && b[3] ? b[2] : null;   // 原本 4 個主題用 CSS 寫好的配色
+}
 function applyPrefs() {
-  var d = document.documentElement;
-  d.setAttribute('data-theme', P.theme); d.setAttribute('data-dark', P.dark ? '1' : '0');
+  var d = document.documentElement, tc = themeColors(P.theme);
+  d.setAttribute('data-theme', tc ? 'x' : P.theme); d.setAttribute('data-dark', P.dark ? '1' : '0');
+  var tv = tc ? themeVars(tc, P.dark) : null;
+  THEME_VARS.forEach(function (k) { if (tv) d.style.setProperty('--' + k, tv[k]); else d.style.removeProperty('--' + k); });
   d.setAttribute('data-font', P.font); d.setAttribute('data-density', P.density); d.setAttribute('data-ff', P.ff || 'system');
 }
 function setPref(k, v) {
@@ -2275,9 +2333,9 @@ function renderDetail() {
     '</dl></div>' +
     '<div class="section"><h2>' + (vs.length > 1 ? '顏色／規格（' + vs.length + '）' : '庫存') + '</h2>' +
       (m.deletedAt ? '' : vs.length === 1 ? moveButtons(vs[0].id) : '<p class="small muted" style="margin:0 0 8px">點顏色就可以登記使用、補貨、報廢或盤點。</p>') +
-      '<div class="dvtools">' + (vs.length > 1 && !m.deletedAt ? (S.qfill === m.id
+      '<div class="dvtools">' + (vs.length && !m.deletedAt ? (S.qfill === m.id
         ? ''
-        : '<div class="row" style="justify-content:flex-end;margin:-4px 0 8px">' + lockBtn() + '<button class="btn sm" data-act="vShowSet" aria-label="顯示哪些資訊">' + ic('adjust') + ' 顯示</button><button class="btn sm" data-act="qfOn">' + ic('edit') + ' 快速填數量</button></div>') : '') +
+        : '<div class="row" style="justify-content:flex-end;margin:-4px 0 8px">' + (vs.length > 1 ? lockBtn() : '') + '<button class="btn sm" data-act="vShowSet" aria-label="顯示哪些資訊">' + ic('adjust') + ' 顯示</button><button class="btn sm" data-act="qfOn">' + ic('edit') + ' 快速填數量</button></div>') : '') +
       (vs.length > 6 ? vSearch('dq', S.dq, '搜尋顏色、編號…') : '') + '</div><div class="card list" data-sl="dv:' + m.id + '">' +
       vs.map(function (v, vi) {
         var vl = locById(v.locationId), p = photosOf(v)[0];
@@ -2293,7 +2351,7 @@ function renderDetail() {
     '<div class="row wrap actbar" style="justify-content:space-between">' +
       (m.deletedAt
         ? '<button class="btn" data-act="restore" data-id="' + m.id + '">' + ic('undo') + ' 還原</button>'
-        : S.qfill === m.id ? '<span></span><span class="row" style="gap:10px"><button class="btn" data-act="qfOff">取消</button><button class="btn primary" data-act="qfSave">' + ic('save') + ' 全部儲存</button></span>'
+        : S.qfill === m.id ? '<span></span><span class="row" style="gap:10px"><button class="btn" data-act="qfOff">取消</button><button class="btn primary" data-act="qfSave">' + ic('save') + (vs.length > 1 ? ' 全部儲存' : ' 儲存') + '</button></span>'
         : '<button class="btn danger" data-act="softDelete" data-id="' + m.id + '">' + ic('trash') + ' 移到回收桶</button><span class="row" style="gap:10px"><button class="btn" data-act="copyMat" data-id="' + m.id + '">' + ic('copy') + ' 複製</button><button class="btn primary" data-act="edit" data-id="' + m.id + '">' + ic('edit') + ' 編輯</button></span>') +
     '</div>' +
     '';
@@ -2808,8 +2866,6 @@ function loadTx(reset) {
 }
 
 /* ================= 設定 ================= */
-var THEMES = [['cream', '奶油自然風', ['#FAF6EE', '#8FA98A', '#B08A6E']], ['milktea', '奶茶療癒風', ['#F5EDE4', '#B89478', '#D9B99B']],
-  ['fresh', '清新簡約風', ['#F4F7F6', '#5FA8A0', '#8BB8D9']], ['pink', '夢幻粉嫩風', ['#FDF2F5', '#E79AB4', '#B9A3E3']]];
 function seg(key, opts) {
   return '<div class="seg">' + opts.map(function (o) {
     return '<button class="' + (String(P[key]) === String(o[0]) ? 'on' : '') + '" data-act="pref" data-k="' + key + '" data-v="' + o[0] + '">' + o[1] + '</button>';
@@ -2818,10 +2874,11 @@ function seg(key, opts) {
 function renderSettings() {
   var trash = trashCount();
   return '<div class="topbar"><h1>設定</h1></div>' +
-    '<div class="section"><h2>' + ic('palette') + ' 外觀主題</h2><div class="swatches">' + THEMES.map(function (t) {
-      return '<div class="swatch' + (P.theme === t[0] ? ' on' : '') + '" data-act="pref" data-k="theme" data-v="' + t[0] + '"><div class="dots">' +
-        t[2].map(function (c) { return '<i style="background:' + c + ';border:1px solid #0001"></i>'; }).join('') + '</div><div class="small">' + t[1] + '</div></div>';
-    }).join('') + '</div></div>' +
+    '<div class="section"><h2>' + ic('palette') + ' 外觀主題<span class="grow"></span><span class="small muted" style="font-weight:400">' + esc((allThemes().filter(function (t) { return t.id === P.theme; })[0] || {}).name || '') + '</span></h2>' +
+      '<div class="trow">' + allThemes().map(function (t) {
+        return '<button class="tpick' + (P.theme === t.id ? ' on' : '') + '" data-act="pref" data-k="theme" data-v="' + esc(t.id) + '" title="' + esc(t.name) + '">' + themeDot(t.c) + '<span>' + esc(t.name.replace(/風$/, '')) + '</span></button>';
+      }).join('') + '<button class="tpick" data-act="themeEd" title="自訂主題"><i class="tdot add">' + ic('plus') + '</i><span>自訂</span></button></div>' +
+      ((P.themes || []).length ? '<div style="text-align:right;margin-top:2px"><a href="javascript:void 0" class="small" data-act="themeEd" data-id="' + (/^c:/.test(P.theme) ? esc(P.theme.slice(2)) : '') + '">' + ic('edit') + ' ' + (/^c:/.test(P.theme) ? '編輯這個自訂主題' : '管理自訂主題') + '</a></div>' : '') + '</div>' +
     '<div class="section"><h2>' + ic('adjust') + ' 個人化</h2><div class="card">' +
       '<div class="setrow" style="cursor:default"><span class="grow">深色模式</span>' + seg('dark', [[false, '關'], [true, '開']]) + '</div>' +
       '<div class="setrow" style="cursor:default"><span class="grow">字型</span>' + seg('ff', [['system', '系統預設'], ['app', 'APP 字型']]) + '</div>' +
@@ -4806,6 +4863,53 @@ var ACT = {
   },
   txType: function (el) { S.tx.type = el.getAttribute('data-t'); render(); loadTx(true); },
   txMore: function () { loadTx(false); },
+  themeEd: function (el) {
+    var id = el && el.getAttribute('data-id') || '', t0 = (P.themes || []).filter(function (x) { return x.id === id; })[0];
+    if (!t0 && el && el.hasAttribute('data-id') && (P.themes || []).length && !id) t0 = P.themes[0];
+    TE = t0 ? { id: t0.id, name: t0.name, c: t0.c.slice() } : { id: '', name: '', c: (themeColors(P.theme) || (THEMES.filter(function (t) { return t[0] === P.theme; })[0] || THEMES[0])[2]).slice() };
+    openOverlay('themeEd', function () {
+      var pv = themeVars(TE.c, P.dark), st = THEME_VARS.map(function (k) { return '--' + k + ':' + pv[k]; }).join(';');
+      var lab = [['背景色', '整個畫面的底色'], ['主色', '按鈕、勾選、進度條'], ['點綴色', '標籤、提示、小圖示']];
+      return head(ic('palette') + ' ' + (TE.id ? '編輯自訂主題' : '新增自訂主題')) +
+        ((P.themes || []).length ? '<div class="trow" style="margin-bottom:10px">' + P.themes.map(function (t) {
+          return '<button class="tpick' + (TE.id === t.id ? ' on' : '') + '" data-act="themeEdPick" data-id="' + esc(t.id) + '">' + themeDot(t.c) + '<span>' + esc(t.name) + '</span></button>';
+        }).join('') + '<button class="tpick' + (TE.id ? '' : ' on') + '" data-act="themeEdPick" data-id=""><i class="tdot add">' + ic('plus') + '</i><span>新的</span></button></div>' : '') +
+        // 預覽：只改這一塊，按儲存才套用到整個 APP
+        '<div class="tprev" style="' + st + '"><div class="tp-card"><b>預覽</b><span class="tp-tag">標籤</span><div class="tp-sub">說明文字 · 2.8 球</div>' +
+          '<div class="tp-bar"><i></i></div><div class="tp-btns"><span class="tp-btn">取消</span><span class="tp-btn pri">儲存</span></div></div></div>' +
+        fld('主題名稱', '<input class="inp" id="te_name" value="' + esc(TE.name) + '" placeholder="例如：我的薄荷">') +
+        lab.map(function (l, i) {
+          return '<div class="tcol"><input type="color" data-tc="' + i + '" value="' + esc(TE.c[i]) + '"><div class="grow"><b>' + l[0] + '</b><div class="tiny muted">' + l[1] + '</div></div><input class="inp hexin" data-th="' + i + '" value="' + esc(TE.c[i]) + '" maxlength="7"></div>';
+        }).join('') +
+        '<p class="tiny muted">文字、框線、深色模式的顏色會照這 3 個顏色自動配好。</p>' +
+        '<div class="row actbar" style="justify-content:space-between">' + (TE.id ? '<button class="btn danger" data-act="themeDel">' + ic('trash') + ' 刪除</button>' : '<span></span>') +
+        '<span class="row" style="gap:10px"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="themeSave">' + ic('save') + ' 儲存並套用</button></span></div>';
+    });
+  },
+  themeEdPick: function (el) {
+    var id = el.getAttribute('data-id'), t0 = (P.themes || []).filter(function (x) { return x.id === id; })[0];
+    TE = t0 ? { id: t0.id, name: t0.name, c: t0.c.slice() } : { id: '', name: '', c: TE.c.slice() };
+    refreshOverlay('themeEd');
+  },
+  themeSave: function () {
+    var name = String(($('#te_name') || {}).value || '').trim() || '我的主題';
+    var list = (P.themes || []).slice(), id = TE.id || uid();
+    var t = { id: id, name: name, c: TE.c.slice() }, k = -1;
+    list.forEach(function (x, i) { if (x.id === id) k = i; });
+    if (k >= 0) list[k] = t; else list.push(t);
+    P.themes = list; setPref('theme', 'c:' + id);
+    var o = stack.filter(function (x) { return x.key === 'themeEd'; })[0]; if (o) o.el.touched = false;
+    closeOverlay('themeEd'); toast('已套用「' + name + '」');
+  },
+  themeDel: function () {
+    ask({ title: '刪除「' + TE.name + '」？', body: '刪除後會換回奶油自然風。', ok: '刪除', danger: true }).then(function (ok) {
+      if (!ok) return;
+      var id = TE.id; P.themes = (P.themes || []).filter(function (x) { return x.id !== id; });
+      setPref('theme', P.theme === 'c:' + id ? 'cream' : P.theme);
+      var o = stack.filter(function (x) { return x.key === 'themeEd'; })[0]; if (o) o.el.touched = false;
+      closeOverlay('themeEd');
+    });
+  },
   pref: function (el) { var k = el.getAttribute('data-k'), v = el.getAttribute('data-v'); setPref(k, v === 'true' ? true : v === 'false' ? false : v); },
   manage: function (el) { manageTable = el.getAttribute('data-t'); openOverlay('manage', renderManage); },
   openTrash: function () { openOverlay('trash', renderTrash); },
@@ -5538,6 +5642,20 @@ document.addEventListener('change', function (e) {
 }, true);
 document.addEventListener('focusin', function (e) { var t = e.target; if (t.hasAttribute && t.hasAttribute('data-usel')) t.setAttribute('data-prev', t.value); }, true);
 document.addEventListener('input', function (e) { var t = e.target; if (t.hasAttribute && t.hasAttribute('data-usel') && t.value === '__add') e.stopImmediatePropagation(); }, true);   // 選到「自訂」時先不要存進去
+var TE = null;
+document.addEventListener('input', function (e) {
+  var t = e.target;
+  if (TE && t.hasAttribute && (t.hasAttribute('data-tc') || t.hasAttribute('data-th'))) {
+    var i = Number(t.getAttribute('data-tc') || t.getAttribute('data-th')), v = t.value.trim();
+    if (/^#?[0-9a-f]{6}$/i.test(v)) {
+      v = (v[0] === '#' ? v : '#' + v).toUpperCase(); TE.c[i] = v;
+      var o = document.querySelector(t.hasAttribute('data-tc') ? '[data-th="' + i + '"]' : '[data-tc="' + i + '"]'); if (o && o !== t) o.value = v;
+      var pv = themeVars(TE.c, P.dark), box = document.querySelector('.tprev');
+      if (box) THEME_VARS.forEach(function (k) { box.style.setProperty('--' + k, pv[k]); });
+    }
+  }
+  if (TE && t.id === 'te_name') TE.name = t.value;
+});
 document.addEventListener('input', function (e) {
   // 任何視窗裡的搜尋：打字時視窗維持原本高度，不會縮成一小塊又跳回來
   if (e.target.closest && e.target.closest('.search')) { var sh0 = e.target.closest('.sheet'); if (sh0 && !sh0.style.minHeight) sh0.style.minHeight = sh0.offsetHeight + 'px'; }
@@ -6138,7 +6256,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261218145306';
+var APP_BUILD = '20261218151016';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
