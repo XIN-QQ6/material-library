@@ -1561,8 +1561,13 @@ function fixDates(x, depth) {
   });
   return x;
 }
+var MUT_N = 0, MUT_SEQ = 0;   // 正在存檔的數量、存檔次數（背景同步用來判斷資料是不是舊的）
+function isMut(action) { return !OFF_READ[action] && !/^(upload|bootstrap|sync|backupStatus|list|get|photo|copyPhotos|discardPhotos)/.test(action); }
 function call(action, payload) {
-  return call0(action, payload).then(fixDates).then(function (r) {
+  var mut = isMut(action);
+  if (mut) { MUT_N++; MUT_SEQ++; }
+  var done = function () { if (mut) MUT_N = Math.max(0, MUT_N - 1); };
+  return call0(action, payload).then(function (r) { done(); return r; }, function (e) { done(); throw e; }).then(fixDates).then(function (r) {
     // 存檔成功：畫面上的「改過」記號清掉，關視窗就不會再問
     if (!OFF_READ[action] && !/^(upload|bootstrap|sync|backupStatus|list|get)/.test(action)) { stack.forEach(function (o) { o.el.touched = false; }); SAVED_AT = Date.now(); }
     return r;
@@ -2598,6 +2603,7 @@ function pfApplyOrder(sl, order) {
   refreshOverlay('peditor');
 }
 /* 材料詳細頁直接拖曳顏色順序：馬上存到後台；編號是 01、02… 的會跟著重排 */
+var ORDSEQ = {};
 function dvApplyOrder(sl, order) {
   var mid = String(sl).split(':')[1], vs = varsOf(mid).slice(), ids = order.map(function (i) { return vs[i].id; });
   if (ids.every(function (id, i) { return id === vs[i].id; })) { refreshOverlay(); return; }
@@ -2605,7 +2611,9 @@ function dvApplyOrder(sl, order) {
   var w = Math.max(2, String(ids.length).length);
   ids.forEach(function (id, i) { var v = varById(id); v.sort = i; if (renum) { var c = String(i + 1); while (c.length < w) c = '0' + c; v.code = c; } });
   reindex(); render();
+  var my = ORDSEQ[mid] = (ORDSEQ[mid] || 0) + 1;
   call('reorderVariants', { materialId: mid, ids: ids, renumber: renum }).then(function (res) {
+    if (my !== ORDSEQ[mid]) return;   // 連續拖了好幾次：只採用最後一次的結果，中間的不要套回來
     (res.variants || []).forEach(function (nv) { S.vars = S.vars.map(function (x) { return x.id === nv.id ? nv : x; }); });
     reindex(); render();
   }).catch(function (e) { toast(errMsg(e), true); reloadAll(); });
@@ -4099,10 +4107,15 @@ function syncCheck(force) {
   if (syncing || !S.loaded || document.hidden || $('#lock') || $('#gate') || loadingEl) return Promise.resolve();
   if (!force && stack.some(function (o) { return SYNC_BUSY_OVERLAYS.test(o.key); })) return Promise.resolve();
   if (API_MODE && (S.offline || pendingCount())) return goOnline(force);
+  if (MUT_N) return Promise.resolve();   // 自己正在存檔：先不要同步，不然會拿到存檔前的舊資料，畫面閃回去
   syncing = true;
+  var seq = MUT_SEQ;
   return call('syncInfo').then(function (r) {
     if (!force && r.lastChange && r.lastChange === S.lastChange) return;
-    return call('bootstrap').then(function (d) { applyBootstrap(d); render(); if (force) toast('已更新到最新資料'); });
+    return call('bootstrap').then(function (d) {
+      if (MUT_N || MUT_SEQ !== seq || DR) return;   // 同步途中又存了東西或正在拖曳：這份資料可能是舊的，丟掉，下次再同步
+      applyBootstrap(d); render(); if (force) toast('已更新到最新資料');
+    });
   }).catch(function () {}).then(function () { syncing = false; });
 }
 setInterval(function () { syncCheck(false); }, 30000);
@@ -6082,7 +6095,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261218115435';
+var APP_BUILD = '20261218130816';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function checkUpdate(force) {
