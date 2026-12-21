@@ -2626,7 +2626,7 @@ function renderEditor() {
     html += '<div class="row wrap" style="margin-bottom:10px"><button class="btn sm" data-act="addVar">' + ic('plus') + ' 新增一個規格</button><button class="btn sm" data-act="batchVar">' + ic('clipboard') + ' 批次新增規格</button>' +
       (F.vs.length > 1 ? lockBtn() : '') + '</div><div class="row wrap" style="margin-bottom:10px">' +
       '<label class="row small"><input type="checkbox" data-act="toggleAutoCode"' + (F.autoCode ? ' checked' : '') + '> 編號依順序自動排列（01、02…）</label></div>' +
-      (F.vs.length > 3 ? vSearch('vq', F.vq, '搜尋這個材料的顏色、編號…') : '');
+      (F.vs.length > 3 ? '<div class="dvtools">' + vSearch('vq', F.vq, '搜尋這個材料的顏色、編號…') + '</div>' : '');   // 搜尋欄往下捲時黏在上面
     html += '<div data-sl="vars">' + F.vs.map(function (v, i) {
       var tp = photosOf(v)[0], hide = F.vq && (v.name || v.code || v.color) && !vHit(v, F.vq);
       return '<div class="vrow dri" data-i="' + i + '" data-vi="' + i + '"' + (hide ? ' style="display:none"' : '') + '><div class="vh">' + (F.vs.length > 1 ? dh('var') : '') + (tp ? '<span class="vthumb">' + img(tp, 120) + '</span>' : '') +
@@ -6456,7 +6456,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261221131429';
+var APP_BUILD = '20261221135142';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
