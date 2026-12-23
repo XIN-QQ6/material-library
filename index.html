@@ -390,6 +390,11 @@ body.is-dragging img{-webkit-user-drag:none;pointer-events:none}
 .splitrow{gap:6px;align-items:center;margin-bottom:6px;flex-wrap:nowrap}
 .splitrow input{width:52px;flex:none;text-align:center}
 .splitrow select{min-width:0}
+.toast{width:max-content;max-width:min(92vw,520px);border-radius:18px;line-height:1.45;text-align:left}
+.toast.undo{width:min(92vw,520px);justify-content:space-between}
+.toast.undo>span{flex:1;min-width:0}
+.toast.undo button{flex-shrink:0;white-space:nowrap}
+.scrapbtn{color:var(--danger)}
 </style>
 
 </head>
@@ -562,6 +567,7 @@ var ACTIONS = {
     return { token: newToken_() };
   },
   saveProject: saveProject_,
+  projectQuick: projectQuick_,
   copyProject: copyProject_,
   saveTemplate: saveTemplate_,
   restoreTemplate: restoreTemplate_,
@@ -975,7 +981,7 @@ function saveProject_(p) {
   var isNew = !pj.id;
   var old = isNew ? null : byId_(Store.all('Projects'))[pj.id];
   if (!isNew && !old) throw new Error('找不到這個專案，可能已被永久刪除');
-  if (!isNew && p.baseUpdatedAt && old.updatedAt !== p.baseUpdatedAt) throw new Error('這個專案已在其他裝置修改過，請重新整理後再編輯');
+  if (!isNew && p.baseUpdatedAt && old.updatedAt !== p.baseUpdatedAt) throw new Error('這個專案已在其他地方改過了，為了不蓋掉新的內容，這次的修改沒有存進去。請打開專案確認內容，需要的話再改一次');
   if (old && old.deletedAt) throw new Error('專案在回收桶中，請先還原');
   var qty = num_(pj.qty);
   if (qty !== '' && qty < 0) throw new Error('製作數量不可小於 0');
@@ -1018,6 +1024,9 @@ function saveProject_(p) {
     }
     plan.push({ remove: orow, delta: d, v: vMap[orow.variantId] });
   });
+  // 作廢：做壞的那一件，材料算報廢（qty 負的是復原作廢）
+  var scrap = (Array.isArray(p.scrap) ? p.scrap : []).filter(function (x) { return x && vMap[x.variantId] && Number(x.qty); });
+  scrap.forEach(function (x) { need[x.variantId] = (need[x.variantId] || 0) + num_(x.qty); });
   var short = [];
   Object.keys(need).forEach(function (vid) {
     var v = vMap[vid], m = mMap[v.materialId];
@@ -1092,6 +1101,14 @@ function saveProject_(p) {
     if (it.delta) adjust(v, it.delta, name, it.delta > 0 ? '作品使用' : (status === '已取消' ? '專案取消，退回庫存' : '修改用量，退回庫存'), it.ri.kind === 'pack' ? 'pack' : '');
   });
 
+  scrap.forEach(function (x) {
+    var v = byId_(Store.all('Variants'))[x.variantId], m = mMap[v.materialId], q = num_(x.qty);
+    v.quantity = num_((Number(v.quantity) || 0) - q); v.updatedAt = Platform.now();
+    Store.update('Variants', v);
+    addTx_('報廢', m, v, -q, (q > 0 ? '作廢 1 件：' : '取消作廢：') + name + (p.scrapLabel ? '・' + str_(p.scrapLabel) : ''), p.requestId);
+    touched.push(v.id);
+  });
+
   // 4. 成本快照（完成時保存；之後材料價格變動不影響）
   var rows = Store.all('ProjectMaterials').filter(function (r) { return r.projectId === projectId; });
   var matCost = num_(rows.reduce(function (s, r) { return s + (r.kind === 'pack' ? 0 : Number(r.costAmount) || 0); }, 0));
@@ -1158,7 +1175,7 @@ function setQuantities_(p) {
 /* ---------- 回收桶、復原上一步 ---------- */
 var TRASH_DAYS = 7;
 // 後台程式版本：APP 會檢查，太舊時提醒更新 Logic.gs
-var LOGIC_VERSION = 15;
+var LOGIC_VERSION = 16;
 function untrashPhotos_(list) {
   if (!Platform.untrashPhoto) return;
   (list || []).forEach(function (x) { parsePhotos_(x).forEach(function (id) { Platform.untrashPhoto(String(id)); }); });
@@ -1355,6 +1372,7 @@ function copyProject_(p) {
   var rec = JSON.parse(JSON.stringify(src));
   rec.id = id; rec.name = src.name + '（複製）'; rec.status = '尚未開始';
   rec.startDate = ''; rec.endDate = ''; rec.photos = '[]'; rec.producedMaterialId = ''; rec.produced = '';
+  try { var dz = JSON.parse(rec.design || ''); if (dz && dz.colorways) { dz.colorways.forEach(function (c) { delete c.scrap; delete c.scrapCost; }); rec.design = JSON.stringify(dz); } } catch (e) {}
   if (rec.laborMode === 'hours') { rec.laborHours = ''; rec.laborCost = ''; }
   rec.matCostSnapshot = ''; rec.completedAt = ''; rec.createdAt = now; rec.updatedAt = now; rec.deletedAt = '';
   Store.insert('Projects', rec);
@@ -1461,6 +1479,50 @@ function syncProduced_(projectId, requestId) {
   rec.produced = JSON.stringify(map); rec.updatedAt = rec.updatedAt || now;
   Store.update('Projects', rec);
   return { materials: touchedM, variants: touchedV.map(function (v) { return byId_(Store.all('Variants'))[v.id] || v; }), added: added };
+}
+/* 作品「＋1／−1／全部做完／作廢」：只送「這組差幾件」，後台用最新的資料算，
+   所以離線時按的、或別的裝置剛改過專案，都能直接合併，不會同步失敗。 */
+function projectQuick_(p) {
+  if (p.requestId && Platform.seenRequest(p.requestId)) return projectBundle_(Platform.seenRequest(p.requestId));
+  var rec = byId_(Store.all('Projects'))[p.projectId];
+  if (!rec) throw new Error('找不到這個專案，可能已被永久刪除');
+  if (rec.deletedAt) throw new Error('專案在回收桶中，請先還原');
+  var groups = []; try { groups = JSON.parse(rec.groups || '[]') || []; } catch (e) { groups = []; }
+  var rows = Store.all('ProjectMaterials').filter(function (r) { return r.projectId === rec.id; });
+  function curMade(g) {
+    var n = Number(g.qty) || 0;
+    if (rec.status === '已完成') return n;
+    if (g.made !== undefined && g.made !== '') return Math.min(Number(g.made) || 0, n);
+    var rs = rows.filter(function (r) { return r.groupId === g.id; });
+    if (rs.length && rs.every(function (r) { return r.confirmed; })) return n;
+    var q = 0, d = 0; rs.forEach(function (r) { q += Number(r.qty) || 0; d += Number(r.deductedQty) || 0; });
+    return q ? Math.round(d / q * n) : 0;
+  }
+  var g = groups.filter(function (x) { return x.id === p.groupId; })[0];
+  if (!g) throw new Error('找不到這組配色，可能已經刪掉了');
+  var n = Number(g.qty) || 0, before = curMade(g);
+  var made = p.made !== undefined && p.made !== '' && p.made !== null ? Number(p.made) : before + (Number(p.delta) || 0);
+  made = Math.max(0, Math.min(n, made));
+  groups.forEach(function (x) { x.made = x.id === g.id ? made : curMade(x); });
+  var design = ''; try { design = rec.design ? JSON.parse(rec.design) : ''; } catch (e) { design = ''; }
+  if (design && Array.isArray(design.colorways)) design.colorways.forEach(function (c) {
+    var x = groups.filter(function (y) { return y.id === c.id; })[0]; if (x) c.made = String(x.made);
+    if (c.id === g.id && Number(p.scrapN)) {
+      c.scrap = Math.max(0, (Number(c.scrap) || 0) + Number(p.scrapN));
+      c.scrapCost = num_(Math.max(0, (Number(c.scrapCost) || 0) + (Number(p.scrapCost) || 0)));
+    }
+  });
+  var mats = rows.sort(function (a, b) { return (Number(a.sort) || 0) - (Number(b.sort) || 0); }).map(function (r) {
+    var o = { id: r.id, kind: r.kind || '', variantId: r.variantId, qty: r.qty, confirmed: !!r.confirmed, note: r.note || '', groupId: r.groupId || '', lineId: r.lineId || '' };
+    var gx = groups.filter(function (y) { return y.id === r.groupId; })[0];
+    if (gx) { var nn = Number(gx.qty) || 0; o.deduct = nn ? num_((Number(r.qty) || 0) * Math.min(gx.made, nn) / nn) : 0; o.confirmed = nn > 0 && gx.made >= nn; }
+    return o;
+  });
+  var status = p.status && PROJECT_STATUS[p.status] ? p.status : (made > 0 && rec.status === '尚未開始' ? '製作中' : rec.status);
+  var tools = []; try { tools = JSON.parse(rec.tools || '[]'); } catch (e) { tools = []; }
+  var pj = {}; Object.keys(rec).forEach(function (k) { pj[k] = rec[k]; });
+  pj.photos = parsePhotos_(rec.photos); pj.tools = tools; pj.asMaterial = !!rec.asMaterial; pj.groups = groups; pj.design = design || ''; pj.status = status;
+  return saveProject_({ project: pj, materials: mats, scrap: p.scrap, scrapLabel: p.scrapLabel, requestId: p.requestId });
 }
 function withProd_(res, projectId) {
   var prod = projectId ? syncProduced_(projectId) : null;
@@ -1975,10 +2037,20 @@ function resizeImage(file) {
 }
 
 /* ================= 介面小元件 ================= */
+/* 提示框放在下方按鈕列（儲存、取消）上面，不會擋到、也不會被誤按 */
+function placeToast(t) {
+  var top = stack.length ? stack[stack.length - 1].el : null, bar = top ? top.querySelector('.actbar') : null, nav = $('#nav');
+  var y = window.innerHeight - 96;
+  if (bar && bar.offsetParent) y = Math.min(y, bar.getBoundingClientRect().top - 10);
+  else if (top) { var sh = top.querySelector('.sheet'); y = window.innerHeight - 24; if (sh && nav && nav.offsetParent && !sh.contains(nav)) y = window.innerHeight - 24; }
+  else if (nav && nav.offsetParent) y = Math.min(y, nav.getBoundingClientRect().top - 10);
+  t.style.bottom = Math.max(12, window.innerHeight - y) + 'px';
+}
+setInterval(function () { document.querySelectorAll('.toast').forEach(placeToast); }, 300);
 function toast(msg, isErr) {
   var t = document.createElement('div');
   t.className = 'toast' + (isErr ? ' err' : ''); t.textContent = msg;
-  document.body.appendChild(t);
+  document.body.appendChild(t); placeToast(t);
   setTimeout(function () { t.remove(); }, isErr ? 4200 : 2200);
 }
 /* 「復原」提示：做完動作後 10 秒內可以按「復原」回到上一步 */
@@ -1988,7 +2060,7 @@ function toastUndo(msg, fn, label) {
   var old = $('.toast.undo'); if (old) old.remove();
   var t = document.createElement('div'), id = uid();
   t.className = 'toast undo'; t.innerHTML = '<span>' + esc(msg) + '</span><button data-act="doUndo">' + ic('undo') + ' ' + (label || '復原') + '</button>';
-  document.body.appendChild(t);
+  document.body.appendChild(t); placeToast(t);
   UNDO = { id: id, fn: fn, el: t };
   setTimeout(function () { if (UNDO && UNDO.id === id) UNDO = null; t.remove(); }, 10000);
 }
@@ -3158,13 +3230,14 @@ function projCost(p) {
     }, 0);
   }
   var mat = sum(''), packRows = sum('pack'), pack = packRows + (Number(p.packCost) || 0);
-  var total = mat + pack + (Number(p.laborCost) || 0) + (Number(p.otherCost) || 0);
+  var dz = jsonObj(p.design), scrap = dz && dz.colorways ? dz.colorways.reduce(function (s, c) { return s + (Number(c.scrapCost) || 0); }, 0) : 0;
+  var total = mat + pack + scrap + (Number(p.laborCost) || 0) + (Number(p.otherCost) || 0);
   var n = Number(p.qty) || 0, unit = n ? total / n : total;
   var sold = sales.reduce(function (s, x) { return s + (Number(x.qty) || 0); }, 0);
   var income = sales.reduce(function (s, x) { return s + (Number(x.qty) || 0) * (Number(x.price) || 0); }, 0);
   var gifted = (GBY[p.id] || []).reduce(function (s, x) { return s + (Number(x.qty) || 0); }, 0);
   var gsx = jsonArr(p.groups), madeN = gsx.length ? gsx.reduce(function (a, g) { return a + savedMade(p, g, rows); }, 0) : n;
-  return { mat: mat, pack: pack, packRows: packRows, total: total, unit: unit, sold: sold, gifted: gifted, giftCost: unit * gifted, income: income, profit: income - unit * sold, left: madeN - sold - gifted, made: madeN, estimate: p.status !== '已完成' };
+  return { scrap: scrap, mat: mat, pack: pack, packRows: packRows, total: total, unit: unit, sold: sold, gifted: gifted, giftCost: unit * gifted, income: income, profit: income - unit * sold, left: madeN - sold - gifted, made: madeN, estimate: p.status !== '已完成' };
 }
 function projShort(p) {
   if (p.status === '已完成' || p.status === '已取消') return [];
@@ -3264,7 +3337,7 @@ function matTable(p, rows, title, empty) {
 }
 function projCostAndRest(p, c, sales, prod, n) { return '' +
     '<div class="section"><h2>' + ic('coin') + ' 成本</h2><div class="card"><dl class="kv">' + kv('材料成本', money(Math.round(c.mat * 100) / 100)) + kv('包裝成本', money(Math.round(c.pack * 100) / 100) + (c.packRows && Number(p.packCost) ? '（材料庫 ' + money(Math.round(c.packRows * 100) / 100) + '＋其他 ' + money(p.packCost) + '）' : '')) +
-      kv('人工成本', money(p.laborCost || 0) + (p.laborMode === 'hours' && p.laborHours !== '' ? '（' + fmt(p.laborHours) + ' 小時 × ' + money(p.laborRate || 0) + '）' : '')) + kv('其他費用', money(p.otherCost || 0)) +
+      kv('人工成本', money(p.laborCost || 0) + (p.laborMode === 'hours' && p.laborHours !== '' ? '（' + fmt(p.laborHours) + ' 小時 × ' + money(p.laborRate || 0) + '）' : '')) + kv('其他費用', money(p.otherCost || 0)) + (c.scrap ? kv('作廢損耗', money(Math.round(c.scrap * 100) / 100)) : '') +
       '<dt><b>總成本</b></dt><dd><b>' + money(Math.round(c.total * 100) / 100) + '</b>' + (c.estimate ? ' <span class="tiny muted">（預估）</span>' : '') + '</dd>' +
       (n > 1 ? kv('每件成本', money(Math.round(c.unit * 100) / 100)) : '') + '</dl>' +
       '<p class="tiny muted" style="margin:8px 0 0">' + (c.estimate ? '尚未完成：未確認的材料用目前平均成本預估。' : '已完成：保存當時的成本快照，之後材料價格變動不會改到這裡。') + '</p></div></div>' +
@@ -3911,54 +3984,104 @@ function projGroupsHtml(p) {
     var rs = rows.filter(function (r) { return r.groupId === g.id; }), n = Number(g.qty) || 0, made = savedMade(p, g, rows);
     var sold = (SBY[p.id] || []).filter(function (x) { return x.groupId === g.id; }).reduce(function (s, x) { return s + (Number(x.qty) || 0); }, 0);
     var gift = (GBY[p.id] || []).filter(function (x) { return x.groupId === g.id; }).reduce(function (s, x) { return s + (Number(x.qty) || 0); }, 0);
-    var l0 = rs[0], v0 = l0 ? varById(l0.variantId) : null, ph = v0 ? photosOf(v0)[0] : '';
+    var cwx = cwOf(p, g), scr = cwx ? Number(cwx.scrap) || 0 : 0;
+    var l0 = rs[0], v0 = l0 ? varById(l0.variantId) : null, ph = (cwx && cwx.photo) || photosOf(p)[0] || (v0 ? photosOf(v0)[0] : '');   // 配色縮圖：配色自己的照片 → 作品照片 → 第一個材料
     var lock = p.deletedAt || p.status === '已取消' || p.status === '已完成';
     return '<div class="li" style="cursor:default;flex-wrap:wrap"><div class="mini">' + (ph ? img(ph, 120) : ic('palette')) + '</div><div class="grow"><b>' + esc(grpLabel(t, g)) + '</b>' +
-      '<div class="tiny muted">已做 <b style="color:' + (made >= n ? 'var(--ok)' : 'var(--text)') + '">' + fmt(made) + '</b> / ' + fmt(n) + ' 件' + (sold ? '・賣 ' + fmt(sold) : '') + (gift ? '・送 ' + fmt(gift) : '') + (sold || gift ? '・剩 ' + fmt(made - sold - gift) : '') + '</div>' +
+      '<div class="tiny muted">已做 <b style="color:' + (made >= n ? 'var(--ok)' : 'var(--text)') + '">' + fmt(made) + '</b> / ' + fmt(n) + ' 件' + (sold ? '・賣 ' + fmt(sold) : '') + (gift ? '・送 ' + fmt(gift) : '') + (sold || gift ? '・剩 ' + fmt(made - sold - gift) : '') + (scr ? '・<span style="color:var(--danger)">作廢 ' + fmt(scr) + '</span>' : '') + '</div>' +
       '<div class="pbar"><i style="width:' + (n ? Math.min(100, made / n * 100) : 0) + '%"></i></div></div>' +
       (lock || !rs.length ? '' : '<span class="row" style="gap:6px">' + (made > 0 ? '<button class="btn ghost sm" data-act="grpQuick" data-g="' + esc(g.id) + '" data-v="-1" aria-label="少一件">－1</button>' : '') +
+        '<button class="btn ghost sm scrapbtn" data-act="grpQuick" data-g="' + esc(g.id) + '" data-v="scrap">作廢</button>' +
         (made < n ? '<button class="btn sm" data-act="grpQuick" data-g="' + esc(g.id) + '" data-v="1">＋1 件</button><button class="btn sm primary" data-act="grpQuick" data-g="' + esc(g.id) + '" data-v="all">全部做完</button>'
           : '<span class="small" style="color:var(--ok)">' + ic('check') + ' 做完了</span>') + '</span>') + '</div>';
   }).join('') + '</div></div>';
 }
 function grpQuick(pid, gid, mode) {
-  var p = projById(pid), tl = []; try { tl = JSON.parse(p.tools || '[]'); } catch (x) {}
-  var all = PMBY[p.id] || [], gs = jsonArr(p.groups), g = gs.filter(function (x) { return x.id === gid; })[0];
+  if (mode === 'scrap') return grpScrap(pid, gid);
+  var p = projById(pid), all = PMBY[p.id] || [], gs = jsonArr(p.groups), g = gs.filter(function (x) { return x.id === gid; })[0];
   if (!g || !all.some(function (r) { return r.groupId === gid; })) { toast('這組還沒有材料，請按「編輯」確認', true); return; }
   var n = Number(g.qty) || 0, before = savedMade(p, g, all);
   var made = mode === 'all' ? n : Math.max(0, Math.min(n, before + Number(mode)));
   if (made === before) return;
-  function payload(cur, mk) {
-    var gs2 = jsonArr(cur.groups).map(function (x) { return Object.assign({}, x, { made: x.id === gid ? mk : savedMade(cur, x, PMBY[cur.id] || []) }); });
-    var d = jsonObj(cur.design); if (d && d.colorways) d.colorways.forEach(function (c) { var x = gs2.filter(function (y) { return y.id === c.id; })[0]; if (x) c.made = String(x.made); });
-    var mats = (PMBY[cur.id] || []).map(function (r) {
-      var o = { id: r.id, kind: r.kind || '', variantId: r.variantId, qty: r.qty, confirmed: !!r.confirmed, note: r.note || '', groupId: r.groupId || '', lineId: r.lineId || '' };
-      var gx = gs2.filter(function (y) { return y.id === r.groupId; })[0];
-      if (gx) { var nn = Number(gx.qty) || 0; o.deduct = nn ? r4((Number(r.qty) || 0) * Math.min(gx.made, nn) / nn) : 0; o.confirmed = nn > 0 && gx.made >= nn; }
-      return o;
-    });
-    return { project: Object.assign({}, cur, { photos: photosOf(cur), tools: tl, asMaterial: !!cur.asMaterial, groups: gs2, design: d || '', status: mk > 0 && cur.status === '尚未開始' ? '製作中' : cur.status }),
-      materials: mats, baseUpdatedAt: cur.updatedAt, requestId: uid() };
-  }
+  var label = grpLabel(projDesignT(p), g), k = Math.abs(made - before);
+  var pl = mode === 'all' ? { projectId: pid, groupId: gid, made: n } : { projectId: pid, groupId: gid, delta: made - before };
   loading(true);
-  call('saveProject', payload(p, made)).then(function (res) {
+  call('projectQuick', Object.assign(pl, { requestId: uid() })).then(function (res) {
     mergeProject(res); render(); refreshOverlay();
-    var label = grpLabel(projDesignT(p), g);
-    toastUndo('「' + label + '」已做 ' + fmt(made) + ' / ' + fmt(n) + ' 件' + (made > before ? '，已扣材料' : '，材料已退回') + prodNote(res), function () {
-      runUndo(call('saveProject', Object.assign(payload(projById(pid), before), {})).then(mergeProject));
+    toastUndo(made > before ? '「' + label + '」已做 ' + fmt(made) + ' / ' + fmt(n) + ' 件，扣了 ' + fmt(k) + ' 件的材料' + prodNote(res)
+      : '「' + label + '」改回 ' + fmt(made) + ' / ' + fmt(n) + ' 件，那 ' + fmt(k) + ' 件的材料已加回庫存' + prodNote(res), function () {
+      runUndo(call('projectQuick', { projectId: pid, groupId: gid, delta: before - made, requestId: uid() }).then(mergeProject));
     });
     // 全部配色都做完了：問要不要把專案改成已完成
     var cur = projById(pid), allDone = jsonArr(cur.groups).every(function (x) { return savedMade(cur, x, PMBY[cur.id] || []) >= (Number(x.qty) || 0); });
     if (allDone && cur.status !== '已完成') setTimeout(function () {
       ask({ title: '全部配色都做完了', body: '要把專案改成「已完成」嗎？改了之後會保存成本，作品也會加入作品相簿。', ok: '改成已完成', cancel: '先不要' }).then(function (ok) {
         if (!ok) return;
-        var c2 = projById(pid), pl = payload(c2, savedMade(c2, g, PMBY[c2.id] || [])); pl.project.status = '已完成';
         loading(true);
-        call('saveProject', pl).then(function (r2) { mergeProject(r2); render(); refreshOverlay(); toast('已完成，已加入作品相簿' + prodNote(r2)); })
+        call('projectQuick', { projectId: pid, groupId: gid, delta: 0, status: '已完成', requestId: uid() }).then(function (r2) { mergeProject(r2); render(); refreshOverlay(); toast('已完成，已加入作品相簿' + prodNote(r2)); })
           .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
       });
     }, 400);
   }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+}
+/* 作廢：做壞的那一件。材料算用掉（記成報廢），已做件數不變；如果是已經算進已做的那件，已做 −1 */
+function pickDlg(opts) {
+  return new Promise(function (resolve) {
+    var key = 'pick' + uid();
+    ACT['_pk_' + key] = function (el) { closeOverlay(key); resolve(el.getAttribute('data-v')); };
+    ACT['_no_' + key] = function () { closeOverlay(key); resolve(null); };
+    openOverlay(key, function () {
+      return '<div class="sheet-head"><h3>' + esc(opts.title) + '</h3></div>' + (opts.body ? '<p class="small muted">' + esc(opts.body) + '</p>' : '') +
+        '<div class="list card">' + opts.options.map(function (o) {
+          return '<div class="li" data-act="_pk_' + key + '" data-v="' + esc(o.v) + '"><div class="grow"><b>' + esc(o.t) + '</b>' + (o.s ? '<div class="tiny muted">' + esc(o.s) + '</div>' : '') + '</div><span class="muted">›</span></div>';
+        }).join('') + '</div>' +
+        '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="_no_' + key + '">取消</button></div>';
+    });
+  });
+}
+function cwOf(p, g) { var d = jsonObj(p.design); return d && d.colorways ? d.colorways.filter(function (c) { return c.id === (g.cwId || g.id); })[0] || null : null; }
+/* 一件的材料：第 idx 件（從 0 開始）用到的每個顏色和數量（部分換色：先做主色，後面幾件才是換的顏色） */
+function scrapItems(p, g, idx) {
+  var rows = (PMBY[p.id] || []).filter(function (r) { return r.groupId === g.id; }), n = Number(g.qty) || 0, cw = cwOf(p, g), out = [];
+  if (!n) return out;
+  var bases = {};
+  rows.forEach(function (r) { var b = r.lineId ? r.lineId.split('#')[0] : '#' + r.id; (bases[b] = bases[b] || []).push(r); });
+  Object.keys(bases).forEach(function (b) {
+    var rs = bases[b];
+    if (b.charAt(0) === '#' || rs.length === 1 && rs[0].lineId === b) { var r0 = rs[0]; out.push({ variantId: r0.variantId, qty: r4((Number(r0.qty) || 0) / n) }); return; }
+    var sp = (cw && cw.split && cw.split[b]) || [], parts = [], used = 0;
+    rs.filter(function (r) { return r.lineId !== b; }).forEach(function (r) { var k = Number(r.lineId.split('#')[1]), c = Number(sp[k] && sp[k].n) || 0; if (c) { parts.push({ r: r, n: c, k: k }); used += c; } });
+    parts.sort(function (x, y) { return x.k - y.k; });
+    var main = rs.filter(function (r) { return r.lineId === b; })[0];
+    if (main && n - used > 0) parts.unshift({ r: main, n: n - used });
+    var at = 0, hit = parts[parts.length - 1];
+    for (var i = 0; i < parts.length; i++) { if (idx < at + parts[i].n) { hit = parts[i]; break; } at += parts[i].n; }
+    if (hit) out.push({ variantId: hit.r.variantId, qty: r4((Number(hit.r.qty) || 0) / hit.n) });
+  });
+  return out.filter(function (x) { return x.qty > 0; });
+}
+function grpScrap(pid, gid) {
+  var p = projById(pid), all = PMBY[p.id] || [], g = jsonArr(p.groups).filter(function (x) { return x.id === gid; })[0];
+  if (!g || !all.some(function (r) { return r.groupId === gid; })) { toast('這組還沒有材料，請按「編輯」確認', true); return; }
+  var n = Number(g.qty) || 0, made = savedMade(p, g, all), label = grpLabel(projDesignT(p), g);
+  var pick = made > 0 ? pickDlg({ title: '「' + label + '」作廢一件', body: '這一件的材料算已經用掉，不會加回庫存。',
+    options: [{ v: 'new', t: '做到一半壞了', s: '還沒算進已做，已做件數不變（' + fmt(made) + ' / ' + fmt(n) + '）' },
+              { v: 'made', t: '已經算在「已做」裡的那件', s: '已做 ' + fmt(made) + ' → ' + fmt(made - 1) + ' 件' }] }) : Promise.resolve('new');
+  pick.then(function (ch) {
+    if (!ch) return;
+    var items = scrapItems(p, g, ch === 'made' ? made - 1 : Math.min(made, n - 1));
+    if (!items.length) { toast('找不到這組的材料', true); return; }
+    var cost = r4(items.reduce(function (s, x) { var v = varById(x.variantId); return s + x.qty * (v ? Number(v.unitCost) || 0 : 0); }, 0));
+    var d = ch === 'made' ? -1 : 0;
+    loading(true);
+    call('projectQuick', { projectId: pid, groupId: gid, delta: d, scrap: items, scrapN: 1, scrapCost: cost, scrapLabel: label, requestId: uid() }).then(function (res) {
+      mergeProject(res); render(); refreshOverlay();
+      var p2 = projById(pid), g2 = jsonArr(p2.groups).filter(function (x) { return x.id === gid; })[0] || g, m2 = savedMade(p2, g2, PMBY[pid] || []);
+      toastUndo('「' + label + '」作廢 1 件，材料算已用掉（' + (d ? '已做改成 ' : '還是 ') + fmt(m2) + ' / ' + fmt(n) + ' 件）' + prodNote(res), function () {
+        runUndo(call('projectQuick', { projectId: pid, groupId: gid, delta: -d, scrap: items.map(function (x) { return { variantId: x.variantId, qty: -x.qty }; }), scrapN: -1, scrapCost: -cost, scrapLabel: label, requestId: uid() }).then(mergeProject));
+      });
+    }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+  });
 }
 function grpSelectHtml(p, id, sel) {
   var gs = jsonArr(p.groups); if (gs.length < 2) return '';
@@ -5553,7 +5676,7 @@ var ACT = {
     refreshOverlay('peditor'); toast(on ? '按「儲存」後會扣掉這組的材料' : '按「儲存」後會把這組的材料退回庫存');
   },
   pdTab: function (el) { S.pdTab = el.getAttribute('data-id'); refreshOverlay('pdetail'); },
-  grpQuick: function (el) { var v = el.getAttribute('data-v'); grpQuick(pdId, el.getAttribute('data-g'), v === 'all' ? 'all' : Number(v)); },
+  grpQuick: function (el) { var v = el.getAttribute('data-v'); grpQuick(pdId, el.getAttribute('data-g'), v === 'all' || v === 'scrap' ? v : Number(v)); },
   pfAddX: function (el) {
     var r = PF.rows[Number(el.getAttribute('data-i'))], v = varById(r.variantId), m = MBY[v.materialId];
     r.extra = r.extra || [];
@@ -6354,7 +6477,7 @@ var OFF_SKIP = { lockInfo: 1, unlock: 1, unlockDevice: 1, setPin: 1, disablePin:
 var OFF_READ = { listTransactions: 1, listBatches: 1 };
 var OFF_LABEL = { saveMaterial: '儲存材料', deleteMaterial: '刪除材料', restoreMaterial: '還原材料', purgeMaterial: '永久刪除材料', saveCategory: '儲存分類', deleteCategory: '刪除分類',
   saveLocation: '儲存位置', deleteLocation: '刪除位置', stockMove: '庫存異動', saveShopping: '待購清單', toggleShopping: '待購清單勾選', deleteShopping: '刪除待購', clearDoneShopping: '清除已完成待購',
-  saveProject: '儲存專案', copyProject: '複製專案', deleteProject: '刪除專案', restoreProject: '還原專案', purgeProject: '永久刪除專案', saveSale: '販售紀錄', deleteSale: '刪除販售',
+  saveProject: '儲存專案', projectQuick: '作品件數', copyProject: '複製專案', deleteProject: '刪除專案', restoreProject: '還原專案', purgeProject: '永久刪除專案', saveSale: '販售紀錄', deleteSale: '刪除販售',
   saveGift: '送禮紀錄', deleteGift: '刪除送禮', saveTemplate: '儲存版型', deleteTemplate: '刪除版型', saveVariant: '修改顏色', setQuantities: '快速填數量', addUnit: '新增單位',
   reorderVariants: '調整顏色順序', undoStock: '復原庫存', restoreRow: '復原紀錄', restoreVariant: '移回顏色', purgeVariant: '永久刪除顏色', restoreTemplate: '移回版型', purgeTemplate: '永久刪除版型', uploadPhoto: '上傳照片', discardPhotos: '整理照片', savePrefs: '設定' };
 function offEnabled() { return API_MODE && typeof OfflineLogic !== 'undefined' && S.loaded; }
@@ -6397,6 +6520,10 @@ function offDesc(action, p) {
     var v = varById(p.variantId || (p.variant && p.variant.id)), m = v ? MBY[v.materialId] : null;
     name = m ? m.name + (vLabel(v) ? ' · ' + vLabel(v) : '') : '';
     if (action === 'stockMove') return name + '｜' + (MOVE_META[p.type] ? MOVE_META[p.type][1] : p.type) + ' ' + fmt(p.qty) + ' ' + (v && m ? unitOf(v, m) : '');
+  }
+  if (action === 'projectQuick') {
+    var pj = projById(p.projectId), gq = pj ? jsonArr(pj.groups).filter(function (x) { return x.id === p.groupId; })[0] : null;
+    return (pj ? pj.name : '作品') + (gq ? '・' + (gq.cwName || '') : '') + '｜' + (p.scrapN ? (p.scrapN > 0 ? '作廢 1 件' : '取消作廢') : p.status ? '改成' + p.status : p.made !== undefined ? '全部做完' : (p.delta > 0 ? '＋' : '') + fmt(p.delta) + ' 件');
   }
   return (OFF_LABEL[action] || action) + (name ? '：' + name : '');
 }
@@ -6452,7 +6579,7 @@ function fixBase(p, M) {
 
 /* 離線狀態列和待同步清單 */
 function shortTime(iso) { if (!iso) return ''; var d = new Date(iso); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
-var NEED_LOGIC = 15;   // 這版 APP 需要的後台程式版本
+var NEED_LOGIC = 16;   // 這版 APP 需要的後台程式版本
 function updateNetBar() {
   if (!API_MODE) return;
   var el = $('#netbar');
@@ -6534,7 +6661,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261223150558';
+var APP_BUILD = '20261223153440';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
