@@ -398,6 +398,9 @@ body.is-dragging img{-webkit-user-drag:none;pointer-events:none}
 .photos.cwph{display:flex;margin:0;flex:0 0 auto}
 .photos.cwph .ph{width:44px;height:44px;min-height:0;margin:0;border-radius:10px;font-size:.7rem}
 .photos.cwph .ph .x{width:20px;height:20px;top:2px;right:2px}
+.helptab{width:100%;border-collapse:collapse;font-size:.88rem}
+.helptab th{font-weight:500;color:var(--muted);text-align:left;padding:4px 4px 6px;font-size:.8rem}
+.helptab td{padding:7px 4px;border-top:1px solid var(--line);vertical-align:top}
 </style>
 
 </head>
@@ -1110,7 +1113,7 @@ function saveProject_(p) {
   }
   plan.forEach(function (it) {
     if (it.remove) {
-      if (it.delta) adjust(it.v, it.delta, name, '從專案移除，退回庫存', it.remove.kind);
+      if (it.delta) adjust(it.v, it.delta, name, '從專案移除，加回庫存', it.remove.kind);
       Store.remove('ProjectMaterials', it.remove.id);
       return;
     }
@@ -1125,7 +1128,7 @@ function saveProject_(p) {
       note: str_(it.ri.note), sort: it.idx, createdAt: o ? o.createdAt : now, updatedAt: now, groupId: str_(it.ri.groupId), lineId: str_(it.ri.lineId)   // 記住是設計裡的哪一列，之後編輯才不會對錯
     };
     if (o) Store.update('ProjectMaterials', row); else Store.insert('ProjectMaterials', row);
-    if (it.delta) adjust(v, it.delta, name, it.delta > 0 ? '作品使用' : (status === '已取消' ? '專案取消，退回庫存' : '修改用量，退回庫存'), it.ri.kind === 'pack' ? 'pack' : '');
+    if (it.delta) adjust(v, it.delta, name, it.delta > 0 ? '作品使用' : (status === '已取消' ? '專案取消，加回庫存' : '用量減少，加回庫存'), it.ri.kind === 'pack' ? 'pack' : '');
   });
 
   scrap.forEach(function (x) {
@@ -1497,7 +1500,7 @@ function syncProduced_(projectId, requestId) {
     if (delta) {
       var q0 = Number(v.quantity) || 0, q1 = Math.max(0, q0 + delta);
       v.quantity = num_(q1); changed = true;
-      addTx_('作品專案使用', mat, v, num_(q1 - q0), (delta > 0 ? '作品做好 ' : '作品數量減少 ') + Math.abs(delta) + ' 件：' + rec.name, requestId);
+      addTx_('作品專案使用', mat, v, num_(q1 - q0), (delta > 0 ? '做好 ' + delta + ' 件' : '少了 ' + (-delta) + ' 件（賣掉、送出或改了已做件數）') + '：' + rec.name, requestId);
       added += delta;
     }
     if (changed) { v.updatedAt = now; Store.update('Variants', v); }
@@ -1659,6 +1662,7 @@ var IC = {
   note: '<rect class="f" x="5" y="3.5" width="14" height="17" rx="2.5"/><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 9h6M9 12.5h6M9 16h3.5"/>',
   undo: '<path d="M9 6.5 4.5 11 9 15.5"/><path d="M5 11h9.5a5 5 0 0 1 0 10H12"/>',
   cloud: '<path class="f" d="M7 18.5h10a4 4 0 0 0 .7-7.9A5.6 5.6 0 0 0 6.8 9.6 4.5 4.5 0 0 0 7 18.5z"/><path d="M7 18.5h10a4 4 0 0 0 .7-7.9A5.6 5.6 0 0 0 6.8 9.6 4.5 4.5 0 0 0 7 18.5z"/>',
+  info: '<circle class="f" cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.2M12 7.8v.3"/>',
   minus: '<circle class="f" cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   camera: '<rect class="f" x="3" y="7" width="18" height="13" rx="3"/><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8.5 7 10 4.5h4L15.5 7"/><circle cx="12" cy="13.5" r="3.5"/>',
@@ -3044,32 +3048,54 @@ function readQuick() {
 var TX_TYPES = ['期初庫存', '購買補貨', '手動使用', '作品專案使用', '報廢', '盤點調整'];
 function txRow(t) {
   var d = Number(t.delta);
-  return '<div class="li" style="cursor:default"><div class="grow"><div><span class="badge">' + esc(t.type) + '</span> <b>' + esc(t.materialName) + '</b>' +
+  var bt = /^做好 /.test(t.reason || '') ? '做好' : /^少了 /.test(t.reason || '') ? '減少' : t.type;   // 作品的紀錄：用好懂的字
+  return '<div class="li" style="cursor:default"><div class="grow"><div><span class="badge">' + esc(bt) + '</span> <b>' + esc(t.materialName) + '</b>' +
     (t.variantName ? ' <span class="muted">· ' + esc(t.variantName) + '</span>' : '') + '</div>' +
     '<div class="tiny muted">' + esc(t.date) + (t.reason ? ' · ' + esc(t.reason) : '') + (t.note ? ' · ' + esc(t.note) : '') + '</div></div>' +
     '<div style="text-align:right"><div class="' + (d >= 0 ? 'delta-p' : 'delta-n') + '">' + (d > 0 ? '+' : '') + fmt(d) + ' ' + esc(t.unit) + '</div>' +
     '<div class="tiny muted">結餘 ' + fmt(t.qtyAfter) + '</div></div></div>';
 }
+function renderTxHelp() {
+  var row = function (a, b, c) { return '<tr><td>' + a + '</td><td>' + b + '</td><td style="text-align:center"><b class="' + (c === '＋' ? 'delta-p' : 'delta-n') + '">' + c + '</b></td></tr>'; };
+  return head(ic('info') + ' 庫存紀錄怎麼看') +
+    '<div class="card small" style="line-height:1.7"><b class="delta-p">＋</b> 庫存變多　<b class="delta-n">−</b> 庫存變少<br><span class="muted">右邊的「結餘」是這筆之後還剩多少。</span></div>' +
+    '<div class="section"><h2>材料（毛線、配件…）</h2><div class="card"><table class="helptab"><tr><th>你做了什麼</th><th>紀錄寫的</th><th></th></tr>' +
+      row('補貨買進來', '購買補貨', '＋') + row('作品按「＋1 件」', '作品專案使用', '−') + row('按「−1」（按錯了）', '用量減少，加回庫存', '＋') +
+      row('按「作廢」', '報廢：作廢 1 件', '−') + row('手動用掉', '手動使用', '−') + row('盤點', '盤點調整', '＋／−') + '</table></div></div>' +
+    '<div class="section"><h2>作品</h2><div class="card"><p class="small" style="margin:0 0 8px">勾了「可以當作材料」的專案，做好的作品會放在「作品」這一頁，不會跟材料混在一起。</p><table class="helptab"><tr><th>你做了什麼</th><th>紀錄寫的</th><th></th></tr>' +
+      row('按「＋1 件」', '做好', '＋') + row('賣掉、送出、按「−1」', '減少', '−') + row('用在別的作品', '作品專案使用', '−') + '</table></div></div>';
+}
 function renderLogs() {
-  var tx = S.tx;
-  return '<div class="topbar"><h1>庫存紀錄</h1></div>' +
-    '<div class="row wrap" style="margin-bottom:12px">' + [''].concat(TX_TYPES).map(function (t) {
+  var tx = S.tx, work = tx.view === 'work';
+  return '<div class="topbar"><h1>庫存紀錄</h1><span class="grow"></span><button class="icon-btn" data-act="txHelp" aria-label="說明">' + ic('info') + '</button></div>' +
+    // 材料（毛線、配件…）和做好的作品分開看
+    '<div class="seg" style="margin-bottom:10px"><button class="' + (work ? '' : 'on') + '" data-act="txView" data-v="">材料</button><button class="' + (work ? 'on' : '') + '" data-act="txView" data-v="work">作品</button></div>' +
+    (work ? ''
+      : '<div class="row wrap" style="margin-bottom:12px">' + [''].concat(TX_TYPES).map(function (t) {
       return '<span class="chip' + (tx.type === t ? ' on' : '') + '" data-act="txType" data-t="' + esc(t) + '">' + (t || '全部') + '</span>';
-    }).join('') + '</div>' +
+    }).join('') + '</div>') +
     (tx.loading && !tx.items.length ? '<div class="card muted">載入中…</div>' :
       tx.items.length ? '<div class="card list">' + tx.items.map(txRow).join('') + '</div>' +
         (tx.items.length < tx.total || tx.partial ? '<div style="text-align:center;margin:12px"><button class="btn" data-act="txMore">載入更多</button></div>' : '')
-      : '<div class="card empty"><div class="big">' + ic('clipboard', 'bigico') + '</div>還沒有庫存紀錄</div>') +
+      : '<div class="card empty"><div class="big">' + ic('clipboard', 'bigico') + '</div>' + (work ? '還沒有作品的紀錄' : '還沒有庫存紀錄') + '</div>') +
     ''
 }
 /* 庫存紀錄：一次抓最近 500 筆存在手機裡，切換類型直接在手機篩選，不用每次等後台；
    畫面先顯示存著的，後台的最新資料回來再更新 */
 var TXC = { all: null, at: 0, busy: false };
+/* 做好的作品（專案轉進材料庫的）是哪些材料 */
+function workMatIds() {
+  var o = {};
+  S.projects.forEach(function (p) { if (p.producedMaterialId) o[p.producedMaterialId] = 1; });
+  S.mats.forEach(function (m) { if (splitTags(m.tags).indexOf('自製') >= 0) o[m.id] = 1; });
+  return o;
+}
 function txFromCache() {
   var tx = S.tx, a = TXC.all; if (!a) return false;
-  var list = tx.type ? a.items.filter(function (t) { return t.type === tx.type; }) : a.items;
+  var wk = workMatIds(), work = tx.view === 'work';
+  var list = a.items.filter(function (t) { return !!wk[t.materialId] === work && (!tx.type || work || t.type === tx.type); });
   var complete = a.items.length >= a.total;   // 全部紀錄都在手機裡，篩選結果一定完整
-  tx.items = list.slice(0, Math.max(100, tx.shown || 100)); tx.total = complete || !tx.type ? (tx.type ? list.length : a.total) : list.length; tx.partial = !complete && !!tx.type;
+  tx.items = list.slice(0, Math.max(100, tx.shown || 100)); tx.total = list.length; tx.partial = !complete;
   return true;
 }
 function loadTx(reset) {
@@ -5225,6 +5251,8 @@ var ACT = {
     });
   },
   txType: function (el) { S.tx.type = el.getAttribute('data-t'); loadTx(true); render(); },
+  txHelp: function () { openOverlay('txhelp', renderTxHelp); },
+  txView: function (el) { S.tx.view = el.getAttribute('data-v'); S.tx.type = ''; loadTx(true); render(); },
   txMore: function () {
     var tx = S.tx; tx.shown = (tx.shown || 100) + 100; txFromCache();
     if (tx.items.length < (tx.shown) && TXC.all && TXC.all.items.length < TXC.all.total) return txMoreServer();
@@ -6688,7 +6716,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261223155102';
+var APP_BUILD = '20261223155737';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
