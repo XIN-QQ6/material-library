@@ -421,7 +421,7 @@ var SCHEMA = {
   Shopping: ['id', 'materialId', 'variantId', 'name', 'qty', 'unit', 'note', 'done', 'createdAt', 'doneAt'],
   Projects: ['id', 'name', 'status', 'startDate', 'endDate', 'qty', 'photos', 'tools', 'packCost', 'laborCost', 'laborMode', 'laborHours', 'laborRate', 'otherCost',
     'process', 'notes', 'asMaterial', 'asMaterialCategoryId', 'producedMaterialId', 'matCostSnapshot', 'completedAt',
-    'createdAt', 'updatedAt', 'deletedAt', 'templateId', 'colorway', 'tplOptions', 'groups', 'design'],
+    'createdAt', 'updatedAt', 'deletedAt', 'templateId', 'colorway', 'tplOptions', 'groups', 'design', 'produced'],
   // 作品版型：部位與每件用量（parts）、配色方案（colorways），都用 JSON 存在同一列
   Templates: ['id', 'name', 'photos', 'parts', 'colorways', 'laborHours', 'notes', 'sort', 'createdAt', 'updatedAt', 'deletedAt'],
   ProjectMaterials: ['id', 'projectId', 'kind', 'variantId', 'materialName', 'variantName', 'unit', 'qty', 'confirmed',
@@ -579,7 +579,7 @@ var ACTIONS = {
   restoreProject: function (p) { return setProjectDeleted_(p.id, ''); },
   purgeProject: purgeProject_,
   saveSale: saveSale_,
-  deleteSale: function (p) { Store.remove('Sales', p.id); return { id: p.id }; },
+  deleteSale: function (p) { var x = byId_(Store.all('Sales'))[p.id]; Store.remove('Sales', p.id); return withProd_({ id: p.id }, x && x.projectId); },
   saveGift: function (p) {
     var pj = byId_(Store.all('Projects'))[p.projectId];
     if (!pj) throw new Error('找不到專案');
@@ -590,9 +590,9 @@ var ACTIONS = {
     var rec = old || { id: Platform.uuid(), projectId: pj.id, createdAt: Platform.now() };
     rec.date = str_(p.date) || today_(); rec.qty = qty; rec.to = str_(p.to); rec.occasion = str_(p.occasion); rec.note = str_(p.note); rec.groupId = str_(p.groupId);
     if (old) Store.update('Gifts', rec); else Store.insert('Gifts', rec);
-    return rec;
+    return withProd_(rec, pj.id);
   },
-  deleteGift: function (p) { Store.remove('Gifts', p.id); return { id: p.id }; },
+  deleteGift: function (p) { var g = byId_(Store.all('Gifts'))[p.id]; Store.remove('Gifts', p.id); return withProd_({ id: p.id }, g && g.projectId); },
   toggleShopping: function (p) {
     var it = byId_(Store.all('Shopping'))[p.id];
     if (!it) throw new Error('找不到這個項目');
@@ -1101,26 +1101,13 @@ function saveProject_(p) {
     if (!rec.completedAt) rec.completedAt = now;
   } else { rec.matCostSnapshot = ''; rec.completedAt = ''; }
 
-  // 5. 完成後轉成材料（例如鉤好的小花）
-  var produced = null;
-  if (status === '已完成' && rec.asMaterial && !rec.producedMaterialId) {
-    var total = matCost + packRowCost + (Number(rec.packCost) || 0) + (Number(rec.laborCost) || 0) + (Number(rec.otherCost) || 0);
-    var n = Number(rec.qty) || 1;
-    var mat = { id: Platform.uuid(), name: name, categoryId: rec.asMaterialCategoryId, brand: '', spec: '', color: '', unit: '個',
-      useUnit: '', unitFactor: '', locationId: '', tags: '自製', notes: '由作品專案「' + name + '」完成後轉入',
-      photos: '[]', createdAt: now, updatedAt: now, deletedAt: '' };
-    Store.insert('Materials', mat);
-    var nv = { id: Platform.uuid(), materialId: mat.id, code: '', name: '', color: '', spec: '', quantity: n, unit: '',
-      unitCost: num_(total / n), purchaseDate: rec.endDate, lowStock: '', lowStockUnit: '', locationId: '', photos: '[]',
-      notes: '', sort: 0, createdAt: now, updatedAt: now, deletedAt: '' };
-    Store.insert('Variants', nv);
-    addTx_('期初庫存', mat, nv, n, '作品專案完成：' + name, p.requestId);
-    rec.producedMaterialId = mat.id;
-    produced = { material: mat, variants: [nv] };
-  }
+  // 5. 可以當材料的作品：做好幾件，材料庫就有幾件（每組配色一個顏色）
+  rec.produced = old ? old.produced || '' : '';
+  if (!rec.produced && rec.producedMaterialId) rec.produced = JSON.stringify({ legacy: 1 });   // 以前整批完成才轉入的：不再自動調整
   Store.update('Projects', rec);
+  var prod = syncProduced_(projectId, p.requestId);
   if (p.requestId) Platform.rememberRequest(p.requestId, projectId);
-  return projectBundle_(projectId, touched, produced ? { produced: produced } : null);
+  return projectBundle_(projectId, touched, prod ? { _prod: prod } : null);
 }
 
 /* ---------- 直接改某個顏色（數量改變會自動留紀錄） ---------- */
@@ -1171,7 +1158,7 @@ function setQuantities_(p) {
 /* ---------- 回收桶、復原上一步 ---------- */
 var TRASH_DAYS = 7;
 // 後台程式版本：APP 會檢查，太舊時提醒更新 Logic.gs
-var LOGIC_VERSION = 14;
+var LOGIC_VERSION = 15;
 function untrashPhotos_(list) {
   if (!Platform.untrashPhoto) return;
   (list || []).forEach(function (x) { parsePhotos_(x).forEach(function (id) { Platform.untrashPhoto(String(id)); }); });
@@ -1213,7 +1200,7 @@ function restoreRow_(p) {
   var rec = {};
   SCHEMA[p.table].forEach(function (k) { rec[k] = row[k] === undefined || row[k] === null ? '' : row[k]; });
   Store.insert(p.table, rec);
-  return { row: rec };
+  return withProd_({ row: rec }, (p.table === 'Sales' || p.table === 'Gifts') ? rec.projectId : '');
 }
 /* 復原庫存異動（使用、補貨、報廢、盤點、直接改數量）：改回原本的數量並記一筆紀錄 */
 function undoStock_(p) {
@@ -1367,7 +1354,7 @@ function copyProject_(p) {
   var now = Platform.now(), id = Platform.uuid();
   var rec = JSON.parse(JSON.stringify(src));
   rec.id = id; rec.name = src.name + '（複製）'; rec.status = '尚未開始';
-  rec.startDate = ''; rec.endDate = ''; rec.photos = '[]'; rec.producedMaterialId = '';
+  rec.startDate = ''; rec.endDate = ''; rec.photos = '[]'; rec.producedMaterialId = ''; rec.produced = '';
   if (rec.laborMode === 'hours') { rec.laborHours = ''; rec.laborCost = ''; }
   rec.matCostSnapshot = ''; rec.completedAt = ''; rec.createdAt = now; rec.updatedAt = now; rec.deletedAt = '';
   Store.insert('Projects', rec);
@@ -1400,6 +1387,87 @@ function purgeProject_(p) {
   return { id: pj.id };
 }
 
+/* 作品當材料：材料庫的數量＝做好的件數 − 賣掉 − 送出（每組配色一個顏色）。
+   project.produced 記 { 配色id: { v: 顏色id, c: 已經加進去的件數 } }，每次只補差額，所以在別的作品用掉的不會被加回來。 */
+function syncProduced_(projectId, requestId) {
+  var pjs = byId_(Store.all('Projects')), rec = pjs[projectId];
+  if (!rec || rec.deletedAt) return null;
+  var map = {}; try { map = JSON.parse(rec.produced || '{}') || {}; } catch (e) { map = {}; }
+  if (map.legacy || (!rec.asMaterial && !Object.keys(map).length)) return null;
+  var groups = []; try { groups = JSON.parse(rec.groups || '[]') || []; } catch (e) { groups = []; }
+  var list = groups.length ? groups.map(function (g) { return { key: g.id, name: str_(g.cwName), made: Number(g.made) || 0 }; })
+    : [{ key: '_', name: '', made: rec.status === '已完成' ? Number(rec.qty) || 0 : 0 }];
+  var out = {}; list.forEach(function (g) { out[g.key] = 0; });
+  var loose = 0;
+  Store.all('Sales').concat(Store.all('Gifts')).forEach(function (x) {
+    if (x.projectId !== projectId) return;
+    var q = Number(x.qty) || 0;
+    if (out[x.groupId] !== undefined) out[x.groupId] += q; else loose += q;
+  });
+  list.forEach(function (g) { g.target = Math.max(0, g.made - out[g.key]); });
+  list.forEach(function (g) { var t = Math.min(loose, g.target); g.target -= t; loose -= t; });   // 沒指定哪組的：從前面的組扣
+  if (!rec.asMaterial) list.forEach(function (g) { g.target = 0; });   // 取消勾選：加進去的收回
+  var need = list.some(function (g) { return g.target > 0 || (map[g.key] && Number(map[g.key].c)); }) || Object.keys(map).some(function (k) { return !list.some(function (g) { return g.key === k; }) && Number(map[k].c); });
+  if (!need) return null;
+  // 已刪除的配色：加進去的收回
+  Object.keys(map).forEach(function (k) { if (!list.some(function (g) { return g.key === k; })) list.push({ key: k, name: '', made: 0, target: 0, gone: true }); });
+
+  var now = Platform.now(), mats = byId_(Store.all('Materials')), vars = byId_(Store.all('Variants'));
+  var mat = rec.producedMaterialId ? mats[rec.producedMaterialId] : null;
+  if (mat && mat.deletedAt) return null;   // 材料被丟到回收桶：先不動
+  var touchedM = [], touchedV = [], added = 0;
+  if (!mat) {
+    if (!list.some(function (g) { return g.target > 0; })) return null;
+    mat = { id: Platform.uuid(), name: rec.name, categoryId: rec.asMaterialCategoryId, brand: '', spec: '', color: '', unit: '個',
+      useUnit: '', unitFactor: '', locationId: '', tags: '自製', notes: '由作品專案「' + rec.name + '」做好後自動加入',
+      photos: '[]', createdAt: now, updatedAt: now, deletedAt: '' };
+    Store.insert('Materials', mat); map = {};
+    rec.producedMaterialId = mat.id;
+  } else if (mat.name !== rec.name) { mat.name = rec.name; mat.updatedAt = now; Store.update('Materials', mat); }
+  touchedM.push(mat);
+
+  // 每件成本：這組的材料 ÷ 做好的件數，加上整個專案共用的費用 ÷ 總件數
+  var rows = Store.all('ProjectMaterials').filter(function (r) { return r.projectId === projectId; });
+  var total = groups.length ? groups.reduce(function (s, g) { return s + (Number(g.qty) || 0); }, 0) : Number(rec.qty) || 1;
+  var shared = rows.filter(function (r) { return !r.groupId; }).reduce(function (s, r) { return s + (Number(r.costAmount) || 0); }, 0)
+    + (Number(rec.packCost) || 0) + (Number(rec.laborCost) || 0) + (Number(rec.otherCost) || 0);
+  var sort = Store.all('Variants').filter(function (v) { return v.materialId === mat.id; }).length;
+  list.forEach(function (g) {
+    var cur = map[g.key] || { v: '', c: 0 }, v = cur.v ? vars[cur.v] : null;
+    if (v && v.deletedAt) { if (g.target !== Number(cur.c)) return; }   // 這個顏色在回收桶：不動
+    var delta = g.target - (v ? Number(cur.c) || 0 : 0);
+    var gc = rows.filter(function (r) { return r.groupId === g.key; }).reduce(function (s, r) { return s + (Number(r.costAmount) || 0); }, 0);
+    var unitCost = num_((g.made ? gc / g.made : 0) + (total ? shared / total : 0));
+    if (!v) {
+      if (!(g.target > 0)) { delete map[g.key]; return; }
+      v = { id: Platform.uuid(), materialId: mat.id, code: '', name: g.name, color: '', spec: '', quantity: 0, unit: '',
+        unitCost: unitCost, purchaseDate: today_(), lowStock: '', lowStockUnit: '', locationId: '', photos: '[]',
+        notes: '', sort: sort++, createdAt: now, updatedAt: now, deletedAt: '' };
+      Store.insert('Variants', v);
+    }
+    var changed = false;
+    if (g.name && v.name !== g.name) { v.name = g.name; changed = true; }
+    if (delta > 0 && unitCost !== '' && Number(v.unitCost) !== Number(unitCost)) { v.unitCost = unitCost; changed = true; }
+    if (delta) {
+      var q0 = Number(v.quantity) || 0, q1 = Math.max(0, q0 + delta);
+      v.quantity = num_(q1); changed = true;
+      addTx_('作品專案使用', mat, v, num_(q1 - q0), (delta > 0 ? '作品做好 ' : '作品數量減少 ') + Math.abs(delta) + ' 件：' + rec.name, requestId);
+      added += delta;
+    }
+    if (changed) { v.updatedAt = now; Store.update('Variants', v); }
+    map[g.key] = { v: v.id, c: g.target };
+    touchedV.push(v);
+  });
+  rec.produced = JSON.stringify(map); rec.updatedAt = rec.updatedAt || now;
+  Store.update('Projects', rec);
+  return { materials: touchedM, variants: touchedV.map(function (v) { return byId_(Store.all('Variants'))[v.id] || v; }), added: added };
+}
+function withProd_(res, projectId) {
+  var prod = projectId ? syncProduced_(projectId) : null;
+  if (prod) res = Object.assign({}, res, { _prod: prod });
+  return res;
+}
+
 function saveSale_(p) {
   var pj = byId_(Store.all('Projects'))[p.projectId];
   if (!pj) throw new Error('找不到專案');
@@ -1410,7 +1478,7 @@ function saveSale_(p) {
   var rec = old || { id: Platform.uuid(), projectId: pj.id, createdAt: Platform.now() };
   rec.date = str_(p.date) || today_(); rec.qty = qty; rec.price = price; rec.note = str_(p.note); rec.groupId = str_(p.groupId);
   if (old) Store.update('Sales', rec); else Store.insert('Sales', rec);
-  return rec;
+  return withProd_(rec, pj.id);
 }
 
 
@@ -1597,6 +1665,7 @@ function call(action, payload) {
   return call0(action, payload).then(function (r) { done(); return r; }, function (e) { done(); throw e; }).then(fixDates).then(function (r) {
     // 存檔成功：畫面上的「改過」記號清掉，關視窗就不會再問
     if (!OFF_READ[action] && !/^(upload|bootstrap|sync|backupStatus|list|get)/.test(action)) { stack.forEach(function (o) { o.el.touched = false; }); SAVED_AT = Date.now(); }
+    if (r && r._prod) { mergeProd(r._prod); var pd = r._prod; delete r._prod; Object.defineProperty(r, '_prod', { value: pd, enumerable: false }); }   // 作品當材料：材料庫的數量跟著變
     return r;
   });
 }
@@ -3160,7 +3229,7 @@ function renderProjectDetail() {
     '<div class="card"><dl class="kv">' + '<dt>狀態</dt><dd>' + pchip(p.status) + '</dd>' + kv('製作日期', p.startDate) + kv('完成日期', p.endDate) +
       kv('製作數量', p.qty !== '' ? fmt(p.qty) + ' 件' : '') +
       (p.templateId && tplById(p.templateId) ? '<dt>版型</dt><dd><a href="javascript:void 0" data-act="tplOpen" data-id="' + esc(p.templateId) + '">' + esc(tplById(p.templateId).name) + '</a>' + (p.colorway ? '・' + esc(p.colorway) : '') + (styleText(tplById(p.templateId), jsonObj(p.tplOptions)) && p.tplOptions ? '・' + esc(styleText(tplById(p.templateId), jsonObj(p.tplOptions))) : '') + '</dd>' : '') +
-      (p.asMaterial ? '<dt>完成後當材料</dt><dd>' + (prod ? '已轉入材料庫：<a href="javascript:void 0" data-act="openMat" data-id="' + prod.id + '">' + esc(prod.name) + '</a>' : '是（完成時會自動加入材料庫）') + '</dd>' : '') +
+      (p.asMaterial ? '<dt>當作材料</dt><dd>' + (prod ? '在材料庫：<a href="javascript:void 0" data-act="openMat" data-id="' + prod.id + '">' + esc(prod.name) + '</a>' + prodStock(prod) : '是（做好一件，材料庫就多一件）') + '</dd>' : '') +
       kv('備註', p.notes) + '</dl></div>' +
     (isOldProject(p) ? '<div class="card small row wrap" style="gap:8px;margin-top:12px"><span class="grow">這是舊格式的專案，轉換後可以用配色分頁、記錄已做幾件（用量和庫存不會改變）。</span><button class="btn sm primary" data-act="pjConvert" data-id="' + p.id + '">轉成新格式</button></div>' : '') +
     projGroupsHtml(p) + projMatsByGroup(p, rows) +
@@ -3350,9 +3419,9 @@ function renderProjectEditor() {
     (p.status === '已完成' ? '<div class="banner" style="margin:-4px 0 12px">儲存時會確認所有材料用量並扣除庫存，同時保存成本快照。</div>' : '') +
     (p.status === '已取消' ? '<div class="banner" style="margin:-4px 0 12px">儲存時會把這個專案已扣的材料全部退回庫存。</div>' : '') +
     fld('作品照片', photoEditor('p', p.photos)) +
-    '<label class="row small" style="margin:0 0 8px"><input type="checkbox" data-pb="asMaterial"' + (p.asMaterial ? ' checked' : '') + '> 完成後可以當作材料，用在其他作品（例如鉤好的小花）</label>' +
-    (p.asMaterial ? (p.producedMaterialId ? '<p class="tiny muted">已轉入材料庫。</p>' : fld('完成後放到哪個材料分類', '<select class="inp" data-pb="asMaterialCategoryId">' + opt(S.cats, p.asMaterialCategoryId, '（未分類）') + '</select>') +
-      '<p class="tiny muted" style="margin-top:-6px">完成時會在材料庫新增一筆：數量＝製作數量，單價＝每件成本。</p>') : '') +
+    '<label class="row small" style="margin:0 0 8px"><input type="checkbox" data-pb="asMaterial"' + (p.asMaterial ? ' checked' : '') + '> 做好的作品可以當作材料，用在其他作品（例如鉤好的小花）</label>' +
+    (p.asMaterial ? (p.producedMaterialId && matById(p.producedMaterialId) ? '<p class="tiny muted">在材料庫的「' + esc(matById(p.producedMaterialId).name) + '」：做好一件就多一件，每組配色是一個顏色；賣掉、送出會扣掉。</p>' : fld('放到哪個材料分類', '<select class="inp" data-pb="asMaterialCategoryId">' + opt(S.cats, p.asMaterialCategoryId, '（未分類）') + '</select>') +
+      '<p class="tiny muted" style="margin-top:-6px">按「＋1 件」材料庫就多 1 件（每組配色是一個顏色），賣掉、送出會扣掉；單價＝每件成本。</p>') : '') +
     '<div class="section"><h2>' + ic('yarn') + ' 使用材料（每件用量）<span class="more">' + lockBtn() + '</span></h2>' +
       designTabsHtml() + designPartsHtml('') +
       '<div class="row wrap"><button class="btn sm" data-act="teAddPart" data-k="">' + ic('plus') + ' 新增部位</button>' +
@@ -3422,7 +3491,7 @@ async function saveProjectEditor() {
     upUsed([p.photos]);
     mergeProject(res);
     closeOverlay('peditor');
-    var msg = res.produced ? '已儲存，並把作品加入材料庫' : res.project.status === '已完成' ? '已儲存，已加入作品相簿' : '已儲存';
+    var msg = (res.project.status === '已完成' ? '已儲存，已加入作品相簿' : '已儲存') + prodNote(res);
     if (oldPj) toastUndo(msg, function () {
       var now = (PMBY[res.project.id] || []).map(function (r) { return r.id; });
       // 被這次編輯移除的材料列，復原時當成新的一列（庫存會自動再扣回去）
@@ -3442,9 +3511,18 @@ function mergeProject(res) {
   S.pm = S.pm.filter(function (x) { return x.projectId !== p.id; }).concat(res.materials || []);
   S.sales = S.sales.filter(function (x) { return x.projectId !== p.id; }).concat(res.sales || []);
   (res.variants || []).forEach(function (v) { S.vars = S.vars.filter(function (x) { return x.id !== v.id; }).concat([v]); });
-  if (res.produced) { S.mats.push(res.produced.material); S.vars = S.vars.concat(res.produced.variants); }
   reindex(); reindexProjects();
 }
+function mergeProd(x) {
+  (x.materials || []).forEach(function (m) { S.mats = S.mats.filter(function (y) { return y.id !== m.id; }).concat([m]); });
+  (x.variants || []).forEach(function (v) { S.vars = S.vars.filter(function (y) { return y.id !== v.id; }).concat([v]); });
+  if (typeof reindex === 'function') reindex();
+}
+function prodStock(m) {
+  var vs = S.vars.filter(function (v) { return v.materialId === m.id && !v.deletedAt; });
+  return vs.length ? '<div class="tiny muted">' + vs.map(function (v) { return esc(v.name || '庫存') + ' ' + fmt(v.quantity) + ' 件'; }).join('・') + '</div>' : '';
+}
+function prodNote(res) { var a = res && res._prod ? Number(res._prod.added) || 0 : 0; return a > 0 ? '，材料庫 +' + fmt(a) + ' 件' : a < 0 ? '，材料庫 ' + fmt(a) + ' 件' : ''; }
 
 /* ================= 作品版型與配色方案 =================
    版型：部位 → 樣式（例如熊耳、兔耳）→ 材料列（每件用量、單位、規格）。
@@ -3866,7 +3944,7 @@ function grpQuick(pid, gid, mode) {
   call('saveProject', payload(p, made)).then(function (res) {
     mergeProject(res); render(); refreshOverlay();
     var label = grpLabel(projDesignT(p), g);
-    toastUndo('「' + label + '」已做 ' + fmt(made) + ' / ' + fmt(n) + ' 件' + (made > before ? '，已扣材料' : '，材料已退回'), function () {
+    toastUndo('「' + label + '」已做 ' + fmt(made) + ' / ' + fmt(n) + ' 件' + (made > before ? '，已扣材料' : '，材料已退回') + prodNote(res), function () {
       runUndo(call('saveProject', Object.assign(payload(projById(pid), before), {})).then(mergeProject));
     });
     // 全部配色都做完了：問要不要把專案改成已完成
@@ -3876,7 +3954,7 @@ function grpQuick(pid, gid, mode) {
         if (!ok) return;
         var c2 = projById(pid), pl = payload(c2, savedMade(c2, g, PMBY[c2.id] || [])); pl.project.status = '已完成';
         loading(true);
-        call('saveProject', pl).then(function (r2) { mergeProject(r2); render(); refreshOverlay(); toast(r2.produced ? '已完成，作品也加入材料庫' : '已完成，已加入作品相簿'); })
+        call('saveProject', pl).then(function (r2) { mergeProject(r2); render(); refreshOverlay(); toast('已完成，已加入作品相簿' + prodNote(r2)); })
           .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
       });
     }, 400);
@@ -5602,7 +5680,7 @@ var ACT = {
       S.gifts = S.gifts.filter(function (x) { return x.id !== g.id; }).concat([g]); reindexProjects();
       var o = stack.filter(function (x) { return x.key === 'gift'; })[0]; if (o) o.el.touched = false;
       closeOverlay('gift'); GIFT_EDIT = null; render(); refreshOverlay();
-      if (!old) { toast('已記錄送禮'); return; }
+      if (!old) { toast('已記錄送禮' + prodNote(g)); return; }
       toastUndo('已更新送禮紀錄', function () {   // 改錯了可以復原
         runUndo(call('saveGift', Object.assign({}, old, { projectId: old.projectId })).then(function (r) { S.gifts = S.gifts.filter(function (x) { return x.id !== r.id; }).concat([r]); reindexProjects(); }), '已復原送禮紀錄');
       });
@@ -5624,7 +5702,7 @@ var ACT = {
   saveSale: function () {
     var payload = { projectId: pdId, date: $('#sa_date').value, qty: $('#sa_qty').value, price: $('#sa_price').value, note: $('#sa_note').value, groupId: $('#sa_grp') ? $('#sa_grp').value : '' };
     loading(true);
-    call('saveSale', payload).then(function (s) { S.sales.push(s); reindexProjects(); closeOverlay('sale'); toast('已加入販售紀錄'); render(); })
+    call('saveSale', payload).then(function (s) { S.sales.push(s); reindexProjects(); closeOverlay('sale'); toast('已加入販售紀錄' + prodNote(s)); render(); })
       .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
   },
   delSale: function (el) {
@@ -6374,7 +6452,7 @@ function fixBase(p, M) {
 
 /* 離線狀態列和待同步清單 */
 function shortTime(iso) { if (!iso) return ''; var d = new Date(iso); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
-var NEED_LOGIC = 14;   // 這版 APP 需要的後台程式版本
+var NEED_LOGIC = 15;   // 這版 APP 需要的後台程式版本
 function updateNetBar() {
   if (!API_MODE) return;
   var el = $('#netbar');
@@ -6456,7 +6534,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261221135142';
+var APP_BUILD = '20261223150558';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
