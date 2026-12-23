@@ -395,6 +395,9 @@ body.is-dragging img{-webkit-user-drag:none;pointer-events:none}
 .toast.undo>span{flex:1;min-width:0}
 .toast.undo button{flex-shrink:0;white-space:nowrap}
 .scrapbtn{color:var(--danger)}
+.photos.cwph{display:flex;margin:0;flex:0 0 auto}
+.photos.cwph .ph{width:44px;height:44px;min-height:0;margin:0;border-radius:10px;font-size:.7rem}
+.photos.cwph .ph .x{width:20px;height:20px;top:2px;right:2px}
 </style>
 
 </head>
@@ -487,8 +490,30 @@ function handle_(action, payload) {
   checkLock_(action, payload);
   var fn = ACTIONS[action];
   if (!fn) throw new Error('未知的動作：' + action);
-  if (READ_ONLY[action]) return fn(payload);
-  return Platform.withLock(function () { return fn(payload); });
+  TRASH_Q = [];
+  if (READ_ONLY[action]) { var r0 = fn(payload); flushTrash_(); return r0; }
+  return Platform.withLock(function () { var r = fn(payload); flushTrash_(); return r; });
+}
+
+/* 照片丟垃圾桶前先確認沒有別的地方在用（複製的材料會和原本的共用照片） */
+var TRASH_Q = [];
+function trashLater_(id) { if (id) TRASH_Q.push(String(id)); }
+function photoRefs_() {
+  var used = {};
+  function add(v) { parsePhotos_(v).forEach(function (id) { used[String(id)] = 1; }); }
+  ['Materials', 'Variants', 'Templates'].forEach(function (t) { Store.all(t).forEach(function (r) { add(r.photos); }); });
+  Store.all('Projects').forEach(function (r) {
+    add(r.photos);
+    try { var d = JSON.parse(r.design || '""'); (d && d.colorways || []).forEach(function (c) { add(c.photos); }); } catch (e) {}
+  });
+  Store.all('Categories').forEach(function (r) { if (r.photo) used[String(r.photo)] = 1; });
+  return used;
+}
+function flushTrash_() {
+  if (!TRASH_Q.length) return;
+  var q = TRASH_Q; TRASH_Q = [];
+  var used = photoRefs_(), done = {};
+  q.forEach(function (id) { if (!used[id] && !done[id]) { done[id] = 1; Platform.trashPhoto(id); } });
 }
 
 // 不需要排隊的動作：只讀資料，或只處理雲端硬碟裡的照片（照片可以同時上傳好幾張）
@@ -535,7 +560,7 @@ var ACTIONS = {
     (p.ids || []).slice(0, 80).forEach(function (id) { try { map[id] = Platform.copyPhoto(String(id)); } catch (e) {} });
     return { map: map };
   },
-  discardPhotos: function (p) { (p.ids || []).slice(0, 50).forEach(function (id) { Platform.trashPhoto(String(id)); }); return { ok: true }; },
+  discardPhotos: function (p) { (p.ids || []).slice(0, 50).forEach(function (id) { trashLater_(String(id)); }); return { ok: true }; },
   listTransactions: listTransactions_,
   syncInfo: function () { return { lastChange: Platform.lastChange() }; },
   stockMove: stockMove_,
@@ -851,7 +876,7 @@ function saveShopping_(p) {
 function trashRemovedPhotos_(oldJson, newJson) {
   var keep = {};
   parsePhotos_(newJson).forEach(function (id) { keep[id] = 1; });
-  parsePhotos_(oldJson).forEach(function (id) { if (!keep[id]) Platform.trashPhoto(id); });
+  parsePhotos_(oldJson).forEach(function (id) { if (!keep[id]) trashLater_(id); });
 }
 
 function parsePhotos_(v) {
@@ -873,10 +898,10 @@ function purgeMaterial_(p) {
   if (!m) throw new Error('找不到這筆材料');
   if (!m.deletedAt) throw new Error('請先把材料移到回收桶');
   Store.all('Variants').filter(function (v) { return v.materialId === m.id; }).forEach(function (v) {
-    parsePhotos_(v.photos).forEach(Platform.trashPhoto);
+    parsePhotos_(v.photos).forEach(trashLater_);
     Store.remove('Variants', v.id);
   });
-  parsePhotos_(m.photos).forEach(Platform.trashPhoto);
+  parsePhotos_(m.photos).forEach(trashLater_);
   Store.remove('Materials', m.id);
   return { id: m.id };
 }
@@ -895,7 +920,7 @@ function saveSimple_(table, p, fields) {
   var rec = old || { id: Platform.uuid(), sort: list.length, createdAt: now };
   var oldPhoto = old ? str_(old.photo) : '';
   fields.forEach(function (f) { rec[f] = str_(p[f]); });
-  if (oldPhoto && oldPhoto !== rec.photo) Platform.trashPhoto(oldPhoto);
+  if (oldPhoto && oldPhoto !== rec.photo) trashLater_(oldPhoto);
   rec.updatedAt = now;
   if (old) Store.update(table, rec); else Store.insert(table, rec);
   return rec;
@@ -910,7 +935,7 @@ function deleteSimple_(table, id) {
   }
   if (used) throw new Error('這個' + label + '還有 ' + used + ' 筆材料（含回收桶）使用中，請先把材料移到其他' + label + '再刪除');
   var rec = byId_(Store.all(table))[id];
-  if (rec && rec.photo) Platform.trashPhoto(rec.photo);
+  if (rec && rec.photo) trashLater_(rec.photo);
   Store.remove(table, id);
   return { id: id };
 }
@@ -1069,6 +1094,8 @@ function saveProject_(p) {
   if (p.restorePhotos) untrashPhotos_([pj.photos]);
   if (isNew) Store.insert('Projects', rec); else Store.update('Projects', rec);
   if (old) trashRemovedPhotos_(old.photos, rec.photos);
+  if (old) { var cwPh = function (d) { var out = []; try { var x = JSON.parse(d || '""'); (x && x.colorways || []).forEach(function (c) { out = out.concat(parsePhotos_(c.photos)); }); } catch (e) {} return JSON.stringify(out); };
+    trashRemovedPhotos_(cwPh(old.design), cwPh(rec.design)); }   // 配色照片換掉或刪掉
 
   // 3. 套用材料列與庫存差額
   var touched = [];
@@ -1203,7 +1230,7 @@ function purgeVariant_(p) {
   var v = byId_(Store.all('Variants'))[p.id];
   if (!v) return { id: p.id };
   if (!v.deletedAt) throw new Error('請先刪除這個顏色／規格');
-  parsePhotos_(v.photos).forEach(Platform.trashPhoto);
+  parsePhotos_(v.photos).forEach(trashLater_);
   Store.remove('Variants', v.id);
   return { id: v.id };
 }
@@ -1360,7 +1387,7 @@ function restoreTemplate_(p) {
 function purgeTemplate_(p) {
   var t = byId_(Store.all('Templates'))[p.id];
   if (!t) return { id: p.id };
-  parsePhotos_(t.photos).forEach(Platform.trashPhoto);
+  parsePhotos_(t.photos).forEach(trashLater_);
   Store.remove('Templates', t.id);
   return { id: t.id };
 }
@@ -1400,7 +1427,8 @@ function purgeProject_(p) {
   Store.all('ProjectMaterials').filter(function (r) { return r.projectId === pj.id; }).forEach(function (r) { Store.remove('ProjectMaterials', r.id); });
   Store.all('Sales').filter(function (s) { return s.projectId === pj.id; }).forEach(function (s) { Store.remove('Sales', s.id); });
   Store.all('Gifts').filter(function (s) { return s.projectId === pj.id; }).forEach(function (s) { Store.remove('Gifts', s.id); });
-  parsePhotos_(pj.photos).forEach(Platform.trashPhoto);
+  parsePhotos_(pj.photos).forEach(trashLater_);
+  try { var dz = JSON.parse(pj.design || '""'); (dz && dz.colorways || []).forEach(function (c) { parsePhotos_(c.photos).forEach(trashLater_); }); } catch (e) {}
   Store.remove('Projects', pj.id);
   return { id: pj.id };
 }
@@ -2955,7 +2983,7 @@ document.addEventListener('pointercancel', dragEnd);
 document.addEventListener('dragstart', function (e) { if (DR) e.preventDefault(); }, true);
 document.addEventListener('selectstart', function (e) { if (DR) e.preventDefault(); }, true);
 window.addEventListener('blur', function () { if (DR) dragEnd({ type: 'pointercancel' }); });   // 拖曳中切到別的視窗
-function photoList(scope) { return scope === 'c' ? VC.photos : scope === 't' ? TF.t.photos : scope === 'p' ? PF.p.photos : scope === 'm' ? F.m.photos : F.vs[Number(scope.slice(1))].photos; }
+function photoList(scope) { if (/^w\d+$/.test(scope)) { var cw = PF.design.colorways[Number(scope.slice(1))]; if (!Array.isArray(cw.photos)) cw.photos = []; return cw.photos; } return scope === 'c' ? VC.photos : scope === 't' ? TF.t.photos : scope === 'p' ? PF.p.photos : scope === 'm' ? F.m.photos : F.vs[Number(scope.slice(1))].photos; }
 
 async function saveEditor() {
   if (!String(F.m.name).trim()) { toast('請填寫材料名稱', true); return; }
@@ -3549,7 +3577,7 @@ async function saveProjectEditor() {
   if (!String(p.name).trim()) { toast('請填寫專案名稱', true); return; }
   loading(true);
   try {
-    await upAll([p.photos], p.name + '.jpg');
+    await upAll([p.photos].concat(PF.design.colorways.map(function (c) { return c.photos || []; })), p.name + '.jpg');
     var mats = projPayload();
     if (p.laborMode === 'hours' && (p.laborRate === '' || p.laborRate == null) && P.hourlyRate) p.laborRate = String(P.hourlyRate);
     var oldPj = null;
@@ -3561,7 +3589,7 @@ async function saveProjectEditor() {
     var res = await call('saveProject', { project: Object.assign({}, p, { id: PF.id }), materials: mats, baseUpdatedAt: PF.base, requestId: PF.req });
     // 後台沒有存到配色設定（通常是 Code.gs、Logic.gs 還沒更新）：明確提醒，不要讓資料默默不見
     if (p.design && res.project && !res.project.design) toast('後台沒有存到配色和規格設定，請把 Apps Script 的 Code.gs、Logic.gs 換成最新版、執行 setup，再部署新版本', true);
-    upUsed([p.photos]);
+    upUsed([p.photos].concat(PF.design.colorways.map(function (c) { return c.photos || []; })));
     mergeProject(res);
     closeOverlay('peditor');
     var msg = (res.project.status === '已完成' ? '已儲存，已加入作品相簿' : '已儲存') + prodNote(res);
@@ -3985,13 +4013,13 @@ function projGroupsHtml(p) {
     var sold = (SBY[p.id] || []).filter(function (x) { return x.groupId === g.id; }).reduce(function (s, x) { return s + (Number(x.qty) || 0); }, 0);
     var gift = (GBY[p.id] || []).filter(function (x) { return x.groupId === g.id; }).reduce(function (s, x) { return s + (Number(x.qty) || 0); }, 0);
     var cwx = cwOf(p, g), scr = cwx ? Number(cwx.scrap) || 0 : 0;
-    var l0 = rs[0], v0 = l0 ? varById(l0.variantId) : null, ph = (cwx && cwx.photo) || photosOf(p)[0] || (v0 ? photosOf(v0)[0] : '');   // 配色縮圖：配色自己的照片 → 作品照片 → 第一個材料
+    var l0 = rs[0], v0 = l0 ? varById(l0.variantId) : null, ph = (cwx && cwx.photos && cwx.photos[0]) || photosOf(p)[0] || (v0 ? photosOf(v0)[0] : '');   // 配色縮圖：配色自己的照片 → 作品照片 → 第一個材料
     var lock = p.deletedAt || p.status === '已取消' || p.status === '已完成';
     return '<div class="li" style="cursor:default;flex-wrap:wrap"><div class="mini">' + (ph ? img(ph, 120) : ic('palette')) + '</div><div class="grow"><b>' + esc(grpLabel(t, g)) + '</b>' +
       '<div class="tiny muted">已做 <b style="color:' + (made >= n ? 'var(--ok)' : 'var(--text)') + '">' + fmt(made) + '</b> / ' + fmt(n) + ' 件' + (sold ? '・賣 ' + fmt(sold) : '') + (gift ? '・送 ' + fmt(gift) : '') + (sold || gift ? '・剩 ' + fmt(made - sold - gift) : '') + (scr ? '・<span style="color:var(--danger)">作廢 ' + fmt(scr) + '</span>' : '') + '</div>' +
       '<div class="pbar"><i style="width:' + (n ? Math.min(100, made / n * 100) : 0) + '%"></i></div></div>' +
-      (lock || !rs.length ? '' : '<span class="row" style="gap:6px">' + (made > 0 ? '<button class="btn ghost sm" data-act="grpQuick" data-g="' + esc(g.id) + '" data-v="-1" aria-label="少一件">－1</button>' : '') +
-        '<button class="btn ghost sm scrapbtn" data-act="grpQuick" data-g="' + esc(g.id) + '" data-v="scrap">作廢</button>' +
+      (lock || !rs.length ? '' : '<span class="row" style="gap:6px">' + (made > 0 ? '<button class="btn sm" data-act="grpQuick" data-g="' + esc(g.id) + '" data-v="-1" aria-label="少一件">－1</button>' : '') +
+        '<button class="btn sm scrapbtn" data-act="grpQuick" data-g="' + esc(g.id) + '" data-v="scrap">作廢</button>' +
         (made < n ? '<button class="btn sm" data-act="grpQuick" data-g="' + esc(g.id) + '" data-v="1">＋1 件</button><button class="btn sm primary" data-act="grpQuick" data-g="' + esc(g.id) + '" data-v="all">全部做完</button>'
           : '<span class="small" style="color:var(--ok)">' + ic('check') + ' 做完了</span>') + '</span>') + '</div>';
   }).join('') + '</div></div>';
@@ -4064,17 +4092,19 @@ function grpScrap(pid, gid) {
   var p = projById(pid), all = PMBY[p.id] || [], g = jsonArr(p.groups).filter(function (x) { return x.id === gid; })[0];
   if (!g || !all.some(function (r) { return r.groupId === gid; })) { toast('這組還沒有材料，請按「編輯」確認', true); return; }
   var n = Number(g.qty) || 0, made = savedMade(p, g, all), label = grpLabel(projDesignT(p), g);
-  var pick = made > 0 ? pickDlg({ title: '「' + label + '」作廢一件', body: '這一件的材料算已經用掉，不會加回庫存。',
-    options: [{ v: 'new', t: '做到一半壞了', s: '還沒算進已做，已做件數不變（' + fmt(made) + ' / ' + fmt(n) + '）' },
-              { v: 'made', t: '已經算在「已做」裡的那件', s: '已做 ' + fmt(made) + ' → ' + fmt(made - 1) + ' 件' }] }) : Promise.resolve('new');
-  pick.then(function (ch) {
-    if (!ch) return;
-    var items = scrapItems(p, g, ch === 'made' ? made - 1 : Math.min(made, n - 1));
+  // 原因：做到一半壞了，或「其他」自己打字（會記在庫存紀錄裡）
+  pickDlg({ title: '「' + label + '」作廢一件', body: '這一件的材料算已經用掉，不會加回庫存；已做件數不變（' + fmt(made) + ' / ' + fmt(n) + '）。',
+    options: [{ v: 'half', t: '做到一半壞了' }, { v: 'other', t: '其他', s: '自己打原因' }] }).then(function (ch) {
+    if (ch !== 'other') return ch ? '做到一半壞了' : null;
+    return formDialog({ title: '作廢原因', ok: '作廢', fields: [{ key: 'why', label: '原因', placeholder: '例如：顏色配錯、尺寸不對' }] }).then(function (o) { return o ? (o.why.trim() || '其他') : null; });
+  }).then(function (why) {
+    if (!why) return;
+    var items = scrapItems(p, g, Math.min(made, n - 1));
     if (!items.length) { toast('找不到這組的材料', true); return; }
     var cost = r4(items.reduce(function (s, x) { var v = varById(x.variantId); return s + x.qty * (v ? Number(v.unitCost) || 0 : 0); }, 0));
-    var d = ch === 'made' ? -1 : 0;
+    var d = 0;
     loading(true);
-    call('projectQuick', { projectId: pid, groupId: gid, delta: d, scrap: items, scrapN: 1, scrapCost: cost, scrapLabel: label, requestId: uid() }).then(function (res) {
+    call('projectQuick', { projectId: pid, groupId: gid, delta: d, scrap: items, scrapN: 1, scrapCost: cost, scrapLabel: label + '（' + why + '）', requestId: uid() }).then(function (res) {
       mergeProject(res); render(); refreshOverlay();
       var p2 = projById(pid), g2 = jsonArr(p2.groups).filter(function (x) { return x.id === gid; })[0] || g, m2 = savedMade(p2, g2, PMBY[pid] || []);
       toastUndo('「' + label + '」作廢 1 件，材料算已用掉（' + (d ? '已做改成 ' : '還是 ') + fmt(m2) + ' / ' + fmt(n) + ' 件）' + prodNote(res), function () {
@@ -4180,6 +4210,13 @@ function designPartsHtml(kind) {
   t.parts.forEach(function (pt, pi) { if ((pt.kind || '') === kind && visFor(pt, cw)) list.push([pt, pi]); });
   return '<div data-sl="parts:' + kind + '">' + list.map(function (x) { return designPartHtml(x[0], x[1], list.length > 1); }).join('') + '</div>';
 }
+/* 配色照片：一個配色一張，用在專案頁的配色縮圖（沒放就用作品照片） */
+function cwPhotoHtml(cw, ci) {
+  var l = cw.photos || [], sc = 'w' + ci, ph = l[0];
+  if (ph) { var up = String(ph).indexOf('data:') === 0 && UPL.jobs[ph];
+    return '<div class="photos cwph" data-scope="' + sc + '"><div class="ph' + (up ? ' up' : '') + '"' + (up ? ' data-u="' + upKey(ph) + '"' : '') + '>' + img(ph, 120) + '<button class="x" data-act="rmPhoto" data-scope="' + sc + '" data-i="0" aria-label="刪除配色照片">' + ic('x') + '</button></div></div>'; }
+  return '<div class="photos cwph" data-scope="' + sc + '"><label class="ph add" title="配色照片">' + ic('camera') + '<input type="file" accept="image/*" hidden data-photo="' + sc + '"></label></div>';
+}
 function designTabsHtml() {
   var t = TF.t, ci = Math.min(TF.cw, t.colorways.length - 1), cw = t.colorways[ci];
   return '<div class="tabs">' + t.colorways.map(function (c, i) {
@@ -4187,6 +4224,7 @@ function designTabsHtml() {
     }).join('') + '<button data-act="teNewCw" title="新增配色">' + ic('plus') + '</button></div>' +
     '<div class="row" style="margin-bottom:6px"><input class="inp grow" data-tc="' + ci + '" value="' + esc(cw.name) + '" placeholder="配色名稱">' +
       (TF.proj ? '<span class="small">做</span><input class="inp" type="number" min="0" step="1" inputmode="numeric" style="width:72px" data-tcn="' + ci + '" value="' + esc(cw.count) + '"><span class="small">件</span>' : '') +
+      (TF.proj ? cwPhotoHtml(cw, ci) : '') +
       (t.colorways.length > 1 ? '<button class="btn ghost sm" data-act="teRmCw" data-i="' + ci + '">' + ic('trash') + '</button>' : '') + '</div>' +
     '<p class="tiny muted" style="margin:0 0 8px">' + (ci === 0 ? '下面填的是每 1 件的用量，每個配色共用。' : '點顏色可以換色；在這個配色改用量，只會影響這個配色。') + '</p>';
 }
@@ -5023,26 +5061,14 @@ var ACT = {
     var u = el.getAttribute('data-u');
     setPref('units', (P.units || []).filter(function (x) { return x !== u; })); refreshOverlay('units');
   },
-  copyMat: async function (el) {
-    var mid = el.getAttribute('data-id'), m = matById(mid), ids = [];
-    var all = photosOf(m).slice(); varsOf(mid).forEach(function (v) { all = all.concat(photosOf(v)); });
-    all.forEach(function (id) { if (id && String(id).indexOf('data:') !== 0 && ids.indexOf(id) < 0) ids.push(id); });
-    var map = null;
-    if (ids.length && !S.offline) {
-      loading(true);
-      try { map = (await call('copyPhotos', { ids: ids })).map || {}; } catch (e) { map = null; }
-      loading(false);
-    }
+  copyMat: function (el) {
+    // 複製的材料和原本的共用同一份照片（不用在雲端硬碟再複製一次，比較快）；之後刪掉其中一個，另一個的照片也不會不見
+    var mid = el.getAttribute('data-id'), m = matById(mid);
     openEditor(mid, { copy: true });
-    var n = 0;
-    if (map) {
-      // 照片也複製一份新的；沒儲存就關掉的話，這些複製的照片會自動丟到垃圾桶
-      var conv = function (list) { return list.map(function (id) { return map[id]; }).filter(function (x) { if (x) { UPL.fresh[x] = 1; n++; } return !!x; }); };
-      F.m.photos = conv(photosOf(m));
-      varsOf(mid).forEach(function (v, i) { if (F.vs[i]) F.vs[i].photos = conv(photosOf(v)); });
-      refreshOverlay('editor'); setSnap('editor');
-    }
-    toast(ids.length && !map ? '已複製設定和所有顏色（照片沒有複製：' + (S.offline ? '離線中' : '後台要先更新') + '）' : '已複製設定、所有顏色' + (n ? '和照片' : '') + '，改好名稱後按「儲存」');
+    F.m.photos = photosOf(m).slice();
+    varsOf(mid).forEach(function (v, i) { if (F.vs[i]) F.vs[i].photos = photosOf(v).slice(); });
+    refreshOverlay('editor'); setSnap('editor');
+    toast('已複製設定、所有顏色和照片，改好名稱後按「儲存」');
     setTimeout(function () { var n = document.querySelector('[data-bind="m.name"]'); if (n) { n.focus(); n.select(); } }, 80);
   },
   catTab: function (el) {
@@ -5169,7 +5195,7 @@ var ACT = {
         F.multi = true; renumber(); refreshOverlay('editor'); toast('已加入 ' + lines.length + ' 個規格');
       });
   },
-  rmPhoto: function (el) { var sc = el.getAttribute('data-scope'); photoList(sc).splice(Number(el.getAttribute('data-i')), 1); if (sc === 'c') VC.dirty = true; refreshOverlay(sc === 'c' ? 'var' : sc === 't' ? 'teditor' : sc === 'p' ? 'peditor' : 'editor'); },
+  rmPhoto: function (el) { var sc = el.getAttribute('data-scope'); photoList(sc).splice(Number(el.getAttribute('data-i')), 1); if (sc === 'c') VC.dirty = true; refreshOverlay(sc === 'c' ? 'var' : sc === 't' ? 'teditor' : sc === 'p' || /^w\d+$/.test(sc) ? 'peditor' : 'editor'); },
   softDelete: function (el) {
     var id = el.getAttribute('data-id'), m = matById(id);
     ask({ title: '移到回收桶？', body: '「' + m.name + '」會移到回收桶，7 天內可以移回。', ok: '移到回收桶', danger: true }).then(function (ok) {
@@ -6191,7 +6217,7 @@ function upStart(d, name) {
   UPL.jobs[d] = job;
   job.then(function (id) {
     photoCache[id] = d; UPL.fresh[id] = 1;
-    [F && F.m && F.m.photos].concat(F && F.vs ? F.vs.map(function (v) { return v.photos; }) : [], [PF && PF.p && PF.p.photos, TF && TF.t && TF.t.photos, VC && VC.photos]).forEach(function (l) {
+    [F && F.m && F.m.photos].concat(F && F.vs ? F.vs.map(function (v) { return v.photos; }) : [], [PF && PF.p && PF.p.photos, TF && TF.t && TF.t.photos, VC && VC.photos], PF && PF.design && PF.design.colorways ? PF.design.colorways.map(function (c) { return c.photos; }) : []).forEach(function (l) {
       if (Array.isArray(l)) for (var i = 0; i < l.length; i++) if (l[i] === d) l[i] = id;
     });
     document.querySelectorAll('[data-u="' + upKey(d) + '"]').forEach(function (el) { el.classList.remove('up'); });
@@ -6230,15 +6256,16 @@ function upDiscard() {
 
 /* 照片：選檔案或拖曳都走這裡 */
 function addPhotos(scope, fileList) {
-  if (!(scope === 'c' ? VC : scope === 't' ? TF : scope === 'p' ? PF : F)) return;
+  var cwp = /^w\d+$/.test(scope);
+  if (!(cwp ? PF && PF.design : scope === 'c' ? VC : scope === 't' ? TF : scope === 'p' ? PF : F)) return;
   var all = Array.prototype.filter.call(fileList || [], function (f) { return /^image\//.test(f.type); });
   if (!all.length) { toast('請拖曳照片檔（jpg、png 等）', true); return; }
-  var list = photoList(scope), files = all.slice(0, Math.max(0, 5 - list.length)), ovk = scope === 'c' ? 'var' : scope === 't' ? 'teditor' : scope === 'p' ? 'peditor' : 'editor';
-  if (all.length > files.length) toast('照片最多 5 張，多的已略過');
+  var lim = cwp ? 1 : 5, list = photoList(scope), files = all.slice(0, Math.max(0, lim - list.length)), ovk = scope === 'c' ? 'var' : scope === 't' ? 'teditor' : scope === 'p' || cwp ? 'peditor' : 'editor';
+  if (all.length > files.length) toast(cwp ? '配色照片 1 張就好，多的已略過' : '照片最多 5 張，多的已略過');
   if (!files.length) return;
   loading(true);
   if (scope === 'c') { VC.dirty = true; VC.slideTo = 'last'; }
-  var nm = ((scope === 'c' ? (MBY[varById(VC.id).materialId] || {}).name : scope === 't' ? TF.t.name : scope === 'p' ? PF.p.name : F.m.name) || 'photo') + '.jpg';
+  var nm = ((cwp ? PF.p.name : scope === 'c' ? (MBY[varById(VC.id).materialId] || {}).name : scope === 't' ? TF.t.name : scope === 'p' ? PF.p.name : F.m.name) || 'photo') + '.jpg';
   Promise.all(files.map(resizeImage)).then(function (urls) { urls.forEach(function (u) { list.push(u); upStart(u, nm); }); refreshOverlay(ovk); })
     .catch(function (err) { toast(errMsg(err), true); }).then(function () { loading(false); });
 }
@@ -6661,7 +6688,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261223153440';
+var APP_BUILD = '20261223155102';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
