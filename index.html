@@ -401,6 +401,10 @@ body.is-dragging img{-webkit-user-drag:none;pointer-events:none}
 .helptab{width:100%;border-collapse:collapse;font-size:.88rem}
 .helptab th{font-weight:500;color:var(--muted);text-align:left;padding:4px 4px 6px;font-size:.8rem}
 .helptab td{padding:7px 4px;border-top:1px solid var(--line);vertical-align:top}
+.dvtools.off{position:static}
+.pinbtn{width:34px;height:34px;opacity:.55}
+.pinbtn.on{opacity:1;color:var(--primary);background:color-mix(in srgb,var(--primary) 14%,transparent)}
+.pinbtn svg{width:18px;height:18px}
 </style>
 
 </head>
@@ -553,7 +557,13 @@ var ACTIONS = {
   reorderLocations: function (p) { return reorder_('Locations', p.ids); },
   uploadPhoto: function (p) {
     if (!/^data:image\/(jpeg|png|webp);base64,/.test(p.dataUrl || '')) throw new Error('照片格式不正確');
-    return { id: Platform.savePhoto(p.dataUrl, str_(p.name) || 'photo.jpg') };
+    // 同一張照片（同一個檔案）之前上傳過：直接用原本那張，雲端硬碟不會多存一份
+    var h = /^[0-9a-f]{16,64}$/.test(str_(p.hash)) ? str_(p.hash) : '';
+    var same = h && Platform.findPhoto ? Platform.findPhoto(h) : '';
+    if (same) return { id: same, same: true };
+    var id = Platform.savePhoto(p.dataUrl, str_(p.name) || 'photo.jpg');
+    if (h && Platform.rememberPhoto) Platform.rememberPhoto(h, id);
+    return { id: id };
   },
   photoData: function (p) { return { dataUrl: Platform.photoData(p.id) }; },
   // 上傳了但最後沒有儲存的照片：丟到垃圾桶（只會處理照片資料夾裡的檔案）
@@ -1672,6 +1682,7 @@ var IC = {
   chart: '<path d="M4 20h16"/><rect class="f" x="5.5" y="11" width="3.5" height="7" rx="1"/><rect class="f" x="10.3" y="6" width="3.5" height="12" rx="1"/><rect class="f" x="15" y="13.5" width="3.5" height="4.5" rx="1"/><rect x="5.5" y="11" width="3.5" height="7" rx="1"/><rect x="10.3" y="6" width="3.5" height="12" rx="1"/><rect x="15" y="13.5" width="3.5" height="4.5" rx="1"/>',
   alert: '<path class="f" d="M10.3 4.5a2 2 0 0 1 3.4 0l7.4 12.8a2 2 0 0 1-1.7 3H4.6a2 2 0 0 1-1.7-3z"/><path d="M10.3 4.5a2 2 0 0 1 3.4 0l7.4 12.8a2 2 0 0 1-1.7 3H4.6a2 2 0 0 1-1.7-3z"/><path d="M12 9.5v4.5M12 17v.3"/>',
   yarn: '<circle class="f" cx="12" cy="11.2" r="7.4"/><circle cx="12" cy="11.2" r="7.4"/><path d="M5.6 7.6c4-.9 8.9.4 12.1 4.4M4.7 12.3c4.2-.6 8.6 1.2 11.1 5.3M9.6 4.2c2.9 1.8 5.4 5.4 6.2 10.4M12 18.6c-.4 1.6.6 2.4 2.2 2.2 1.3-.2 2.3.4 2.8 1"/>',
+  tack: '<path class="f" d="M9 3.5h6l-1 5.5 3.5 3.5v1.5h-11V12.5L10 9z"/><path d="M9 3.5h6l-1 5.5 3.5 3.5v1.5h-11V12.5L10 9zM12 14v6.5"/>',
   pin: '<path class="f" d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
   clipboard: '<rect class="f" x="5" y="4.6" width="14" height="16" rx="2.6"/><rect x="5" y="4.6" width="14" height="16" rx="2.6"/><path d="M9.2 4.6V3.4h5.6v1.2M8.6 10h6.8M8.6 13.4h6.8M8.6 16.8h4"/>',
   image: '<rect class="f" x="3.5" y="5" width="17" height="14" rx="2.5"/><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 15.5l-5-5-8.5 8.5"/>',
@@ -2753,7 +2764,8 @@ document.addEventListener('scroll', function (e) {
 function renderEditor() {
   var m = F.m, v0 = F.vs[0];
   var unitList = unitDatalist('unitList');
-  var html = head(F.id ? '編輯材料' : F.copyOf ? '複製材料' : '完整新增') + unitList +
+  var pinOn = P.edPin !== false;   // 圖釘放在標題旁邊，跟「鎖定排序」分開，不會搞混
+  var html = head(F.id ? '編輯材料' : F.copyOf ? '複製材料' : '完整新增', '<span class="grow"></span><button class="icon-btn pinbtn' + (pinOn ? ' on' : '') + '" data-act="edPin" title="' + (pinOn ? '工具列已釘在上面，按一下取消' : '把工具列釘在上面') + '" aria-label="把工具列釘在上面" aria-pressed="' + pinOn + '">' + ic('tack') + '</button>') + unitList +
     fld('材料名稱', inp('m.name', m.name), true) +
     '<div class="cols2">' +
       fld('分類', '<select class="inp" data-bind="m.categoryId">' + opt(S.cats, m.categoryId, '（未分類）') + '</select>') +
@@ -2796,10 +2808,11 @@ function renderEditor() {
       }).join('') + '</div>' +
       '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn primary sm" data-act="sortDone">' + ic('check') + ' 完成排序</button></div>';
   } else {
-    html += '<div class="row wrap" style="margin-bottom:10px"><button class="btn sm" data-act="addVar">' + ic('plus') + ' 新增一個規格</button><button class="btn sm" data-act="batchVar">' + ic('clipboard') + ' 批次新增規格</button>' +
-      (F.vs.length > 1 ? lockBtn() : '') + '</div><div class="row wrap" style="margin-bottom:10px">' +
-      '<label class="row small"><input type="checkbox" data-act="toggleAutoCode"' + (F.autoCode ? ' checked' : '') + '> 編號依順序自動排列（01、02…）</label></div>' +
-      (F.vs.length > 3 ? '<div class="dvtools">' + vSearch('vq', F.vq, '搜尋這個材料的顏色、編號…') + '</div>' : '');   // 搜尋欄往下捲時黏在上面
+    // 新增規格、批次新增、搜尋：可以釘在上面（往下捲時一直看得到），按圖釘切換
+    html += '<div class="row wrap" style="margin-bottom:8px"><label class="row small"><input type="checkbox" data-act="toggleAutoCode"' + (F.autoCode ? ' checked' : '') + '> 編號依順序自動排列（01、02…）</label></div>' +
+      '<div class="' + (pinOn ? 'dvtools' : 'dvtools off') + '"><div class="row" style="gap:6px;margin-bottom:8px;flex-wrap:nowrap"><button class="btn sm" data-act="addVar">' + ic('plus') + ' 新增規格</button><button class="btn sm" data-act="batchVar">' + ic('clipboard') + ' 批次新增</button>' +
+      (F.vs.length > 1 ? lockBtn() : '') + '</div>' +
+      (F.vs.length > 3 ? vSearch('vq', F.vq, '搜尋這個材料的顏色、編號…') : '') + '</div>';
     html += '<div data-sl="vars">' + F.vs.map(function (v, i) {
       var tp = photosOf(v)[0], hide = F.vq && (v.name || v.code || v.color) && !vHit(v, F.vq);
       return '<div class="vrow dri" data-i="' + i + '" data-vi="' + i + '"' + (hide ? ' style="display:none"' : '') + '><div class="vh">' + (F.vs.length > 1 ? dh('var') : '') + (tp ? '<span class="vthumb">' + img(tp, 120) + '</span>' : '') +
@@ -2905,7 +2918,7 @@ function dvApplyOrder(sl, order) {
 /* 排序鎖定：鎖上時不顯示 ⠿，就不會不小心拖到 */
 var DRAGLOCK = (function () { try { return localStorage.getItem('ml_draglock') === '1'; } catch (e) { return false; } })();
 function dh(kind) { return DRAGLOCK ? '' : '<span class="handle" data-drag="' + kind + '" title="按住上下拖曳">⠿</span>'; }
-function lockBtn() { return '<button class="btn ghost sm" data-act="dragLock" title="' + (DRAGLOCK ? '解除鎖定，可以拖曳排序' : '鎖定排序，避免不小心拖到') + '">' + ic(DRAGLOCK ? 'lock' : 'unlock') + (DRAGLOCK ? ' 排序已鎖定' : ' 鎖定排序') + '</button>'; }
+function lockBtn(mini) { return '<button class="btn ghost sm" data-act="dragLock" title="' + (DRAGLOCK ? '解除鎖定，可以拖曳排序' : '鎖定排序，避免不小心拖到') + '" aria-label="' + (DRAGLOCK ? '排序已鎖定' : '鎖定排序') + '">' + ic(DRAGLOCK ? 'lock' : 'unlock') + (mini ? (DRAGLOCK ? ' 已鎖' : ' 鎖定') : (DRAGLOCK ? ' 排序已鎖定' : ' 鎖定排序')) + '</button>'; }
 document.addEventListener('pointerdown', function (e) {
   var h = e.target.closest('[data-drag]'); if (!h) return;
   syncTF(e.target);
@@ -5180,6 +5193,7 @@ var ACT = {
     if (!el.checked && F.vs.length > 1) { el.checked = true; toast('請先刪除多餘的規格，只留一個', true); return; }
     F.multi = el.checked; refreshOverlay('editor');
   },
+  edPin: function () { var on = P.edPin === false; setPref('edPin', on); refreshOverlay('editor'); toast(on ? '新增規格和搜尋已釘在上面，往下捲也看得到' : '已取消釘選，工具列會跟著捲走'); },
   addVar: function () {
     var v = blankVar(); v.purchaseDate = new Date().toISOString().slice(0, 10); F.vs.push(v); renumber(); refreshOverlay('editor');
     var rows = document.querySelectorAll('.overlay .vrow'), last = rows[rows.length - 1];
@@ -6236,7 +6250,16 @@ document.addEventListener('change', function (e) {
 });
 
 /* 照片背景上傳：選好照片就先開始上傳（同時 3 張），按儲存時只要等還沒傳完的 */
-var UPL = { jobs: {}, keys: {}, n: 0, active: 0, wait: [], fresh: {} };
+var UPL = { jobs: {}, keys: {}, n: 0, active: 0, wait: [], fresh: {}, hash: {} };
+/* 照片檔案的指紋（同一個檔案每次都一樣），用來認出重複上傳的照片 */
+function fileHash(file) {
+  try {
+    if (!(window.crypto && crypto.subtle && file.arrayBuffer)) return Promise.resolve('');
+    return file.arrayBuffer().then(function (b) { return crypto.subtle.digest('SHA-256', b); }).then(function (d) {
+      return Array.prototype.map.call(new Uint8Array(d), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('').slice(0, 40);
+    }).catch(function () { return ''; });
+  } catch (e) { return Promise.resolve(''); }
+}
 function upKey(d) { return UPL.keys[d] || (UPL.keys[d] = 'u' + (++UPL.n)); }
 function editorOpen() { return stack.some(function (o) { return o.key === 'editor' || o.key === 'peditor' || o.key === 'teditor' || o.key === 'var'; }); }
 function upStart(d, name) {
@@ -6259,7 +6282,7 @@ function upStart(d, name) {
 function upPump() {
   while (UPL.active < 3 && UPL.wait.length) (function (j) {
     UPL.active++;
-    call('uploadPhoto', { dataUrl: j.d, name: j.n }).then(function (r) { j.res(r.id); }, j.rej)
+    (UPL.hash[j.d] || Promise.resolve('')).then(function (h) { return call('uploadPhoto', { dataUrl: j.d, name: j.n, hash: h || '' }); }).then(function (r) { j.res(r.id); }, j.rej)
       .then(function () { UPL.active--; upPump(); });
   })(UPL.wait.shift());
 }
@@ -6294,7 +6317,7 @@ function addPhotos(scope, fileList) {
   loading(true);
   if (scope === 'c') { VC.dirty = true; VC.slideTo = 'last'; }
   var nm = ((cwp ? PF.p.name : scope === 'c' ? (MBY[varById(VC.id).materialId] || {}).name : scope === 't' ? TF.t.name : scope === 'p' ? PF.p.name : F.m.name) || 'photo') + '.jpg';
-  Promise.all(files.map(resizeImage)).then(function (urls) { urls.forEach(function (u) { list.push(u); upStart(u, nm); }); refreshOverlay(ovk); })
+  Promise.all(files.map(resizeImage)).then(function (urls) { urls.forEach(function (u, i) { UPL.hash[u] = fileHash(files[i]); list.push(u); upStart(u, nm); }); refreshOverlay(ovk); })
     .catch(function (err) { toast(errMsg(err), true); }).then(function () { loading(false); });
 }
 function addCatPhoto(file) {
@@ -6429,7 +6452,7 @@ function flushQueue() {
     return pr.then(function () {
       var p0 = fixBase(rewrite(it.payload, M), M);
       var prep = it.action === 'uploadPhoto' && p0.localPhoto
-        ? kvGet('ph:' + p0.localPhoto).then(function (d) { if (!d) throw new Error('找不到這張照片的暫存，請重新上傳'); return { dataUrl: d, name: p0.name }; })
+        ? kvGet('ph:' + p0.localPhoto).then(function (d) { if (!d) throw new Error('找不到這張照片的暫存，請重新上傳'); return { dataUrl: d, name: p0.name, hash: p0.hash || '' }; })
         : Promise.resolve(p0);
       return prep.then(function (p) {
         return callRaw(it.action, Object.assign({}, p, TOKEN ? { __t: TOKEN } : {})).then(function (res) {
@@ -6591,7 +6614,7 @@ function offlineCall(action, payload) {
     var res = offRun(action, payload);
     if (!OFF_READ[action]) {
       var p = JSON.parse(JSON.stringify(payload || {}));
-      if (action === 'uploadPhoto') p = { localPhoto: res.id, name: p.name };
+      if (action === 'uploadPhoto') p = { localPhoto: res.id, name: p.name, hash: p.hash || '' };
       var q = queue();
       if (action === 'savePrefs') q = q.filter(function (x) { return x.action !== 'savePrefs'; });
       q.push({ id: (payload && payload.requestId) || uid(), action: action, payload: p, localRes: res, desc: offDesc(action, payload || {}), at: new Date().toISOString() });
@@ -6716,7 +6739,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261223155737';
+var APP_BUILD = '20261223162716';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
