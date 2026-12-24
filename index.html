@@ -405,6 +405,8 @@ body.is-dragging img{-webkit-user-drag:none;pointer-events:none}
 .pinbtn{width:34px;height:34px;opacity:.55}
 .pinbtn.on{opacity:1;color:var(--primary);background:color-mix(in srgb,var(--primary) 14%,transparent)}
 .pinbtn svg{width:18px;height:18px}
+.qfdel{width:28px;height:28px;min-width:28px;margin-left:2px;color:var(--muted);background:none}
+.qfdel svg{width:16px;height:16px}
 </style>
 
 </head>
@@ -611,6 +613,7 @@ var ACTIONS = {
   restoreTemplate: restoreTemplate_,
   purgeTemplate: purgeTemplate_,
   restoreVariant: restoreVariant_,
+  deleteVariants: deleteVariants_,
   purgeVariant: purgeVariant_,
   restoreRow: restoreRow_,
   undoStock: undoStock_,
@@ -1215,7 +1218,7 @@ function setQuantities_(p) {
 /* ---------- 回收桶、復原上一步 ---------- */
 var TRASH_DAYS = 7;
 // 後台程式版本：APP 會檢查，太舊時提醒更新 Logic.gs
-var LOGIC_VERSION = 16;
+var LOGIC_VERSION = 17;
 function untrashPhotos_(list) {
   if (!Platform.untrashPhoto) return;
   (list || []).forEach(function (x) { parsePhotos_(x).forEach(function (id) { Platform.untrashPhoto(String(id)); }); });
@@ -1224,6 +1227,20 @@ function reviveVariant_(v, m, requestId) {
   v.deletedAt = ''; v.updatedAt = Platform.now();
   Store.update('Variants', v);
   if (Number(v.quantity)) addTx_('盤點調整', m, v, Number(v.quantity), '移回顏色／規格', requestId);
+}
+/* 快速刪除顏色：移到回收桶（跟編輯材料時刪掉顏色一樣，7 天內可以移回） */
+function deleteVariants_(p) {
+  var ids = Array.isArray(p.ids) ? p.ids : [], now = Platform.now(), vs = byId_(Store.all('Variants')), mid = '';
+  ids.forEach(function (id) {
+    var v = vs[id]; if (!v || v.deletedAt) return;
+    var m = byId_(Store.all('Materials'))[v.materialId]; if (!m) return;
+    mid = m.id;
+    v.deletedAt = now; v.updatedAt = now; Store.update('Variants', v);
+    if (Number(v.quantity)) addTx_('盤點調整', m, v, -Number(v.quantity), '移除規格', p.requestId);
+  });
+  if (!mid) throw new Error('找不到這個顏色，請重新整理');
+  var mm = byId_(Store.all('Materials'))[mid]; mm.updatedAt = now; Store.update('Materials', mm);
+  return materialResult_(mid);
 }
 function restoreVariant_(p) {
   var v = byId_(Store.all('Variants'))[p.id];
@@ -2560,7 +2577,8 @@ function renderDetail() {
           '<div class="grow"><div style="font-weight:600">' + esc(vLabel(v) || (vs.length > 1 ? '（未命名規格）' : m.name)) + '</div>' +
           (function () { var t = [v.unitCost !== '' && !qf && vShow('price') ? '單價 ' + (vShow('pconv') ? costText(v, m) : money(v.unitCost) + '／' + esc(unitOf(v, m) || '單位')) : '', v.purchaseDate && vShow('date') ? '購於 ' + v.purchaseDate : '', vl && vShow('loc') ? '' + ic('pin') + ' ' + vl.name : ''].filter(Boolean).join(' · '); return t ? '<div class="tiny muted">' + t + '</div>' : ''; })() + '</div>' +
           (qf ? '<div class="qfbox">' + '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qfc="' + v.id + '" value="' + esc(S.qfv && S.qfv['c:' + v.id] !== undefined ? S.qfv['c:' + v.id] : v.unitCost) + '" placeholder="0">' + '<span class="small">元/' + esc(unitOf(v, m)) + '</span>' +
-              '<span style="width:6px"></span>' + '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qf="' + v.id + '" value="' + esc(S.qfv && S.qfv[v.id] !== undefined ? S.qfv[v.id] : v.quantity) + '">' + '<span class="small">' + esc(unitOf(v, m)) + '</span></div>'
+              '<span style="width:6px"></span>' + '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qf="' + v.id + '" value="' + esc(S.qfv && S.qfv[v.id] !== undefined ? S.qfv[v.id] : v.quantity) + '">' + '<span class="small">' + esc(unitOf(v, m)) + '</span>' +
+              (vs.length > 1 ? '<button class="icon-btn qfdel" data-act="qfDel" data-id="' + v.id + '" aria-label="刪除這個顏色" title="刪除這個顏色（可以按復原）">' + ic('trash') + '</button>' : '') + '</div>'
             : '<div style="text-align:right">' + (vShow('qconv') ? qtyHtml(v, m) : fmt(v.quantity) + ' ' + esc(unitOf(v, m))) + (isLow(v) ? '<br><span class="badge low">低庫存</span>' : '') + '</div>' + (vs.length > 1 ? '<span class="muted">›</span>' : '')) + '</div>';
       }).join('') + '</div></div>' +
     '<div class="row wrap actbar" style="justify-content:space-between">' +
@@ -5149,6 +5167,17 @@ var ACT = {
   vcSpec: function () { VC.showSpec = true; refreshOverlay('var'); var x = $('.overlay [data-vc="spec"]'); if (x) x.focus(); },
   vcSave: function () { saveVarCard(); },
   qfOn: function () { S.qfill = detailId; S.qfv = {}; refreshOverlay(); },
+  qfDel: function (el) {
+    // 快速刪除：直接移到回收桶，不用再確認；按錯了可以按「復原」
+    var id = el.getAttribute('data-id'), v = varById(id); if (!v) return;
+    var lab = vLabel(v) || '這個顏色';
+    loading(true);
+    call('deleteVariants', { ids: [id], requestId: uid() }).then(function (r) {
+      if (S.qfv) { delete S.qfv[id]; delete S.qfv['c:' + id]; }
+      mergeMaterial(r); render(); refreshOverlay();
+      toastUndo('已刪除「' + lab + '」（在回收桶）', function () { runUndo(call('restoreVariant', { id: id, requestId: uid() }).then(function (r2) { mergeMaterial(r2); }), '已移回「' + lab + '」'); });
+    }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+  },
   qfOff: function () { S.qfill = ''; S.qfv = {}; refreshOverlay(); },
   qfSave: function () {
     var items = qfPending();
@@ -6556,7 +6585,7 @@ var OFF_READ = { listTransactions: 1, listBatches: 1 };
 var OFF_LABEL = { saveMaterial: '儲存材料', deleteMaterial: '刪除材料', restoreMaterial: '還原材料', purgeMaterial: '永久刪除材料', saveCategory: '儲存分類', deleteCategory: '刪除分類',
   saveLocation: '儲存位置', deleteLocation: '刪除位置', stockMove: '庫存異動', saveShopping: '待購清單', toggleShopping: '待購清單勾選', deleteShopping: '刪除待購', clearDoneShopping: '清除已完成待購',
   saveProject: '儲存專案', projectQuick: '作品件數', copyProject: '複製專案', deleteProject: '刪除專案', restoreProject: '還原專案', purgeProject: '永久刪除專案', saveSale: '販售紀錄', deleteSale: '刪除販售',
-  saveGift: '送禮紀錄', deleteGift: '刪除送禮', saveTemplate: '儲存版型', deleteTemplate: '刪除版型', saveVariant: '修改顏色', setQuantities: '快速填數量', addUnit: '新增單位',
+  saveGift: '送禮紀錄', deleteGift: '刪除送禮', deleteVariants: '刪除顏色', saveTemplate: '儲存版型', deleteTemplate: '刪除版型', saveVariant: '修改顏色', setQuantities: '快速填數量', addUnit: '新增單位',
   reorderVariants: '調整顏色順序', undoStock: '復原庫存', restoreRow: '復原紀錄', restoreVariant: '移回顏色', purgeVariant: '永久刪除顏色', restoreTemplate: '移回版型', purgeTemplate: '永久刪除版型', uploadPhoto: '上傳照片', discardPhotos: '整理照片', savePrefs: '設定' };
 function offEnabled() { return API_MODE && typeof OfflineLogic !== 'undefined' && S.loaded; }
 function offTables() {
@@ -6657,7 +6686,7 @@ function fixBase(p, M) {
 
 /* 離線狀態列和待同步清單 */
 function shortTime(iso) { if (!iso) return ''; var d = new Date(iso); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
-var NEED_LOGIC = 16;   // 這版 APP 需要的後台程式版本
+var NEED_LOGIC = 17;   // 這版 APP 需要的後台程式版本
 function updateNetBar() {
   if (!API_MODE) return;
   var el = $('#netbar');
@@ -6739,7 +6768,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261223162716';
+var APP_BUILD = '20261223172752';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
