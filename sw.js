@@ -3,6 +3,7 @@
 // - 照片縮圖：看過的照片（APP 也會在背景先存好）會存起來，離線時也看得到（最多 1000 張，舊的會自動清掉）。
 //   離線時如果沒有同樣大小的縮圖，就拿同一張照片其他大小的來用。
 // - 檢查新版本（index.html?v=…）一律走網路。
+// - 只清掉材料庫自己的舊快取，同一個網站上的「我的鉤織小屋」不受影響。
 // - 資料不經過這裡：資料由 APP 自己存在裝置上，送到後台的請求（POST）不快取。
 var SHELL = 'ml-shell-v4', PHOTOS = 'ml-photos-v1', MAX_PHOTOS = 1000;
 var FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
@@ -13,7 +14,7 @@ self.addEventListener('install', function (e) {
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
-    return Promise.all(ks.filter(function (k) { return k !== SHELL && k !== PHOTOS; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(ks.filter(function (k) { return /^ml-/.test(k) && k !== SHELL && k !== PHOTOS; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 function trim() {

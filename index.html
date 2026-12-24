@@ -3219,6 +3219,7 @@ function renderSettings() {
       '<div class="setrow" data-act="openUnits"><span class="tile">' + ic('scale') + '</span><span class="grow">單位管理</span><span class="muted">' + allUnits().length + ' ›</span></div>' +
       '<div class="setrow" data-act="manage" data-t="Locations"><span class="tile">' + ic('pin') + '</span><span class="grow">存放位置管理</span><span class="muted">' + S.locs.length + ' ›</span></div>' +
       '<div class="setrow" data-act="openShop"><span class="tile">' + ic('bag') + '</span><span class="grow">待購清單</span><span class="muted">' + S.shop.filter(function (x) { return !x.done; }).length + ' ›</span></div>' +
+      (API_MODE ? '<div class="setrow" data-act="openHouse"><span class="tile">' + ic('yarn') + '</span><span class="grow">我的鉤織小屋<div class="tiny muted">連結、確認作品用量</div></span><span class="muted">' + (S.house ? S.house.wait ? S.house.wait + ' 筆待確認' : S.house.linked ? '已連結' : '未連結' : '') + ' ›</span></div>' : '') +
       '<div class="setrow" data-act="checkUpd"><span class="tile">' + ic('download') + '</span><span class="grow">檢查更新<div class="tiny muted">目前版本 ' + (APP_BUILD ? APP_BUILD.replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d).*/, '$1-$2-$3 $4:$5') : '—') + '</div></span><span class="muted">›</span></div>' +
       '<div class="setrow" data-act="openTrash"><span class="tile warn">' + ic('trash') + '</span><span class="grow">回收桶</span><span class="muted">' + trash + ' ›</span></div>' +
     '</div></div>' +
@@ -3510,6 +3511,7 @@ function designFromRows(rows, n) {
 function isOldProject(p) {
   var d = jsonObj(p.design);
   if (d && Array.isArray(d.parts) && d.parts.length) return false;
+  if (/由「我的鉤織小屋」建立/.test(p.notes || '')) return false;   // 小屋建立的專案不用提醒轉換
   return (PMBY[p.id] || []).some(function (r) { return r.kind !== 'pack' && !r.groupId; });
 }
 function openProjectEditor(id, silent) {
@@ -4530,6 +4532,7 @@ function alertsHtml() {
   var a = [];
   if (S.syncError) a.push(['' + ic('wifiOff') + '', '最近一次連線失敗，剛才的操作可能沒有儲存。請確認網路後重新整理。', 'clearSync']);
   if (S.bstatus && S.bstatus.lastBackupError) a.push(['' + ic('cloud') + '', '雲端備份失敗：' + S.bstatus.lastBackupError.split('｜').slice(1).join('｜'), 'openBackup']);
+  if (S.house && S.house.wait) a.push([ic('yarn'), '小屋有 ' + S.house.wait + ' 筆用量等你同意', 'openHouse']);
   var sp = activeProjects().filter(function (p) { return projShort(p).length; }).length;
   if (sp) a.push([ic('frame'), sp + ' 個作品專案材料不足', 'goProjects']);
   var low = allRows().filter(function (r) { return isLow(r.v); }).length;
@@ -6744,7 +6747,7 @@ function checkOffPin(pin) {
    同時把每個動作排隊；有網路後依序送到後台，新資料的編號會自動換成後台給的編號。 */
 var OFFDB = null;   // 離線時這台裝置上的資料表
 var OFF_SKIP = { lockInfo: 1, unlock: 1, unlockDevice: 1, setPin: 1, disablePin: 1, registerDevice: 1, removeDevices: 1, syncInfo: 1 };
-var OFF_READ = { listTransactions: 1, listBatches: 1 };
+var OFF_READ = { listTransactions: 1, listBatches: 1, houseList: 1 };
 var OFF_LABEL = { saveMaterial: '儲存材料', deleteMaterial: '刪除材料', restoreMaterial: '還原材料', purgeMaterial: '永久刪除材料', saveCategory: '儲存分類', deleteCategory: '刪除分類',
   saveLocation: '儲存位置', deleteLocation: '刪除位置', stockMove: '庫存異動', stockMoves: '快速補貨／使用／報廢', saveShopping: '待購清單', toggleShopping: '待購清單勾選', deleteShopping: '刪除待購', clearDoneShopping: '清除已完成待購',
   saveProject: '儲存專案', projectQuick: '作品件數', copyProject: '複製專案', deleteProject: '刪除專案', restoreProject: '還原專案', purgeProject: '永久刪除專案', saveSale: '販售紀錄', deleteSale: '刪除販售',
@@ -6847,6 +6850,92 @@ function fixBase(p, M) {
   return p;
 }
 
+/* ===== 連結「我的鉤織小屋」：小屋送來作品用量，在這裡同意後才扣庫存 ===== */
+var HS = null;   // { linked, list, code, way: { 請求編號: 1＝也建立作品專案 }, err }
+function houseLoad() {
+  return call('houseList').then(function (r) {
+    HS = Object.assign({ way: {} }, HS, r, { err: '', ready: 1 });
+    S.house = { linked: r.linked, wait: r.list.filter(function (x) { return x.status === '待確認'; }).length };
+    render();
+  }, function (e) {
+    var m = errMsg(e); HS = Object.assign({ way: {}, list: [] }, HS, { err: /未知的動作/.test(m) ? 'old' : m, ready: 1 }); refreshOverlay('house');
+  });
+}
+function houseDay(iso) { return iso ? shortTime(iso) : ''; }
+function houseCard(x) {
+  var pl = x.plan || [], ch = pl.filter(function (l) { return l.delta; }), way = HS.way[x.id], bad = ch.some(function (l) { return l.bad; });
+  return '<div class="card" style="margin-bottom:12px"><b>' + esc(x.workName) + '</b><div class="tiny muted">' + houseDay(x.sentAt) + (x.device ? '・' + esc(x.device) : '') + '</div>' +
+    (x.status === '失敗' ? '<div class="small" style="color:var(--danger);margin-top:6px">上次沒有扣成功，庫存沒有變：' + esc(x.message) + '</div>' : '') +
+    '<div class="list" style="margin:8px 0">' + pl.map(function (l) {
+      return '<div class="li" style="cursor:default"><div class="grow"><div>' + esc(l.name || '已刪除的材料') + (l.vname ? '・' + esc(l.vname) : '') + '</div>' +
+        '<div class="tiny muted">總用量 ' + (l.text && l.total ? esc(l.text) : fmt(l.total) + ' ' + esc(l.unit)) + (l.done ? '・之前已扣 ' + fmt(l.done) + ' ' + esc(l.unit) : '') + '</div>' +
+        (l.bad ? '<div class="small" style="color:var(--danger)">' + esc(l.bad) + '</div>' : l.delta ? '<div class="tiny muted">庫存 ' + fmt(l.stock) + ' 變成 ' + fmt(l.after) + ' ' + esc(l.unit) + '</div>' : '') + '</div>' +
+        '<b style="white-space:nowrap">' + (!l.delta ? '不用再扣' : (l.delta > 0 ? '扣 ' : '加回 ') + fmt(Math.abs(l.delta)) + ' ' + esc(l.unit)) + '</b></div>';
+    }).join('') + '</div>' +
+    (x.project ? '<div class="small muted">會一起更新作品專案「' + esc(x.project.name) + '」。</div>'
+      : '<span class="seg" style="display:flex"><button style="flex:1" class="' + (way ? '' : 'on') + '" data-act="houseWay" data-id="' + esc(x.id) + '" data-v="">' + (way ? '' : ic('check') + ' ') + '只扣庫存</button><button style="flex:1" class="' + (way ? 'on' : '') + '" data-act="houseWay" data-id="' + esc(x.id) + '" data-v="1">' + (way ? ic('check') + ' ' : '') + '也建立作品專案</button></span>') +
+    '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="houseNo" data-id="' + esc(x.id) + '">不同意</button>' +
+    '<button class="btn primary" data-act="houseYes" data-id="' + esc(x.id) + '"' + (bad ? ' disabled' : '') + '>同意</button></div></div>';
+}
+function renderHouse() {
+  var h = HS || { list: [], way: {} }, top = head(ic('yarn') + ' 我的鉤織小屋');
+  if (!h.ready) return top + '<p class="muted">讀取中…</p>';
+  if (h.err === 'old') return top + '<div class="card small">後台程式還沒更新。請先把 Apps Script 的 Logic.gs 換成最新的，再部署新版本。</div>';
+  if (h.err) return top + '<div class="card small">' + esc(h.err) + '</div><div style="margin-top:12px"><button class="btn" data-act="openHouse">再試一次</button></div>';
+  if (h.code) return top + '<p style="margin-top:0">在小屋按「設定」裡的「連結材料庫」，把這串連結碼貼上。</p>' +
+    '<textarea class="inp" id="hs_code" rows="5" readonly style="font-size:.8rem;word-break:break-all">' + esc(h.code) + '</textarea>' +
+    '<button class="btn primary" style="width:100%;margin-top:10px" data-act="houseCopy">' + ic('copy') + ' 複製連結碼</button>' +
+    '<p class="small muted">連結碼只會顯示這一次，請不要給別人。拿到的人看得到材料清單和庫存，但看不到價格，也不能直接改庫存。</p>' +
+    '<button class="btn" style="width:100%" data-act="houseCodeOk">貼好了</button>';
+  var wait = h.list.filter(function (x) { return x.plan; }), old = h.list.filter(function (x) { return !x.plan; });
+  if (!h.linked && !h.list.length) return top + '<p style="margin-top:0">連結後，小屋可以選這裡的材料，並把作品用量送過來。你在這裡按「同意」才會扣庫存。</p>' +
+    '<p class="small muted">不連結也沒關係，兩個 APP 都可以照常單獨使用。</p><button class="btn primary" style="width:100%" data-act="houseLink">' + ic('link') + ' 產生連結碼</button>';
+  return top + (wait.length ? wait.map(houseCard).join('') : '<div class="card muted small">目前沒有等你同意的用量。</div>') +
+    (old.length ? '<details class="more" style="margin-top:12px"><summary>處理過的紀錄（' + old.length + '）</summary><div class="card list" style="margin-top:8px">' + old.map(function (x) {
+      return '<div class="li"' + (x.projectId ? ' data-act="houseProj" data-id="' + esc(x.projectId) + '"' : ' style="cursor:default"') + '><div class="grow">' + esc(x.workName) + '<div class="tiny muted">' + houseDay(x.decidedAt) + (x.projectId ? '・已記到作品專案' : '') + '</div></div><span class="muted">' + esc(x.status) + (x.projectId ? ' ›' : '') + '</span></div>';
+    }).join('') + '</div></details>' : '') +
+    '<div class="section"><h2>' + ic('link') + ' 連結</h2><div class="card">' + (h.linked
+      ? '<div class="setrow" data-act="houseLink"><span class="grow">重新產生連結碼<div class="tiny muted">舊的連結碼會失效，每台小屋都要貼新的</div></span><span class="muted">›</span></div>' +
+        '<div class="setrow" data-act="houseUnlink"><span class="grow">取消連結<div class="tiny muted">材料、庫存和作品專案都會保留</div></span><span class="muted">›</span></div>'
+      : '<div class="setrow" data-act="houseLink"><span class="grow">產生連結碼</span><span class="muted">›</span></div>') + '</div></div>';
+}
+ACT.openHouse = function () { HS = { list: [], way: (HS && HS.way) || {} }; openOverlay('house', renderHouse); houseLoad(); };
+ACT.houseWay = function (el) { if (el.dataset.v) HS.way[el.dataset.id] = 1; else delete HS.way[el.dataset.id]; refreshOverlay('house'); };
+ACT.houseProj = function (el) { if (projById(el.dataset.id)) { closeOverlay('house'); ACT.openProject(el); } };
+ACT.houseLink = function () {
+  (HS.linked ? ask({ title: '重新產生連結碼？', body: '舊的連結碼會失效，每台小屋都要貼上新的連結碼。', ok: '重新產生' }) : Promise.resolve(true)).then(function (ok) {
+    if (!ok) return; loading(true);
+    return call('houseLink').then(function (r) {
+      HS.code = 'house1.' + btoa(JSON.stringify({ u: apiUrl(), k: r.key })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); HS.linked = true; S.house = Object.assign({ wait: 0 }, S.house, { linked: true }); render();
+    }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+  });
+};
+ACT.houseCopy = function () {
+  var t = $('#hs_code'), ok = function () { toast('已複製連結碼'); }, old = function () { t.focus(); t.select(); if (document.execCommand('copy')) ok(); else toast('請長按文字自己複製', true); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t.value).then(ok, old); else old();
+};
+ACT.houseCodeOk = function () { delete HS.code; houseLoad(); };
+ACT.houseUnlink = function () {
+  ask({ title: '取消連結？', body: '小屋會看不到這裡的材料，也不能再送用量過來。兩邊的資料都會保留，之後可以再連結。', ok: '取消連結', cancel: '保留連結', danger: true }).then(function (ok) {
+    if (!ok) return; loading(true);
+    call('houseUnlink').then(houseLoad).then(function () { toast('已取消連結'); }, function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+  });
+};
+function houseDecide(id, ok) {
+  if (HS.busy) return; HS.busy = 1; loading(true);
+  call('houseDecide', { id: id, ok: ok, project: !!HS.way[id] }).then(function (r) {
+    if (r.bundle) { mergeProject(r.bundle); if (r.bundle._prod) mergeProd(r.bundle._prod); }
+    (r.variants || []).forEach(function (v) { S.vars = S.vars.filter(function (x) { return x.id !== v.id; }).concat([v]); }); reindex();
+    var st = r.request.status;
+    toast(r.already ? '這筆已經處理過了，沒有再扣一次' : st === '已同意' ? '已同意' + (r.request.projectId ? '，也記到作品專案' : '') : st === '失敗' ? '沒有扣庫存：' + r.request.message : '已回覆不同意', st === '失敗');
+    return houseLoad();
+  }).catch(function (e) { toast(errMsg(e), true); return houseLoad(); }).then(function () { HS.busy = 0; loading(false); });
+}
+ACT.houseYes = function (el) { houseDecide(el.dataset.id, true); };
+ACT.houseNo = function (el) {
+  ask({ title: '不同意這筆用量？', body: '庫存不會變。小屋會看到「不同意」，之後可以修改用量再送一次。', ok: '不同意', cancel: '先不要' }).then(function (ok) { if (ok) houseDecide(el.dataset.id, false); });
+};
+
 /* 離線狀態列和待同步清單 */
 function shortTime(iso) { if (!iso) return ''; var d = new Date(iso); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
 var NEED_LOGIC = 18;   // 這版 APP 需要的後台程式版本
@@ -6882,7 +6971,7 @@ function applyBootstrap(d) {
   S.lastChange = d.lastChange || '';
   S.loaded = true;
   S.cats = d.categories; S.locs = d.locations; S.mats = d.materials; S.vars = d.variants; S.shop = d.shopping || []; S.projects = d.projects || []; S.pm = d.projectMaterials || []; S.sales = d.sales || []; S.gifts = d.gifts || []; S.tpls = d.templates || []; reindexProjects();
-  if (API_MODE && !S.offline) S.logicOld = (Number(d.logicVersion) || 0) < NEED_LOGIC; S.links = d.links || {};
+  if (API_MODE && !S.offline) S.logicOld = (Number(d.logicVersion) || 0) < NEED_LOGIC; S.links = d.links || {}; S.house = d.house || null;
   if (d.prefs && Object.keys(d.prefs).length) { P = Object.assign({}, PREF_DEFAULT, d.prefs); applyPrefs(); try { localStorage.setItem('ml_prefs', JSON.stringify(P)); } catch (e) {} }
   reindex();
 }
@@ -6931,7 +7020,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261224143722';
+var APP_BUILD = '20261225090000';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
