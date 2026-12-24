@@ -407,6 +407,10 @@ body.is-dragging img{-webkit-user-drag:none;pointer-events:none}
 .pinbtn svg{width:18px;height:18px}
 .qfdel{width:28px;height:28px;min-width:28px;margin-left:2px;color:var(--muted);background:none}
 .qfdel svg{width:16px;height:16px}
+button.qfpm{width:26px;height:26px;min-width:26px;padding:0;border-radius:50%;border:1px solid color-mix(in srgb,var(--primary) 45%,transparent);background:color-mix(in srgb,var(--primary) 10%,transparent);color:var(--primary);font-size:16px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.pmon .qfdel{display:none}
+.qfbox .qfin[data-qf]{width:66px}
+.qfbox .qfin[data-qfc]{width:46px}
 </style>
 
 </head>
@@ -5167,6 +5171,15 @@ var ACT = {
   vcSpec: function () { VC.showSpec = true; refreshOverlay('var'); var x = $('.overlay [data-vc="spec"]'); if (x) x.focus(); },
   vcSave: function () { saveVarCard(); },
   qfOn: function () { S.qfill = detailId; S.qfv = {}; refreshOverlay(); },
+  qfStep: function (el) {
+    var id = el.getAttribute('data-id'), inp = document.querySelector('.overlay [data-qf="' + id + '"]'); if (!inp) return;
+    var cur = Number(String(inp.value).replace(/[０-９．]/g, function (c) { return c === '．' ? '.' : String.fromCharCode(c.charCodeAt(0) - 65248); })) || 0;
+    var nv = Math.max(0, Math.round((cur + Number(el.getAttribute('data-d'))) * 10000) / 10000);
+    if (nv === cur) { toast('已經是 0 了'); return; }
+    inp.value = String(nv);
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    inp.focus();
+  },
   qfDel: function (el) {
     // 快速刪除：直接移到回收桶，不用再確認；按錯了可以按「復原」
     var id = el.getAttribute('data-id'), v = varById(id); if (!v) return;
@@ -6075,6 +6088,24 @@ document.addEventListener('click', function (e) {
   }
   if (ACT[a]) ACT[a](el);
 });
+/* 快速填數量：點某個顏色的數量格，那一列下面才出現「−1／＋1」（小數點後面不動） */
+document.addEventListener('focusin', function (e) {
+  var inp = e.target; if (!inp.hasAttribute || !inp.hasAttribute('data-qf')) return;
+  var row = inp.closest('.li'); if (!row || row.classList.contains('pmon')) return;
+  var id = inp.getAttribute('data-qf');
+  qfPmOff();
+  // 同一列：數量格左右各一個小圓鈕（−、＋），那一列的垃圾桶先藏起來讓出位置
+  var mk = function (dd) { var b = document.createElement('button'); b.type = 'button'; b.className = 'qfpm'; b.setAttribute('data-act', 'qfStep'); b.setAttribute('data-id', id); b.setAttribute('data-d', dd); b.setAttribute('aria-label', dd > 0 ? '加 1' : '減 1'); b.textContent = dd > 0 ? '＋' : '−'; return b; };
+  inp.parentNode.insertBefore(mk(-1), inp);
+  inp.parentNode.insertBefore(mk(1), inp.nextSibling);
+  row.classList.add('pmon');
+});
+function qfPmOff() { document.querySelectorAll('button.qfpm').forEach(function (x) { x.remove(); }); document.querySelectorAll('.pmon').forEach(function (x) { x.classList.remove('pmon'); }); }
+document.addEventListener('pointerdown', function (e) { if (e.target.closest && e.target.closest('.qfpm')) e.preventDefault(); }, true);   // 按 −1／＋1 時數量格不會失去焦點（鍵盤不會收起）
+document.addEventListener('focusout', function (e) {
+  if (!e.target.hasAttribute || !e.target.hasAttribute('data-qf')) return;
+  setTimeout(function () { var a = document.activeElement; if (!(a && a.hasAttribute && a.hasAttribute('data-qf'))) qfPmOff(); }, 250);
+});
 function qfHas(el) { return !!(S.qfill && el.querySelector('[data-qf]') && qfPending().length); }
 /* 還沒儲存要關掉：繼續編輯／不儲存／儲存後關閉 */
 function leaveAsk(k, o) {
@@ -6768,7 +6799,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261223172752';
+var APP_BUILD = '20261224092646';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
