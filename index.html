@@ -420,6 +420,9 @@ button.qfpm{width:26px;height:26px;min-width:26px;padding:0;border-radius:50%;bo
 .cwpgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
 .cwpk{padding:0;border:0;border-radius:12px;overflow:hidden;aspect-ratio:1;cursor:pointer;background:var(--surface2)}
 .cwpk img{width:100%;height:100%;object-fit:cover;display:block}
+.qfnow{font-size:12px;color:var(--muted);margin-right:4px;white-space:nowrap}
+.qfbox .qfin.qfm{width:56px}
+.qfbox .qfin[data-qmc]{width:52px}
 </style>
 
 </head>
@@ -592,6 +595,7 @@ var ACTIONS = {
   listTransactions: listTransactions_,
   syncInfo: function () { return { lastChange: Platform.lastChange() }; },
   stockMove: stockMove_,
+  stockMoves: stockMoves_,
   listBatches: function (p) {
     return Store.all('Batches').filter(function (b) { return b.variantId === p.variantId; })
       .sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
@@ -876,6 +880,26 @@ function stockMove_(p) {
   }
   if (p.requestId) Platform.rememberRequest(p.requestId, tx.id);
   return { variant: v, tx: tx };
+}
+
+/* 快速填數量的「補貨／使用／報廢」：好幾個顏色一次送，先全部檢查過才開始改（不會只改到一半） */
+function stockMoves_(p) {
+  var type = str_(p.type);
+  if (['購買補貨', '手動使用', '報廢'].indexOf(type) < 0) throw new Error('不支援的異動類型');
+  var moves = Array.isArray(p.moves) ? p.moves : [], vs = byId_(Store.all('Variants')), ms = byId_(Store.all('Materials'));
+  if (!moves.length) throw new Error('沒有要處理的顏色');
+  moves.forEach(function (x) {
+    var v = vs[x.variantId], q = num_(x.qty);
+    if (!v || v.deletedAt) throw new Error('找不到這個顏色，請重新整理');
+    if (!(q > 0)) throw new Error('「' + (v.code ? v.code + ' ' : '') + v.name + '」的數量要大於 0');
+    if (type !== '購買補貨' && q > (Number(v.quantity) || 0) + 1e-9) throw new Error('「' + (v.code ? v.code + ' ' : '') + v.name + '」庫存不足：目前只有 ' + (Number(v.quantity) || 0) + ' ' + (v.unit || (ms[v.materialId] || {}).unit || ''));
+  });
+  var out = [];
+  moves.forEach(function (x, i) {
+    var r = stockMove_({ type: type, variantId: x.variantId, qty: x.qty, unitPrice: x.unitPrice, requestId: p.requestId ? p.requestId + ':' + i : '', reason: type === '購買補貨' ? '補貨（快速填）' : type === '報廢' ? '報廢（快速填）' : '使用（快速填）' });
+    out.push(r.variant);
+  });
+  return { variants: out };
 }
 
 /* ---------- 待購清單 ---------- */
@@ -1231,7 +1255,7 @@ function setQuantities_(p) {
 /* ---------- 回收桶、復原上一步 ---------- */
 var TRASH_DAYS = 7;
 // 後台程式版本：APP 會檢查，太舊時提醒更新 Logic.gs
-var LOGIC_VERSION = 17;
+var LOGIC_VERSION = 18;
 function untrashPhotos_(list) {
   if (!Platform.untrashPhoto) return;
   (list || []).forEach(function (x) { parsePhotos_(x).forEach(function (id) { Platform.untrashPhoto(String(id)); }); });
@@ -2579,7 +2603,9 @@ function renderDetail() {
     '<div class="section"><h2>' + (vs.length > 1 ? '顏色／規格（' + vs.length + '）' : '庫存') + '</h2>' +
       (m.deletedAt ? '' : vs.length === 1 ? moveButtons(vs[0].id) : '<p class="small muted" style="margin:0 0 8px">點顏色就可以登記使用、補貨、報廢或盤點。</p>') +
       '<div class="dvtools">' + (vs.length && !m.deletedAt ? (S.qfill === m.id
-        ? ''
+        ? '<div class="seg qfmode" style="margin:-4px 0 8px">' + [['', '盤點'], ['購買補貨', '補貨'], ['手動使用', '使用'], ['報廢', '報廢']].map(function (o) {
+            return '<button class="' + ((S.qfMode || '') === o[0] ? 'on' : '') + '" data-act="qfMode" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>' +
+          (S.qfMode ? '<p class="tiny muted" style="margin:-2px 0 8px">' + (S.qfMode === '購買補貨' ? '填這次買了幾' + esc(unitOf(vs[0], m)) + '（單價可以不填），沒買的留空。' : '填' + (S.qfMode === '報廢' ? '報廢' : '用掉') + '幾' + esc(unitOf(vs[0], m)) + '，沒動到的留空。') + '</p>' : '')
         : '<div class="row" style="justify-content:flex-end;margin:-4px 0 8px">' + (vs.length > 1 ? lockBtn() : '') + '<button class="btn sm" data-act="vShowSet" aria-label="顯示哪些資訊">' + ic('adjust') + ' 顯示</button><button class="btn sm" data-act="qfOn">' + ic('edit') + ' 快速填數量</button></div>') : '') +
       (vs.length > 6 ? vSearch('dq', S.dq, '搜尋顏色、編號…') : '') + '</div><div class="card list" data-sl="dv:' + m.id + '">' +
       vs.map(function (v, vi) {
@@ -2589,7 +2615,8 @@ function renderDetail() {
         return '<div class="li dvrow dri' + (qf ? ' qfrow' : '') + '" data-i="' + vi + '" data-vi="' + vi + '"' + (hide ? ' style="display:none"' : '') + (qf ? ' style="cursor:default"' : ' data-act="openVar" data-id="' + v.id + '"') + '>' + (vs.length > 1 && !qf && !m.deletedAt ? dh('dv') : '') + (vs.length > 1 && vShow('photo') ? '<div class="mini">' + (p ? img(p, 120) : ic('palette')) + '</div>' : '') +
           '<div class="grow"><div style="font-weight:600">' + esc(vLabel(v) || (vs.length > 1 ? '（未命名規格）' : m.name)) + '</div>' +
           (function () { var t = [v.unitCost !== '' && !qf && vShow('price') ? '單價 ' + (vShow('pconv') ? costText(v, m) : money(v.unitCost) + '／' + esc(unitOf(v, m) || '單位')) : '', v.purchaseDate && vShow('date') ? '購於 ' + v.purchaseDate : '', vl && vShow('loc') ? '' + ic('pin') + ' ' + vl.name : ''].filter(Boolean).join(' · '); return t ? '<div class="tiny muted">' + t + '</div>' : ''; })() + '</div>' +
-          (qf ? '<div class="qfbox">' + '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qfc="' + v.id + '" value="' + esc(S.qfv && S.qfv['c:' + v.id] !== undefined ? S.qfv['c:' + v.id] : v.unitCost) + '" placeholder="0">' + '<span class="small">元/' + esc(unitOf(v, m)) + '</span>' +
+          (qf && S.qfMode ? qfMoveBox(v, m)
+            : qf ? '<div class="qfbox">' + '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qfc="' + v.id + '" value="' + esc(S.qfv && S.qfv['c:' + v.id] !== undefined ? S.qfv['c:' + v.id] : v.unitCost) + '" placeholder="0">' + '<span class="small">元/' + esc(unitOf(v, m)) + '</span>' +
               '<span style="width:6px"></span>' + '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qf="' + v.id + '" value="' + esc(S.qfv && S.qfv[v.id] !== undefined ? S.qfv[v.id] : v.quantity) + '">' + '<span class="small">' + esc(unitOf(v, m)) + '</span>' +
               (vs.length > 1 ? '<button class="icon-btn qfdel" data-act="qfDel" data-id="' + v.id + '" aria-label="刪除這個顏色" title="刪除這個顏色（可以按復原）">' + ic('trash') + '</button>' : '') + '</div>'
             : '<div style="text-align:right">' + (vShow('qconv') ? qtyHtml(v, m) : fmt(v.quantity) + ' ' + esc(unitOf(v, m))) + (isLow(v) ? '<br><span class="badge low">低庫存</span>' : '') + '</div>' + (vs.length > 1 ? '<span class="muted">›</span>' : '')) + '</div>';
@@ -5184,7 +5211,13 @@ var ACT = {
   },
   vcSpec: function () { VC.showSpec = true; refreshOverlay('var'); var x = $('.overlay [data-vc="spec"]'); if (x) x.focus(); },
   vcSave: function () { saveVarCard(); },
-  qfOn: function () { S.qfill = detailId; S.qfv = {}; refreshOverlay(); },
+  qfOn: function () { S.qfill = detailId; S.qfv = {}; S.qfMode = ''; refreshOverlay(); },
+  qfMode: function (el) {
+    var v = el.getAttribute('data-v') || '';
+    if (v === (S.qfMode || '')) return;
+    if (qfPending().length) { toast('先按「' + (document.querySelector('.overlay [data-act=qfSave]') || {}).textContent.trim() + '」或「取消」，再換別的', true); return; }
+    S.qfMode = v; S.qfv = {}; refreshOverlay();
+  },
   qfStep: function (el) {
     var id = el.getAttribute('data-id'), inp = document.querySelector('.overlay [data-qf="' + id + '"]'); if (!inp) return;
     var cur = Number(String(inp.value).replace(/[０-９．]/g, function (c) { return c === '．' ? '.' : String.fromCharCode(c.charCodeAt(0) - 65248); })) || 0;
@@ -5205,8 +5238,9 @@ var ACT = {
       toastUndo('已刪除「' + lab + '」（在回收桶）', function () { runUndo(call('restoreVariant', { id: id, requestId: uid() }).then(function (r2) { mergeMaterial(r2); }), '已移回「' + lab + '」'); });
     }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
   },
-  qfOff: function () { S.qfill = ''; S.qfv = {}; refreshOverlay(); },
+  qfOff: function () { S.qfill = ''; S.qfv = {}; S.qfMode = ''; refreshOverlay(); },
   qfSave: function () {
+    if (S.qfMode) return qfSaveMove();
     var items = qfPending();
     if (!items.length) { S.qfill = ''; refreshOverlay(); toast('沒有變動'); return Promise.resolve(true); }
     if (items.some(function (x) { return x.quantity !== undefined && (isNaN(x.quantity) || Number(x.quantity) < 0); })) { toast('數量不可小於 0', true); return Promise.resolve(false); }
@@ -6142,7 +6176,7 @@ document.addEventListener('focusout', function (e) {
   if (!e.target.hasAttribute || !e.target.hasAttribute('data-qf')) return;
   setTimeout(function () { var a = document.activeElement; if (!(a && a.hasAttribute && a.hasAttribute('data-qf'))) qfPmOff(); }, 250);
 });
-function qfHas(el) { return !!(S.qfill && el.querySelector('[data-qf]') && qfPending().length); }
+function qfHas(el) { return !!(S.qfill && el.querySelector('[data-qf],[data-qm]') && qfPending().length); }
 /* 還沒儲存要關掉：繼續編輯／不儲存／儲存後關閉 */
 function leaveAsk(k, o) {
   var key = 'ask' + uid(), qf = qfHas(o);
@@ -6168,7 +6202,40 @@ function leaveAsk(k, o) {
       (qf || sb ? '<button class="btn primary" data-act="_sv_' + key + '">' + ic('save') + ' 儲存後關閉</button>' : '') + '</div>';
   });
 }
+function qfSaveMove() {
+  var items = qfPending(), type = S.qfMode, nm = { '購買補貨': '補貨', '手動使用': '使用', '報廢': '報廢' }[type];
+  if (!items.length) { toast('還沒有填數量'); return Promise.resolve(false); }
+  var bad = items.filter(function (x) { return !(Number(x.qty) > 0) || (x.unitPrice !== '' && !(Number(x.unitPrice) >= 0)); })[0];
+  if (bad) { toast('「' + vLabel(varById(bad.id)) + '」的數字不對', true); return Promise.resolve(false); }
+  if (type !== '購買補貨') { var sh = items.filter(function (x) { var v = varById(x.id); return Number(x.qty) > (Number(v.quantity) || 0) + 1e-9; })[0];
+    if (sh) { var vv = varById(sh.id); toast('「' + vLabel(vv) + '」只剩 ' + fmt(vv.quantity) + '，不夠' + nm, true); return Promise.resolve(false); } }
+  loading(true);
+  var rq = uid(), mk = stockUndo(items.map(function (x) { return x.id; }), null, rq, '快速' + nm);
+  return call('stockMoves', { type: type, moves: items.map(function (x) { return { variantId: x.id, qty: x.qty, unitPrice: x.unitPrice }; }), requestId: rq }).then(function (res) {
+    var undo = mk(res.variants || []);
+    (res.variants || []).forEach(function (nv) { S.vars = S.vars.map(function (x) { return x.id === nv.id ? nv : x; }); });
+    S.qfv = {}; reindex(); render(); refreshOverlay();
+    toastUndo('已' + nm + ' ' + items.length + ' 個顏色', undo);
+    return true;
+  }).catch(function (e) { toast(errMsg(e), true); return false; }).then(function (r) { loading(false); return r; });
+}
+/* 補貨／使用／報廢：「現有」＋這次的數量（補貨多一格單價） */
+function qfMoveBox(v, m) {
+  var u = esc(unitOf(v, m)), k = S.qfv || {};
+  return '<div class="qfbox"><span class="qfnow">現有 ' + fmt(v.quantity) + '</span>' +
+    '<input class="inp qfin qfm" type="number" step="any" min="0" inputmode="decimal" data-qm="' + v.id + '" value="' + esc(k['m:' + v.id] || '') + '" placeholder="' + (S.qfMode === '購買補貨' ? '買' : S.qfMode === '報廢' ? '報廢' : '用') + '"><span class="small">' + u + '</span>' +
+    (S.qfMode === '購買補貨' ? '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qmc="' + v.id + '" value="' + esc(k['mc:' + v.id] || '') + '" placeholder="' + esc(v.unitCost === '' ? '單價' : fmt(v.unitCost)) + '"><span class="small">元</span>' : '') + '</div>';
+}
 function qfPending() {
+  if (S.qfMode) {
+    var out = [];
+    document.querySelectorAll('.overlay [data-qm]').forEach(function (el) {
+      var id = el.getAttribute('data-qm'); if (String(el.value).trim() === '') return;
+      var c = document.querySelector('.overlay [data-qmc="' + id + '"]');
+      out.push({ id: id, variantId: id, qty: el.value, unitPrice: c && String(c.value).trim() !== '' ? c.value : '' });
+    });
+    return out;
+  }
   var by = {};
   document.querySelectorAll('.overlay [data-qf]').forEach(function (el) {
     var v = varById(el.getAttribute('data-qf')); if (!v || el.value === '') return;
@@ -6222,6 +6289,8 @@ document.addEventListener('input', function (e) {
   }
   syncTF(e.target);
   if (e.target.hasAttribute && e.target.hasAttribute('data-qf')) { S.qfv = S.qfv || {}; S.qfv[e.target.getAttribute('data-qf')] = e.target.value; }
+  if (e.target.hasAttribute && e.target.hasAttribute('data-qm')) { S.qfv = S.qfv || {}; S.qfv['m:' + e.target.getAttribute('data-qm')] = e.target.value; }
+  if (e.target.hasAttribute && e.target.hasAttribute('data-qmc')) { S.qfv = S.qfv || {}; S.qfv['mc:' + e.target.getAttribute('data-qmc')] = e.target.value; }
   if (e.target.hasAttribute && e.target.hasAttribute('data-qfc')) { S.qfv = S.qfv || {}; S.qfv['c:' + e.target.getAttribute('data-qfc')] = e.target.value; }   // 畫面重畫時保留填到一半的數字
   var t = e.target, b = t.getAttribute('data-bind');
   if (F && t.getAttribute('data-un') !== null) { F.m.units[Number(t.getAttribute('data-un'))][t.getAttribute('data-f')] = t.value; return; }
@@ -6677,7 +6746,7 @@ var OFFDB = null;   // 離線時這台裝置上的資料表
 var OFF_SKIP = { lockInfo: 1, unlock: 1, unlockDevice: 1, setPin: 1, disablePin: 1, registerDevice: 1, removeDevices: 1, syncInfo: 1 };
 var OFF_READ = { listTransactions: 1, listBatches: 1 };
 var OFF_LABEL = { saveMaterial: '儲存材料', deleteMaterial: '刪除材料', restoreMaterial: '還原材料', purgeMaterial: '永久刪除材料', saveCategory: '儲存分類', deleteCategory: '刪除分類',
-  saveLocation: '儲存位置', deleteLocation: '刪除位置', stockMove: '庫存異動', saveShopping: '待購清單', toggleShopping: '待購清單勾選', deleteShopping: '刪除待購', clearDoneShopping: '清除已完成待購',
+  saveLocation: '儲存位置', deleteLocation: '刪除位置', stockMove: '庫存異動', stockMoves: '快速補貨／使用／報廢', saveShopping: '待購清單', toggleShopping: '待購清單勾選', deleteShopping: '刪除待購', clearDoneShopping: '清除已完成待購',
   saveProject: '儲存專案', projectQuick: '作品件數', copyProject: '複製專案', deleteProject: '刪除專案', restoreProject: '還原專案', purgeProject: '永久刪除專案', saveSale: '販售紀錄', deleteSale: '刪除販售',
   saveGift: '送禮紀錄', deleteGift: '刪除送禮', deleteVariants: '刪除顏色', saveTemplate: '儲存版型', deleteTemplate: '刪除版型', saveVariant: '修改顏色', setQuantities: '快速填數量', addUnit: '新增單位',
   reorderVariants: '調整顏色順序', undoStock: '復原庫存', restoreRow: '復原紀錄', restoreVariant: '移回顏色', purgeVariant: '永久刪除顏色', restoreTemplate: '移回版型', purgeTemplate: '永久刪除版型', uploadPhoto: '上傳照片', discardPhotos: '整理照片', savePrefs: '設定' };
@@ -6780,7 +6849,7 @@ function fixBase(p, M) {
 
 /* 離線狀態列和待同步清單 */
 function shortTime(iso) { if (!iso) return ''; var d = new Date(iso); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
-var NEED_LOGIC = 17;   // 這版 APP 需要的後台程式版本
+var NEED_LOGIC = 18;   // 這版 APP 需要的後台程式版本
 function updateNetBar() {
   if (!API_MODE) return;
   var el = $('#netbar');
@@ -6862,7 +6931,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261224142146';
+var APP_BUILD = '20261224143722';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
