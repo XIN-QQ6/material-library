@@ -411,6 +411,15 @@ button.qfpm{width:26px;height:26px;min-width:26px;padding:0;border-radius:50%;bo
 .pmon .qfdel{display:none}
 .qfbox .qfin[data-qf]{width:66px}
 .qfbox .qfin[data-qfc]{width:46px}
+.phstar{position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+.phstar svg{width:14px;height:14px}
+.phstar.big{width:auto;height:30px;padding:0 10px;border-radius:15px;gap:4px;font-size:12px;left:10px;top:10px}
+.ph[draggable=true]{cursor:grab}
+.ph.phdrag{opacity:.4}
+.ph.phover{outline:2px dashed var(--primary);outline-offset:2px}
+.cwpgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
+.cwpk{padding:0;border:0;border-radius:12px;overflow:hidden;aspect-ratio:1;cursor:pointer;background:var(--surface2)}
+.cwpk img{width:100%;height:100%;object-fit:cover;display:block}
 </style>
 
 </head>
@@ -473,10 +482,10 @@ function num_(v) {
   return Math.round(n * 1000000) / 1000000;   // 6 位小數：很小的用量（例如幾公分）換成球也不會失真
 }
 
-function photos_(v) {
-  var arr = Array.isArray(v) ? v : [];
+function photos_(v, max) {
+  var arr = Array.isArray(v) ? v : [], lim = max || MAX_PHOTOS;
   arr = arr.map(str_).filter(function (x) { return x; });
-  if (arr.length > MAX_PHOTOS) throw new Error('照片最多 ' + MAX_PHOTOS + ' 張');
+  if (arr.length > lim) throw new Error('照片最多 ' + lim + ' 張');
   return arr;
 }
 
@@ -1085,7 +1094,7 @@ function saveProject_(p) {
   var rec = {
     id: projectId, name: name, status: status,
     startDate: str_(pj.startDate), endDate: str_(pj.endDate), qty: qty,
-    photos: JSON.stringify(photos_(pj.photos)),
+    photos: JSON.stringify(photos_(pj.photos, 15)),   // 作品照片：配色多，最多 15 張
     tools: JSON.stringify((Array.isArray(pj.tools) ? pj.tools : []).map(function (t) {
       return { name: str_(t.name), spec: str_(t.spec), note: str_(t.note) };
     }).filter(function (t) { return t.name || t.spec || t.note; })),
@@ -2756,13 +2765,15 @@ function opt(list, sel, empty) {
 }
 function inp(bind, val, attrs) { return '<input class="inp" data-bind="' + bind + '" value="' + esc(val) + '" ' + (attrs || '') + '>'; }
 function fld(label, html, req) { return '<div class="field"><label>' + label + (req ? ' <span class="req">*</span>' : '') + '</label>' + html + '</div>'; }
+function photoMax(scope) { return scope === 'p' ? 15 : /^w\d+$/.test(scope) ? 1 : 5; }
 function photoEditor(scope, list) {
+  var max = photoMax(scope);
   return '<div class="photos" data-scope="' + scope + '">' + list.map(function (p, i) {
     var up = String(p).indexOf('data:') === 0 && UPL.jobs[p];
-    return '<div class="ph' + (up ? ' up' : '') + '"' + (up ? ' data-u="' + upKey(p) + '"' : '') + '>' + img(p, 200) + '<button class="x" data-act="rmPhoto" data-scope="' + scope + '" data-i="' + i + '">' + ic('x') + '</button>' + (i === 0 ? '<div class="first">代表照片</div>' : '') + '</div>';
-  }).join('') + (list.length < 5
+    return '<div class="ph' + (up ? ' up' : '') + '"' + (up ? ' data-u="' + upKey(p) + '"' : '') + (PC_FINE && list.length > 1 ? ' draggable="true" data-phi="' + i + '"' : '') + '>' + img(p, 200) + '<button class="x" data-act="rmPhoto" data-scope="' + scope + '" data-i="' + i + '">' + ic('x') + '</button>' + (i === 0 ? '<div class="first">代表照片</div>' : '<button class="phstar" data-act="phFirst" data-scope="' + scope + '" data-i="' + i + '" aria-label="設為代表照片" title="設為代表照片">' + ic('star') + '</button>') + '</div>';
+  }).join('') + (list.length < max
     ? '<label class="ph add">' + ic('camera') + (matchMedia('(hover: hover) and (pointer: fine)').matches ? '選擇或拖曳' : '拍照/相簿') + '<input type="file" accept="image/*" multiple hidden data-photo="' + scope + '"></label>'
-    : '') + '</div><div class="tiny muted" style="margin:4px 0 12px">最多 5 張，第一張為代表縮圖</div>';
+    : '') + '</div><div class="tiny muted" style="margin:4px 0 12px">最多 ' + max + ' 張，第一張是代表照片（點 ☆ 可以換）</div>';
 }
 /* 顏色卡的照片：大圖一頁一頁往右滑，最後一頁是「＋」新增照片 */
 function photoSlides(scope, list) {
@@ -2771,6 +2782,7 @@ function photoSlides(scope, list) {
     var up = String(p).indexOf('data:') === 0 && UPL.jobs[p];
     return '<div class="vslide' + (up ? ' up' : '') + '"' + (up ? ' data-u="' + upKey(p) + '"' : '') + '>' + img(p, 1000, 'data-act="viewPhoto" data-pid2="' + esc(p) + '"') +
       '<button class="x" data-act="rmPhoto" data-scope="' + scope + '" data-i="' + i + '" aria-label="刪除照片">' + ic('x') + '</button>' +
+      (i > 0 ? '<button class="phstar big" data-act="phFirst" data-scope="' + scope + '" data-i="' + i + '" title="設為代表照片">' + ic('star') + ' 設為代表</button>' : '') +
       (list.length > 1 ? '<span class="vnum">' + (i + 1) + ' / ' + list.length + '</span>' : '') + '</div>';
   }).join('') + (list.length < 5
     ? '<label class="vslide add">' + ic('camera', 'bigico') + '<span>' + (pc ? '新增照片（可以拖曳進來）' : '新增照片') + '</span><span class="tiny muted">最多 5 張</span>' +
@@ -4068,15 +4080,16 @@ function savedMade(p, g, rows) {
 function projGroupsHtml(p) {
   var gs = jsonArr(p.groups); if (!gs.length) return '';
   var t = projDesignT(p), rows = PMBY[p.id] || [];
+  var anyPh = gs.some(function (g) { var c = cwOf(p, g); return c && c.photos && c.photos[0]; });   // 沒有任何配色照片：不放縮圖，讓出空間
   var totalMade = gs.reduce(function (a, g) { return a + savedMade(p, g, rows); }, 0), total = gs.reduce(function (a, g) { return a + (Number(g.qty) || 0); }, 0);
   return '<div class="section"><h2>' + ic('palette') + ' 配色與數量<span class="more small">已做 ' + fmt(totalMade) + ' / ' + fmt(total) + ' 件</span></h2><div class="card list">' + gs.map(function (g) {
     var rs = rows.filter(function (r) { return r.groupId === g.id; }), n = Number(g.qty) || 0, made = savedMade(p, g, rows);
     var sold = (SBY[p.id] || []).filter(function (x) { return x.groupId === g.id; }).reduce(function (s, x) { return s + (Number(x.qty) || 0); }, 0);
     var gift = (GBY[p.id] || []).filter(function (x) { return x.groupId === g.id; }).reduce(function (s, x) { return s + (Number(x.qty) || 0); }, 0);
     var cwx = cwOf(p, g), scr = cwx ? Number(cwx.scrap) || 0 : 0;
-    var l0 = rs[0], v0 = l0 ? varById(l0.variantId) : null, ph = (cwx && cwx.photos && cwx.photos[0]) || photosOf(p)[0] || (v0 ? photosOf(v0)[0] : '');   // 配色縮圖：配色自己的照片 → 作品照片 → 第一個材料
+    var ph = cwx && cwx.photos && cwx.photos[0];   // 配色縮圖：只用配色自己的照片；沒有就放調色盤圖示（整個專案都沒有就不放縮圖）
     var lock = p.deletedAt || p.status === '已取消' || p.status === '已完成';
-    return '<div class="li" style="cursor:default;flex-wrap:wrap"><div class="mini">' + (ph ? img(ph, 120) : ic('palette')) + '</div><div class="grow"><b>' + esc(grpLabel(t, g)) + '</b>' +
+    return '<div class="li" style="cursor:default;flex-wrap:wrap">' + (anyPh ? '<div class="mini">' + (ph ? img(ph, 120) : ic('palette')) + '</div>' : '') + '<div class="grow"><b>' + esc(grpLabel(t, g)) + '</b>' +
       '<div class="tiny muted">已做 <b style="color:' + (made >= n ? 'var(--ok)' : 'var(--text)') + '">' + fmt(made) + '</b> / ' + fmt(n) + ' 件' + (sold ? '・賣 ' + fmt(sold) : '') + (gift ? '・送 ' + fmt(gift) : '') + (sold || gift ? '・剩 ' + fmt(made - sold - gift) : '') + (scr ? '・<span style="color:var(--danger)">作廢 ' + fmt(scr) + '</span>' : '') + '</div>' +
       '<div class="pbar"><i style="width:' + (n ? Math.min(100, made / n * 100) : 0) + '%"></i></div></div>' +
       (lock || !rs.length ? '' : '<span class="row" style="gap:6px">' + (made > 0 ? '<button class="btn sm" data-act="grpQuick" data-g="' + esc(g.id) + '" data-v="-1" aria-label="少一件">－1</button>' : '') +
@@ -4276,6 +4289,7 @@ function cwPhotoHtml(cw, ci) {
   var l = cw.photos || [], sc = 'w' + ci, ph = l[0];
   if (ph) { var up = String(ph).indexOf('data:') === 0 && UPL.jobs[ph];
     return '<div class="photos cwph" data-scope="' + sc + '"><div class="ph' + (up ? ' up' : '') + '"' + (up ? ' data-u="' + upKey(ph) + '"' : '') + '>' + img(ph, 120) + '<button class="x" data-act="rmPhoto" data-scope="' + sc + '" data-i="0" aria-label="刪除配色照片">' + ic('x') + '</button></div></div>'; }
+  if ((PF.p.photos || []).length) return '<div class="photos cwph" data-scope="' + sc + '"><button type="button" class="ph add" data-act="cwPhPick" data-i="' + ci + '" title="配色照片" aria-label="配色照片">' + ic('camera') + '</button></div>';
   return '<div class="photos cwph" data-scope="' + sc + '"><label class="ph add" title="配色照片">' + ic('camera') + '<input type="file" accept="image/*" hidden data-photo="' + sc + '"></label></div>';
 }
 function designTabsHtml() {
@@ -5276,6 +5290,28 @@ var ACT = {
         if (!F.vs.length) F.vs = [blankVar()];
         F.multi = true; renumber(); refreshOverlay('editor'); toast('已加入 ' + lines.length + ' 個規格');
       });
+  },
+  phFirst: function (el) {
+    var sc = el.getAttribute('data-scope'), l = photoList(sc), i = Number(el.getAttribute('data-i'));
+    if (!(i > 0 && l[i])) return;
+    l.unshift(l.splice(i, 1)[0]); if (sc === 'c') VC.dirty = true;
+    refreshOverlay(sc === 'c' ? 'var' : sc === 't' ? 'teditor' : sc === 'p' || /^w\d+$/.test(sc) ? 'peditor' : 'editor');
+    toast('已設為代表照片' + (sc === 'c' ? '' : '，記得按「儲存」'));
+  },
+  // 配色照片：從這個專案的作品照片挑一張，或拍照／從相簿選
+  cwPhPick: function (el) {
+    var ci = Number(el.getAttribute('data-i')), cw = PF.design.colorways[ci], list = PF.p.photos || [];
+    openOverlay('cwpick', function () {
+      return head('「' + (cw.name || '配色') + '」的照片') +
+        (list.length ? '<p class="small muted" style="margin:0 0 8px">從作品照片挑一張：</p><div class="cwpgrid">' + list.map(function (p, k) {
+          return '<button class="cwpk" data-act="cwPhSet" data-i="' + ci + '" data-k="' + k + '">' + img(p, 200) + '</button>'; }).join('') + '</div>' : '') +
+        '<label class="btn" style="margin-top:12px">' + ic('camera') + ' 拍照／從相簿選<input type="file" accept="image/*" hidden data-photo="w' + ci + '"></label>';
+    });
+  },
+  cwPhSet: function (el) {
+    var cw = PF.design.colorways[Number(el.getAttribute('data-i'))], p = (PF.p.photos || [])[Number(el.getAttribute('data-k'))];
+    if (!p) return;
+    cw.photos = [p]; closeOverlay('cwpick'); refreshOverlay('peditor');
   },
   rmPhoto: function (el) { var sc = el.getAttribute('data-scope'); photoList(sc).splice(Number(el.getAttribute('data-i')), 1); if (sc === 'c') VC.dirty = true; refreshOverlay(sc === 'c' ? 'var' : sc === 't' ? 'teditor' : sc === 'p' || /^w\d+$/.test(sc) ? 'peditor' : 'editor'); },
   softDelete: function (el) {
@@ -6371,8 +6407,9 @@ function addPhotos(scope, fileList) {
   if (!(cwp ? PF && PF.design : scope === 'c' ? VC : scope === 't' ? TF : scope === 'p' ? PF : F)) return;
   var all = Array.prototype.filter.call(fileList || [], function (f) { return /^image\//.test(f.type); });
   if (!all.length) { toast('請拖曳照片檔（jpg、png 等）', true); return; }
-  var lim = cwp ? 1 : 5, list = photoList(scope), files = all.slice(0, Math.max(0, lim - list.length)), ovk = scope === 'c' ? 'var' : scope === 't' ? 'teditor' : scope === 'p' || cwp ? 'peditor' : 'editor';
-  if (all.length > files.length) toast(cwp ? '配色照片 1 張就好，多的已略過' : '照片最多 5 張，多的已略過');
+  var lim = photoMax(scope), list = photoList(scope), files = all.slice(0, Math.max(0, lim - list.length)), ovk = scope === 'c' ? 'var' : scope === 't' ? 'teditor' : scope === 'p' || cwp ? 'peditor' : 'editor';
+  if (all.length > files.length) toast(cwp ? '配色照片 1 張就好，多的已略過' : '照片最多 ' + lim + ' 張，多的已略過');
+  if (cwp) closeOverlay('cwpick');
   if (!files.length) return;
   loading(true);
   if (scope === 'c') { VC.dirty = true; VC.slideTo = 'last'; }
@@ -6385,6 +6422,32 @@ function addCatPhoto(file) {
   syncCE();
   squareImage(file, 400).then(function (u) { CE.photo = u; refreshOverlay('catEdit'); }).catch(function (err) { toast(errMsg(err), true); });
 }
+/* 電腦版：拖曳照片換順序（拖到第一格就是代表照片） */
+var PC_FINE = matchMedia('(hover: hover) and (pointer: fine)').matches, PHD = null;
+document.addEventListener('dragstart', function (e) {
+  var t = e.target.closest && e.target.closest('.ph[data-phi]'); if (!t) return;
+  var z = t.closest('.photos'); PHD = { sc: z.getAttribute('data-scope'), i: Number(t.getAttribute('data-phi')) };
+  e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/x-ph', '1'); } catch (er) {}
+  t.classList.add('phdrag');
+});
+document.addEventListener('dragover', function (e) {
+  if (!PHD) return;
+  var t = e.target.closest && e.target.closest('.ph[data-phi]'), z = t && t.closest('.photos');
+  document.querySelectorAll('.phover').forEach(function (x) { if (x !== t) x.classList.remove('phover'); });
+  if (t && z.getAttribute('data-scope') === PHD.sc) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; t.classList.add('phover'); }
+});
+document.addEventListener('drop', function (e) {
+  if (!PHD) return;
+  var t = e.target.closest && e.target.closest('.ph[data-phi]'), z = t && t.closest('.photos'), d = PHD;
+  if (!t || z.getAttribute('data-scope') !== d.sc) return;
+  e.preventDefault();
+  var to = Number(t.getAttribute('data-phi')), l = photoList(d.sc);
+  if (to === d.i) return;
+  l.splice(to, 0, l.splice(d.i, 1)[0]); if (d.sc === 'c') VC.dirty = true;
+  refreshOverlay(d.sc === 'c' ? 'var' : d.sc === 't' ? 'teditor' : d.sc === 'p' ? 'peditor' : 'editor');
+});
+document.addEventListener('dragend', function () { PHD = null; document.querySelectorAll('.phdrag,.phover').forEach(function (x) { x.classList.remove('phdrag', 'phover'); }); });
+
 /* 電腦版拖曳上傳：把照片拖到照片區（或分類圖示區）放開即可 */
 function dropZone(e) {
   var z = e.target.closest && e.target.closest('.photos, .catdrop');
@@ -6799,7 +6862,7 @@ function showFirstPin() {
 }
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261224092646';
+var APP_BUILD = '20261224142146';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
