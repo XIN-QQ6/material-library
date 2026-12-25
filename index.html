@@ -423,6 +423,17 @@ button.qfpm{width:26px;height:26px;min-width:26px;padding:0;border-radius:50%;bo
 .qfnow{font-size:12px;color:var(--muted);margin-right:4px;white-space:nowrap}
 .qfbox .qfin.qfm{width:56px}
 .qfbox .qfin[data-qmc]{width:52px}
+.hplist{padding:2px var(--pad)}
+.hpi{border-bottom:1px solid var(--line)}.hpi:last-child{border-bottom:none}
+.hpq{width:100%;display:flex;align-items:center;gap:10px;border:0;background:none;padding:13px 0;text-align:left;font-weight:500;cursor:pointer}
+.hpq .ico{color:var(--muted)}
+.hpi.on .hpq{color:var(--primary);font-weight:700}
+.hpa{padding:0 0 14px;line-height:1.7}
+.hpa ol{margin:0;padding-left:1.5em}.hpa li{margin-bottom:4px}.hpa li::marker{color:var(--primary);font-weight:700}
+.hpa p{margin:0}.hpa .hpn{margin-top:8px;padding:8px 12px;border-radius:12px;background:var(--surface2);font-size:.88rem}
+.hpa .btn{margin-top:12px}
+#hp_body{min-height:min(60vh,520px)}
+.hptabs button{padding:7px 13px}
 </style>
 
 </head>
@@ -1764,6 +1775,7 @@ var IC = {
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>',
   square: '<rect x="4.5" y="4.5" width="15" height="15" rx="4"/>',
   checkSquare: '<rect class="f" x="4.5" y="4.5" width="15" height="15" rx="4"/><rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="M8.3 12.3l2.6 2.6 5-5.4"/>',
+  book: '<path class="f" d="M12 6.5C10 5 7 4.5 4 4.8v13.4c3-.3 6 .2 8 1.7 2-1.5 5-2 8-1.7V4.8c-3-.3-6 .2-8 1.7z"/><path d="M12 6.5C10 5 7 4.5 4 4.8v13.4c3-.3 6 .2 8 1.7 2-1.5 5-2 8-1.7V4.8c-3-.3-6 .2-8 1.7zM12 6.5v13.4"/>',
   sheet: '<rect class="f" x="4" y="3.5" width="16" height="17" rx="2.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M4 9h16M4 14.5h16M10 3.5v17"/>',
   swirl: '<path d="M12 12.5a1.6 1.6 0 1 1 1.6-1.6 3.2 3.2 0 0 1-3.2 3.2 4.8 4.8 0 0 1-4.8-4.8A6.4 6.4 0 0 1 12 2.9a8 8 0 0 1 8 8 9.6 9.6 0 0 1-9.6 9.6"/><circle class="f" cx="12" cy="11" r="8.5"/>',
   gift: '<rect class="f" x="4" y="9" width="16" height="11" rx="1.5"/><rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M3 9h18M12 9v11M12 9c-1.5-3-5-4-5.5-2S9 9 12 9zM12 9c1.5-3 5-4 5.5-2S15 9 12 9z"/>',
@@ -2367,7 +2379,7 @@ function renderHome() {
   mats.forEach(function (m) { counts[m.categoryId] = (counts[m.categoryId] || 0) + 1; });
 
   return '<div class="topbar"><h1>' + ic('yarn', 'logoico') + '我的材料庫</h1>' + (DEMO ? '<span class="badge">示範模式</span>' : '') +
-    '<button class="icon-btn" data-act="syncNow" aria-label="重新整理">' + ic('refresh') + '</button></div>' +
+    '<button class="icon-btn" data-act="openHelp" aria-label="使用教學" title="使用教學">' + ic('book') + '</button><button class="icon-btn" data-act="syncNow" aria-label="重新整理">' + ic('refresh') + '</button></div>' +
     '<div class="search" data-act="goSearch" style="cursor:text"><span>' + ic('search') + '</span><span class="muted">搜尋我的材料……</span></div>' +
     alertsHtml() +
     '<div class="section"><h2>' + ic('chart') + ' 統計 <a class="more" href="javascript:void 0" data-act="editBlocks">' + ic('edit') + ' 自訂</a></h2><div class="stats">' +
@@ -3201,6 +3213,7 @@ function seg(key, opts) {
 function renderSettings() {
   var trash = trashCount();
   return '<div class="topbar"><h1>設定</h1></div>' +
+    '<div class="card"><div class="setrow" data-act="openHelp"><span class="tile">' + ic('book') + '</span><span class="grow">使用教學<div class="tiny muted">庫存、專案、和小屋連動怎麼用</div></span><span class="muted">›</span></div></div>' +
     '<div class="section"><h2>' + ic('palette') + ' 外觀主題<span class="grow"></span><span class="small muted" style="font-weight:400">' + esc((allThemes().filter(function (t) { return t.id === P.theme; })[0] || {}).name || '') + '</span></h2>' +
       '<div class="trow">' + allThemes().map(function (t) {
         return '<button class="tpick' + (P.theme === t.id ? ' on' : '') + '" data-act="pref" data-k="theme" data-v="' + esc(t.id) + '" title="' + esc(t.name) + '">' + themeDot(t.c) + '<span>' + esc(t.name.replace(/風$/, '')) + '</span></button>';
@@ -3379,7 +3392,7 @@ function activeProjects() { return S.projects.filter(function (p) { return !p.de
 
 function renderProjects() {
   var pj = S.pj;
-  var h = '<div class="topbar"><h1>作品專案</h1><button class="btn sm primary" data-act="newProject">' + ic('plus') + ' 新增專案</button></div>' +
+  var h = '<div class="topbar"><h1>作品專案</h1><button class="icon-btn" data-act="openHelp" data-v="proj" aria-label="作品專案的使用教學" title="使用教學">' + ic('book') + '</button><button class="btn sm primary" data-act="newProject">' + ic('plus') + ' 新增專案</button></div>' +
     '<div class="toolbar"><div class="seg"><button class="' + (pj.tab === 'list' ? 'on' : '') + '" data-act="pjTab" data-v="list">' + ic('folder') + ' 專案</button><button class="' + (pj.tab === 'album' ? 'on' : '') + '" data-act="pjTab" data-v="album">' + ic('image') + ' 作品相簿</button></div></div>';
   if (pj.tab === 'tpl') pj.tab = 'list';   // 作品版型分頁已拿掉
   if (pj.tab === 'tpl') return h + renderTplList() + (trashCount() ? trashLink() : '');
@@ -6312,6 +6325,7 @@ document.addEventListener('input', function (e) {
     S.dq = t.value; filterRows('.overlay .dvrow', varsOf(detailId), S.dq, 'dq_n'); return;
   }
   if (t.id === 'pk_q' && PK) { PK.q = t.value; renderPickerList(); }
+  if (t.id === 'hp_q') { HP.q = t.value; HP.open = ''; helpDraw(); return; }
   if (t.id === 'pj_q') { S.pj.q = t.value; renderPjList(); }
   if (PF) {
     var pb = t.getAttribute('data-pb'), pr = t.getAttribute('data-pr'), pt = t.getAttribute('data-pt'), f = t.getAttribute('data-f');
@@ -6936,6 +6950,92 @@ ACT.houseNo = function (el) {
   ask({ title: '不同意這筆用量？', body: '庫存不會變。小屋會看到「不同意」，之後可以修改用量再送一次。', ok: '不同意', cancel: '先不要' }).then(function (ok) { if (ok) houseDecide(el.dataset.id, false); });
 };
 
+/* ================= 使用教學 =================
+   一次只看一個分頁，點標題才展開步驟；搜尋時會找全部分頁。
+   HELP 每一則：[代號, 標題, 步驟（陣列）或說明（文字）, 補充, 按鈕文字, 按鈕動作]。畫面上的按鈕改名時，這裡的「」也要一起改。 */
+var HELP_TABS = [['start', '開始用'], ['stock', '庫存'], ['proj', '作品專案'], ['house', '小屋'], ['more', '其他']];
+var HELP = {
+  start: [
+    ['icon', '把材料庫放到手機主畫面', null, '之後從主畫面的圖示打開，就像一般 APP。'],
+    ['add', '新增第一個材料', ['到下方「材料庫」，按右上角的「新增」。', '填材料名稱，選分類和存放位置。', '填數量和購買單價，也可以放照片。', '按「儲存」。'], '趕時間可以按「快速新增」，只填名稱和數量，之後再補。', '打開完整新增', 'data-act="newFull"'],
+    ['colors', '一個材料有很多顏色', ['新增或編輯材料時，勾選「這個材料有多個顏色／規格」。', '按「批次新增」，一行寫一個顏色，例如「01 白色」。', '每個顏色可以有自己的數量、單價和照片。', '按「儲存」。'], '同一種毛線的不同顏色放在同一個材料裡，做專案時換色會比較快。'],
+    ['unit', '用「克」記用量，庫存算「球」', ['編輯材料，庫存單位選「球」。', '在「使用單位」按「新增使用單位」，填 1 球 ＝ 50 克。', '按「儲存」。之後填用量時就能選「克」，會自動換算。'], '一包有很多根的材料，按 ⇄ 換方向，改填 1 包 ＝ 100 根。'],
+    ['find', '快速找到材料', '「材料庫」上方可以搜尋名稱、顏色、品牌、標籤和位置。按「篩選」可以只看某個位置或低庫存，旁邊可以換排序。', '常用的材料打開後按「釘選」，會排在最前面。', '去材料庫', 'data-act="helpPage" data-page="library"']
+  ],
+  stock: [
+    ['move', '登記使用、補貨、報廢、盤點', ['打開材料，有很多顏色時再點那個顏色。', '按「使用」、「補貨」、「報廢」或「盤點」。', '填數量，畫面會先顯示異動後剩多少。', '按下方的「確認」。'], '「盤點」是數完實際剩多少，直接填實際數量。補貨時填了價格，會自動算平均成本。'],
+    ['fast', '一次改很多顏色的數量', ['打開材料，按「快速填數量」。', '上方選「盤點」、「補貨」、「使用」或「報廢」。', '只填有變動的顏色，其他留著不動。', '按「全部儲存」。']],
+    ['low', '快用完時提醒我', ['編輯材料，在「低庫存提醒門檻」填數字，例如 2。有很多顏色時，每個顏色各有一格「低庫存門檻」。', '數量小於或等於這個數字時，首頁就會提醒。']],
+    ['shop', '用待購清單買材料', ['打開「待購清單」，輸入要買的東西，或按「從材料庫選擇」。', '有低庫存的材料時，可以按「加入所有低庫存」一次加進來。', '買回來後按那一項的「補貨」，填數量並確認，庫存會增加，那一項也會打勾。'], '', '打開待購清單', 'data-act="openShop"'],
+    ['logs', '查庫存為什麼變了', '到下方「庫存紀錄」，每次增加、減少和原因都有記。綠色「＋」是變多，紅色「−」是變少，「結餘」是那次之後剩多少。', '', '看紀錄怎麼看', 'data-act="txHelp"']
+  ],
+  proj: [
+    ['new', '建立作品專案', ['到「作品專案」，按「新增專案」，填專案名稱。', '在「使用材料」按「新增部位」，選材料和顏色。', '填<b>每 1 件</b>的用量，再填這個配色要做幾件。', '有包裝的話按「加入包裝材料」。', '按「儲存」。'], '剛建立時不會扣庫存，已做件數增加時才會扣。', '新增專案', 'data-act="newProject"'],
+    ['cw', '同一個作品做很多配色', ['編輯專案，在配色分頁最右邊按「＋」。', '填配色名稱和要做幾件。', '點材料的「換色」，選這個配色要用的顏色。', '按「儲存」。'], '第一個配色的用量是共用的。在其他配色改用量，只會影響那個配色。'],
+    ['done', '做好一件，扣掉材料', ['打開專案，找到「配色與數量」。', '做好一件就按那個配色的「＋1 件」，會扣一件的材料。', '這個配色全部做好了，按「全部做完」。'], '按錯了按「－1」，材料會加回庫存。所有配色都做完時，會問要不要改成「已完成」。'],
+    ['scrap', '做壞了', '在「配色與數量」按「作廢」，選原因。那一件的材料算用掉，不會加回庫存，已做件數不變。', '只是按錯「＋1 件」、材料還在的話，請按「－1」，不要按「作廢」。'],
+    ['cost', '算成本、記販售和送禮', '打開專案往下看，有總成本和每件成本。編輯專案可以填人工時數、時薪和其他費用。賣掉按「新增販售」，送人按「新增送禮」，會算出利潤和剩幾件。', '材料要有填單價，成本才會準。預設時薪在「設定」裡改。'],
+    ['asmat', '做好的小花用在別的作品', '編輯專案，勾選「做好的作品可以當作材料」，選要放到哪個分類。之後做好一件，材料庫就多一件，可以加進別的專案。'],
+    ['cancel', '不做了，把材料退回庫存', ['編輯專案，把「專案狀態」改成「已取消」。', '按「儲存」，這個專案扣過的材料會全部加回庫存。'], '直接按「刪除」<b>不會</b>退回庫存。要退回，請先改成「已取消」再刪除。小屋扣過的作品，請先在小屋按「退回庫存」。']
+  ],
+  house: [
+    ['link', '第一次連結小屋', ['在材料庫的「設定」按「我的鉤織小屋」，再按「產生連結碼」。', '按「複製連結碼」。', '打開小屋，到「設定」按「連結材料庫」，貼上後按「連結」。'], '每台裝置的小屋都要用同一串連結碼連結一次。連結碼只顯示一次，請不要給別人。重新產生的話，舊的會失效，每台都要重貼。', '打開我的鉤織小屋', 'data-act="openHouse"'],
+    ['make', '用專案建立小屋的作品', ['先在材料庫建好作品專案，填好配色、件數和用量。', '在小屋「新增作品」，按「從材料庫專案建立」。', '選專案或配色，名稱、件數、材料和用量會一起帶過去。'], '作品已經在小屋的話，打開作品的「材料」，按「選材料庫的專案」。用量和件數以材料庫的專案為準，要改請在材料庫改。'],
+    ['auto', '在小屋做好，直接扣庫存', ['在小屋的作品打開「材料」，按「確認用量並扣庫存」。', '選這次做好幾件，確認實際用量。', '看清楚會扣什麼，再按「扣庫存」。'], '連到專案的作品不用再按同意，專案的已做件數也會一起增加。在小屋扣過的，<b>不要</b>再到材料庫按「＋1 件」，不然會多算一件。任何一種材料不夠時，全部都不會扣。'],
+    ['back', '扣錯了，退回庫存', ['在小屋的作品打開「材料」，點專案那一列。', '按「退回庫存」，這件作品扣掉的材料會全部加回去，已做件數也會減少。'], '從哪邊扣的，就從哪邊退：小屋扣的在小屋退，材料庫按「＋1 件」扣的在材料庫按「－1」。'],
+    ['agree', '沒有連到專案的作品', ['小屋按「確認用量並送出」後，材料庫首頁會提醒你。', '打開「設定」的「我的鉤織小屋」，看清楚每種材料會扣多少。', '選「只扣庫存」或「也建立作品專案」，再按「同意」。'], '按「不同意」庫存不會變，小屋可以改好再送一次。', '看等我同意的用量', 'data-act="openHouse"']
+  ],
+  more: [
+    ['undo', '刪錯了或改錯了', '剛改完時，下方會出現「復原」，按了就會改回來。刪掉的材料、顏色和專案會在「回收桶」放 7 天，按「移回」就能找回。', '超過 7 天會連照片一起永久刪除。', '打開回收桶', 'data-act="openTrash"'],
+    ['backup', '備份和還原', '有修改時會自動備份到你的 Google 雲端硬碟，保留最近 30 份。更新 APP 或大量修改前，可以自己按一次「立即備份」。', '還原會把現在的資料整個換成備份的內容。', '打開備份與還原', 'data-act="openBackup"'],
+    ['offline', '沒有網路時使用', '有網路時打開過一次，之後沒有網路也能看和修改。修改會先存在這台裝置，連上網路後自動同步。上方會顯示「待同步」幾筆，全部同步完才會消失。', '還有待同步的紀錄時，請不要清除瀏覽器資料。'],
+    ['sync', '手機、平板、電腦一起用', '每台裝置打開同一個材料庫網址，填同一個後台網址和密碼，看到的就是同一份資料。切回 APP 時會自動更新，也可以按首頁右上角的重新整理。', '後台網址在「設定」的「安全」裡。網址和密碼請不要給別人。'],
+    ['pin', '密碼、指紋和自動上鎖', '在「設定」的「安全」可以變更密碼、啟用指紋／臉部解鎖，或選多久沒用就上鎖。自己的電腦可以設成這台裝置不用輸入密碼。', '忘記密碼時，按密碼畫面的「忘記密碼？」看重設方法，資料不會不見。', '去設定', 'data-act="helpPage" data-page="settings"'],
+    ['look', '換顏色、字體和首頁內容', '在「設定」選外觀主題、深色模式、字體大小和列表密度。首頁的統計區塊按「自訂」可以加入、移除和換順序。', '', '自訂首頁統計', 'data-act="editBlocks"'],
+    ['update', '更新到最新版', '有新版本時會自動更新，或在下方出現「有新版本」，按「更新」就好。也可以自己到「設定」按「檢查更新」。', '如果上方出現「後台程式還沒更新」，代表 Apps Script 的 Logic.gs 也要換成最新的。']
+  ]
+};
+var HP = { tab: 'start', open: '', q: '' };
+function helpText(x) {   // 搜尋用：去掉粗體標記
+  return [x[1], [].concat(helpBody(x)).join(' '), x[3] || ''].join(' ').replace(/<[^>]+>/g, '').toLowerCase();
+}
+function helpBody(x) {
+  if (x[0] !== 'icon') return x[2];
+  var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  return ios ? ['用 Safari 打開材料庫的網址。', '按「分享」。', '選「加入主畫面」，再按「新增」。'] : ['用 Chrome 打開材料庫的網址。', '按右上角的「⋮」。', '選「加到主畫面」或「安裝應用程式」。'];
+}
+function helpItem(k, x) {
+  var id = k + '.' + x[0], on = HP.open === id, b = on ? helpBody(x) : '';
+  return '<div class="hpi' + (on ? ' on' : '') + '"><button class="hpq" data-act="helpOpen" data-id="' + id + '" aria-expanded="' + on + '"><span class="grow">' + x[1] + '</span>' + ic(on ? 'up' : 'down') + '</button>' +
+    (on ? '<div class="hpa">' + (Array.isArray(b) ? '<ol>' + b.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' : '<p>' + b + '</p>') +
+      (x[3] ? '<p class="hpn">' + x[3] + '</p>' : '') + (x[4] ? '<button class="btn sm primary" ' + x[5] + '>' + x[4] + '</button>' : '') + '</div>' : '') + '</div>';
+}
+function helpListHtml() {
+  var toks = HP.q.toLowerCase().split(/\s+/).filter(Boolean), n = 0;
+  if (!toks.length) return '<div class="card hplist">' + HELP[HP.tab].map(function (x) { return helpItem(HP.tab, x); }).join('') + '</div>';
+  var h = HELP_TABS.map(function (t) {
+    var l = HELP[t[0]].filter(function (x) { var s = helpText(x); return toks.every(function (k) { return s.indexOf(k) >= 0; }); }); n += l.length;
+    return l.length ? '<div class="small muted" style="margin:12px 0 6px">' + t[1] + '</div><div class="card hplist">' + l.map(function (x) { return helpItem(t[0], x); }).join('') + '</div>' : '';
+  }).join('');
+  return n ? h : '<div class="card muted small">找不到「' + esc(HP.q) + '」，換個說法試試，例如「扣庫存」或「顏色」。</div>';
+}
+function helpTabsHtml() {
+  return HP.q.trim() ? '' : '<div class="tabs hptabs">' + HELP_TABS.map(function (t) { return '<button class="' + (HP.tab === t[0] ? 'on' : '') + '" data-act="helpTab" data-v="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+}
+function renderHelp() {
+  return head(ic('book') + ' 使用教學') +
+    '<div class="search" style="margin-bottom:10px"><span>' + ic('search') + '</span><input id="hp_q" placeholder="想做什麼？例如：退回、配色" aria-label="搜尋教學" value="' + esc(HP.q) + '" autocomplete="off"></div>' +
+    '<div id="hp_body">' + helpTabsHtml() + helpListHtml() + '</div>';
+}
+function helpDraw() { var b = $('#hp_body'), t = b && b.querySelector('.hptabs'), x = t ? t.scrollLeft : 0; if (!b) return; b.innerHTML = helpTabsHtml() + helpListHtml(); t = b.querySelector('.hptabs'); if (t) { t.scrollLeft = x; var on = t.querySelector('.on'); if (on && (on.offsetLeft < t.scrollLeft || on.offsetLeft + on.offsetWidth > t.scrollLeft + t.clientWidth)) t.scrollLeft = on.offsetLeft - 20; } }
+ACT.openHelp = function (el) { var t = el && el.getAttribute('data-v'); HP = { tab: HELP[t] ? t : 'start', open: '', q: '' }; openOverlay('help', renderHelp); helpDraw(); };
+ACT.helpTab = function (el) { HP.tab = el.getAttribute('data-v'); HP.open = ''; helpDraw(); };
+ACT.helpOpen = function (el) {
+  var id = el.getAttribute('data-id'); HP.open = HP.open === id ? '' : id; helpDraw();
+  var b = $('#hp_body [data-id="' + id + '"]'); if (b) { b.focus({ preventScroll: true }); if (HP.open) b.parentNode.scrollIntoView({ block: 'nearest' }); }
+};
+ACT.helpPage = function (el) { closeOverlay('help'); window.scrollTo(0, 0); ACT.go(el); };
+
 /* 離線狀態列和待同步清單 */
 function shortTime(iso) { if (!iso) return ''; var d = new Date(iso); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
 var NEED_LOGIC = 20;   // 這版 APP 需要的後台程式版本
@@ -7021,9 +7121,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000020';
-var APP_VERSION = '2.0.0';
-var APP_TIME = '2026-12-25 01:12';
+var APP_BUILD = '30000000000021';
+var APP_VERSION = '2.1.0';
+var APP_TIME = '2026-12-25 11:55';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
