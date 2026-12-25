@@ -506,7 +506,7 @@ function byId_(list) {
   return m;
 }
 
-function today_() { return Platform.now().slice(0, 10); }
+function today_() { return new Date(Date.parse(Platform.now()) + 8 * 3600000).toISOString().slice(0, 10); }   // 台灣日期；用國際標準時間的話，早上 8 點前會記成前一天
 
 /* ---------- API 入口 ---------- */
 
@@ -1795,7 +1795,7 @@ function $(s, el) { return (el || document).querySelector(s); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function fmt(n) { if (n === '' || n == null || isNaN(n)) return ''; var x = Number(n), a = Math.abs(x); return x.toLocaleString('zh-TW', a > 0 && a < 0.01 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 2 }); }
 function money(n) { if (n === '' || n == null || isNaN(n)) return ''; return '$' + Number(n).toLocaleString('zh-TW', { maximumFractionDigits: 2 }); }
-function day(iso) { return iso ? String(iso).slice(0, 10) : ''; }
+function day(iso) { return !iso ? '' : /T.*Z$/.test(iso) ? new Date(Date.parse(iso) + 8 * 3600000).toISOString().slice(0, 10) : String(iso).slice(0, 10); }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
 function errMsg(e) { return String((e && e.message) || e || '發生錯誤').replace(/^(Error|Exception):\s*/, ''); }
 function splitTags(s) { return String(s || '').split(/[,，、]/).map(function (t) { return t.trim(); }).filter(Boolean); }
@@ -2781,7 +2781,7 @@ function openEditor(mid, preset) {
     }
   } else {
     preset = preset || {};
-    var v0 = blankVar(); v0.quantity = preset.quantity || ''; v0.purchaseDate = new Date().toISOString().slice(0, 10);
+    var v0 = blankVar(); v0.quantity = preset.quantity || ''; v0.purchaseDate = localDay();
     F = { id: '', base: '', req: uid(), multi: false, autoCode: true, vs: [v0],
       m: { name: preset.name || '', categoryId: preset.categoryId || (S.f.cats.length === 1 ? S.f.cats[0] : ''), brand: '', spec: '', color: '', unit: preset.unit || '', useUnit: '', unitFactor: '', units: [], locationId: preset.locationId || '', tagsText: '', notes: '', photos: [] } };
   }
@@ -3220,7 +3220,7 @@ function renderSettings() {
       '<div class="setrow" data-act="manage" data-t="Locations"><span class="tile">' + ic('pin') + '</span><span class="grow">存放位置管理</span><span class="muted">' + S.locs.length + ' ›</span></div>' +
       '<div class="setrow" data-act="openShop"><span class="tile">' + ic('bag') + '</span><span class="grow">待購清單</span><span class="muted">' + S.shop.filter(function (x) { return !x.done; }).length + ' ›</span></div>' +
       (API_MODE ? '<div class="setrow" data-act="openHouse"><span class="tile">' + ic('yarn') + '</span><span class="grow">我的鉤織小屋<div class="tiny muted">連結、確認作品用量</div></span><span class="muted">' + (S.house ? S.house.wait ? S.house.wait + ' 筆待確認' : S.house.linked ? '已連結' : '未連結' : '') + ' ›</span></div>' : '') +
-      '<div class="setrow" data-act="checkUpd"><span class="tile">' + ic('download') + '</span><span class="grow">檢查更新<div class="tiny muted">目前版本 ' + (APP_BUILD ? APP_BUILD.replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d).*/, '$1-$2-$3 $4:$5') : '—') + '</div></span><span class="muted">›</span></div>' +
+      '<div class="setrow" data-act="checkUpd"><span class="tile">' + ic('download') + '</span><span class="grow">檢查更新<div class="tiny muted">目前版本 ' + APP_VERSION + '（' + APP_TIME + ' 更新）' + '</div></span><span class="muted">›</span></div>' +
       '<div class="setrow" data-act="openTrash"><span class="tile warn">' + ic('trash') + '</span><span class="grow">回收桶</span><span class="muted">' + trash + ' ›</span></div>' +
     '</div></div>' +
     renderSecurity() +
@@ -5277,7 +5277,7 @@ var ACT = {
     if (!q.name) { toast('請填寫材料名稱', true); return; }
     loading(true);
     call('saveMaterial', { material: { name: q.name, categoryId: q.categoryId, unit: q.unit, locationId: q.locationId },
-      variants: [{ quantity: q.quantity, purchaseDate: new Date().toISOString().slice(0, 10) }], requestId: q.req })
+      variants: [{ quantity: q.quantity, purchaseDate: localDay() }], requestId: q.req })
       .then(function (res) { mergeMaterial(res); closeOverlay('quick'); toast('已新增「' + res.material.name + '」'); render(); })
       .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
   },
@@ -5288,7 +5288,7 @@ var ACT = {
   },
   edPin: function () { var on = P.edPin === false; setPref('edPin', on); refreshOverlay('editor'); toast(on ? '新增規格和搜尋已釘在上面，往下捲也看得到' : '已取消釘選，工具列會跟著捲走'); },
   addVar: function () {
-    var v = blankVar(); v.purchaseDate = new Date().toISOString().slice(0, 10); F.vs.push(v); renumber(); refreshOverlay('editor');
+    var v = blankVar(); v.purchaseDate = localDay(); F.vs.push(v); renumber(); refreshOverlay('editor');
     var rows = document.querySelectorAll('.overlay .vrow'), last = rows[rows.length - 1];
     if (last) { last.scrollIntoView({ behavior: 'smooth', block: 'center' }); var nm = last.querySelector('[data-bind$=".name"]'); if (nm) setTimeout(function () { nm.focus({ preventScroll: true }); }, 350); }
   },
@@ -5321,7 +5321,7 @@ var ACT = {
         lines.forEach(function (line) {
           var v = blankVar(), mm = line.match(/^([A-Za-z0-9#\-]{1,8})[\s　]+(.+)$/);
           if (mm) { v.code = mm[1]; v.name = mm[2]; } else v.name = line;
-          v.quantity = r.qty; v.unitCost = r.cost; v.purchaseDate = new Date().toISOString().slice(0, 10);
+          v.quantity = r.qty; v.unitCost = r.cost; v.purchaseDate = localDay();
           F.vs.push(v);
         });
         if (!F.vs.length) F.vs = [blankVar()];
@@ -6885,14 +6885,14 @@ function renderHouse() {
   if (h.code) return top + '<p style="margin-top:0">在小屋按「設定」裡的「連結材料庫」，把這串連結碼貼上。</p>' +
     '<textarea class="inp" id="hs_code" rows="5" readonly style="font-size:.8rem;word-break:break-all">' + esc(h.code) + '</textarea>' +
     '<button class="btn primary" style="width:100%;margin-top:10px" data-act="houseCopy">' + ic('copy') + ' 複製連結碼</button>' +
-    '<p class="small muted">連結碼只會顯示這一次，請不要給別人。拿到的人看得到材料清單和庫存，但看不到價格，也不能直接改庫存。</p>' +
+    '<p class="small muted">連結碼只會顯示這一次，請不要給別人。拿到的人看得到材料、庫存和作品專案的名稱，看不到價格；也能扣「已連到作品專案」的材料。</p>' +
     '<button class="btn" style="width:100%" data-act="houseCodeOk">貼好了</button>';
   var wait = h.list.filter(function (x) { return x.plan; }), old = h.list.filter(function (x) { return !x.plan; });
-  if (!h.linked && !h.list.length) return top + '<p style="margin-top:0">連結後，小屋可以選這裡的材料，並把作品用量送過來。你在這裡按「同意」才會扣庫存。</p>' +
+  if (!h.linked && !h.list.length) return top + '<p style="margin-top:0">連結後，小屋可以選這裡的材料，並把作品用量送過來。連到作品專案的作品，完成時會直接扣；其他的要你在這裡按「同意」才會扣。</p>' +
     '<p class="small muted">不連結也沒關係，兩個 APP 都可以照常單獨使用。</p><button class="btn primary" style="width:100%" data-act="houseLink">' + ic('link') + ' 產生連結碼</button>';
   return top + (wait.length ? wait.map(houseCard).join('') : '<div class="card muted small">目前沒有等你同意的用量。</div>') +
     (old.length ? '<details class="more" style="margin-top:12px"><summary>處理過的紀錄（' + old.length + '）</summary><div class="card list" style="margin-top:8px">' + old.map(function (x) {
-      return '<div class="li"' + (x.projectId ? ' data-act="houseProj" data-id="' + esc(x.projectId) + '"' : ' style="cursor:default"') + '><div class="grow">' + esc(x.workName) + '<div class="tiny muted">' + houseDay(x.decidedAt) + (x.projectId ? '・已記到作品專案' : '') + '</div></div><span class="muted">' + esc(x.status) + (x.projectId ? ' ›' : '') + '</span></div>';
+      return '<div class="li"' + (x.projectId ? ' data-act="houseProj" data-id="' + esc(x.projectId) + '"' : ' style="cursor:default"') + '><div class="grow">' + esc(x.workName) + '<div class="tiny muted">' + houseDay(x.decidedAt) + (x.direct ? x.status === '已同意' ? '・作品專案' + (x.back ? '，已退回' : '，直接扣') : '' : x.projectId ? '・已記到作品專案' : '') + (x.direct && x.status === '失敗' ? '<br>' + esc(x.message) : '') + '</div></div><span class="muted">' + (x.direct && x.status === '已同意' ? x.back ? '已退回' : '已扣' : x.direct && x.status === '失敗' ? '沒有扣' : esc(x.status)) + (x.projectId ? ' ›' : '') + '</span></div>';
     }).join('') + '</div></details>' : '') +
     '<div class="section"><h2>' + ic('link') + ' 連結</h2><div class="card">' + (h.linked
       ? '<div class="setrow" data-act="houseLink"><span class="grow">重新產生連結碼<div class="tiny muted">舊的連結碼會失效，每台小屋都要貼新的</div></span><span class="muted">›</span></div>' +
@@ -6938,13 +6938,13 @@ ACT.houseNo = function (el) {
 
 /* 離線狀態列和待同步清單 */
 function shortTime(iso) { if (!iso) return ''; var d = new Date(iso); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
-var NEED_LOGIC = 18;   // 這版 APP 需要的後台程式版本
+var NEED_LOGIC = 20;   // 這版 APP 需要的後台程式版本
 function updateNetBar() {
   if (!API_MODE) return;
   var el = $('#netbar');
   if (!el) { var app = $('.app'); if (!app) return; el = document.createElement('div'); el.id = 'netbar'; app.insertBefore(el, app.firstChild); }
   var q = queue(), pend = q.filter(function (x) { return !x.err; }).length, bad = q.length - pend;
-  var old = S.logicOld ? '<div class="netbar bad" style="cursor:default">' + ic('alert') + '<span class="grow">後台程式還沒更新，版型、復原等新功能可能存不起來。請把 Apps Script 的 Logic.gs、Code.gs 換成最新的，再部署新版本。</span></div>' : '';
+  var old = S.logicOld ? '<div class="netbar bad" style="cursor:default">' + ic('alert') + '<span class="grow">後台程式還沒更新，小屋直接扣庫存等新功能還不能用。請把 Apps Script 的 Logic.gs 換成最新的，再部署新版本。</span></div>' : '';
   if (!S.offline && !q.length) { el.innerHTML = old; return; }
   var parts = [];
   if (S.offline) parts.push('離線中' + (S.cachedAt ? '・資料更新到 ' + shortTime(S.cachedAt) : ''));
@@ -7018,9 +7018,12 @@ function showFirstPin() {
     '<p class="tiny muted" style="margin-top:12px">找不到配對碼：打開 Apps Script 編輯器，選函式「showSetupCode」按「執行」，下方的執行紀錄就會顯示配對碼。</p>' +
     (API_MODE ? '<p class="tiny"><a href="javascript:void 0" data-act="gApiReset">修改後台網址</a></p>' : ''));
 }
+/* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '20261225090000';
+var APP_BUILD = '30000000000020';
+var APP_VERSION = '2.0.0';
+var APP_TIME = '2026-12-25 01:12';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
