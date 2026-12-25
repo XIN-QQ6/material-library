@@ -434,6 +434,20 @@ button.qfpm{width:26px;height:26px;min-width:26px;padding:0;border-radius:50%;bo
 .hpa .btn{margin-top:12px}
 #hp_body{min-height:min(60vh,520px)}
 .hptabs button{padding:7px 13px}
+/* 自己的字體 */
+.uf{--ufl:var(--line);--ufm:var(--muted,color-mix(in srgb,var(--text) 68%,transparent));display:grid;gap:12px}
+.uf p{margin:0}.ufv{border:1px solid var(--ufl);border-radius:18px;padding:14px 16px;line-height:1.5;overflow-wrap:anywhere}.ufv b{display:block;font-size:1.4rem}
+.ufg{border:1px solid var(--ufl);border-radius:18px;overflow:hidden}.ufr{display:flex;align-items:center}.ufr+.ufr{border-top:1px solid var(--ufl)}.ufr.on{background:color-mix(in srgb,var(--primary) 13%,transparent)}
+.ufp{flex:1;min-width:0;min-height:52px;display:flex;align-items:center;gap:12px;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:8px 14px;cursor:pointer}
+.ufp i{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--ufm)}.ufr.on .ufp i{border:6px solid var(--primary)}
+.ufn{min-width:0;overflow-wrap:anywhere}.ufn b{font-weight:600}.ufn small{display:block;font-size:.8rem;color:var(--ufm)}
+.ufx{flex:none;width:48px;height:48px;border:0;background:none;color:var(--ufm);cursor:pointer;display:grid;place-items:center}
+.ufo{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ufo span{flex:1}.ufo button{border:1px solid var(--ufl);background:none;color:inherit;font:inherit;border-radius:999px;padding:7px 16px;min-height:40px;cursor:pointer}.ufo button[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:var(--primary-ink,var(--on-primary,#fff));font-weight:600}
+.ufb{display:flex;gap:8px;flex-wrap:wrap}.ufb input{flex:1;min-width:0}
+.uf .search input{width:100%;border:1px solid var(--ufl);border-radius:999px;background:none;color:inherit;font:inherit;padding:9px 16px;min-width:0}.uf .search{margin:0;padding:0;border:0;background:none;border-radius:0}.uf .ufb.search input{width:auto}
+.ufl{width:100%;display:flex;justify-content:space-between;gap:12px;border:0;border-bottom:1px solid var(--ufl);background:none;color:inherit;font:inherit;padding:11px 6px;text-align:left;cursor:pointer}.ufl span{min-width:0;overflow-wrap:anywhere}#uf_list{max-height:320px;overflow:auto}
+.ufs{font-size:.85rem;color:var(--ufm)}.ufw{border-radius:14px;padding:10px 14px;background:color-mix(in srgb,var(--danger) 14%,transparent)}
+.uf details{border-top:1px solid var(--ufl);padding-top:10px}.uf summary{cursor:pointer;font-weight:600;min-height:32px}.uf details p,.uf details ol{margin:6px 0;font-size:.92rem;line-height:1.7}.uf details ol{padding-left:1.5em}
 </style>
 
 </head>
@@ -1942,8 +1956,10 @@ function applyPrefs() {
   d.setAttribute('data-theme', tc ? 'x' : P.theme); d.setAttribute('data-dark', P.dark ? '1' : '0');
   var tv = tc ? themeVars(tc, P.dark) : null;
   THEME_VARS.forEach(function (k) { if (tv) d.style.setProperty('--' + k, tv[k]); else d.style.removeProperty('--' + k); });
-  d.setAttribute('data-font', P.font); d.setAttribute('data-density', P.density); d.setAttribute('data-ff', P.ff || 'system');
+  d.setAttribute('data-font', P.font); d.setAttribute('data-density', P.density); d.setAttribute('data-ff', ffBase());
 }
+/* 字體每台裝置各自選；還沒選過的裝置沿用原本的設定 */
+function ffBase() { var v = ''; try { v = localStorage.getItem('ml_ff') || ''; } catch (e) {} return (v || P.ff) === 'app' ? 'app' : 'system'; }
 function setPref(k, v) {
   P[k] = v; applyPrefs();
   try { localStorage.setItem('ml_prefs', JSON.stringify(P)); } catch (e) {}
@@ -3221,7 +3237,7 @@ function renderSettings() {
       ((P.themes || []).length ? '<div style="text-align:right;margin-top:2px"><a href="javascript:void 0" class="small" data-act="themeEd" data-id="' + (/^c:/.test(P.theme) ? esc(P.theme.slice(2)) : '') + '">' + ic('edit') + ' ' + (/^c:/.test(P.theme) ? '編輯這個自訂主題' : '管理自訂主題') + '</a></div>' : '') + '</div>' +
     '<div class="section"><h2>' + ic('adjust') + ' 個人化</h2><div class="card">' +
       '<div class="setrow" style="cursor:default"><span class="grow">深色模式</span>' + seg('dark', [[false, '關'], [true, '開']]) + '</div>' +
-      '<div class="setrow" style="cursor:default"><span class="grow">字型</span>' + seg('ff', [['system', '系統預設'], ['app', 'APP 字型']]) + '</div>' +
+      '<div class="setrow" data-act="openFont"><span class="grow">字體<div class="tiny muted">只套用在這台裝置</div></span><span class="muted ffname">' + esc(UF.name() || (ffBase() === 'app' ? 'APP 字體' : '系統預設')) + ' ›</span></div>' +
       '<div class="setrow" style="cursor:default"><span class="grow">字體大小</span>' + seg('font', [['s', '小'], ['m', '中'], ['l', '大'], ['xl', '特大']]) + '</div>' +
       '<div class="setrow" style="cursor:default"><span class="grow">列表密度</span>' + seg('density', [['compact', '緊湊'], ['normal', '標準'], ['comfy', '寬鬆']]) + '</div>' +
       '<div class="setrow" data-act="setRate"><span class="grow">預設時薪</span><span class="muted">' + (P.hourlyRate !== undefined && P.hourlyRate !== '' ? money(P.hourlyRate) + '／小時' : '未設定') + ' ›</span></div>' +
@@ -6950,6 +6966,246 @@ ACT.houseNo = function (el) {
   ask({ title: '不同意這筆用量？', body: '庫存不會變。小屋會看到「不同意」，之後可以修改用量再送一次。', ok: '不同意', cancel: '先不要' }).then(function (ok) { if (ok) houseDecide(el.dataset.id, false); });
 };
 
+/* ================= 自己的字體 =================
+   匯入的字型檔只存在這台裝置的瀏覽器（IndexedDB「own_fonts」），不上傳、不同步。
+   材料庫和小屋在同一個網站，所以同一個瀏覽器裡匯入一次，兩個 APP 都看得到；要用哪個字體則各自選。
+   缺的字會自動用原本的字體；讀不到字型檔時整個退回原本的字體。 */
+var UF = (function () {
+  var H = null, st = {}, faces = [], fam = '', files = [], locals = null, bad = '', busy = '', seq = 0, input = null, q = '';
+  var MAX = 40 * 1048576, KEEP = 8;
+  var CJK = '材料庫鉤織小屋作品專案顏色數量儲存編輯刪除設定備份還原連結復製確認取消搜尋位置單價補貨報廢盤點圈針短長鬆緊勾環毛線開始結束體齊關閉選擇繼續離線網路歷史紀錄個張顆隻雙麼這裡與為';
+  var SIGN = '0123456789+-×÷=%.,:/()＋－−✓✕›‹▲▼⋮⠿⇄→←・…「」，。！？～：；（）$＄';
+  function read() { try { st = JSON.parse(localStorage.getItem(H.key) || '{}') || {}; } catch (e) { st = {}; } }
+  function write() { try { localStorage.setItem(H.key, JSON.stringify(st)); } catch (e) {} }
+  function tries(n) { try { if (n) localStorage.setItem(H.key + '_try', n); else localStorage.removeItem(H.key + '_try'); return 0; } catch (e) { return 0; } }
+  function tried() { try { return Number(localStorage.getItem(H.key + '_try')) || 0; } catch (e) { return 0; } }
+
+  /* ---- 裝置上的字型檔：files 放名稱，data 放內容（分開放，列清單時不用讀整個檔） ---- */
+  function db(mode, fn) {
+    return new Promise(function (ok, no) {
+      if (!window.indexedDB) { no(new Error('這個瀏覽器不能存字型檔')); return; }
+      var r = indexedDB.open('own_fonts', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('files', { keyPath: 'id' }); r.result.createObjectStore('data'); };
+      r.onerror = function () { no(r.error); };
+      r.onsuccess = function () {
+        var d = r.result, out = {}, t;
+        try { t = d.transaction(['files', 'data'], mode); } catch (e) { d.close(); no(e); return; }
+        t.oncomplete = function () { d.close(); ok(out.v); };
+        t.onabort = t.onerror = function () { d.close(); no(t.error || new Error('字型檔沒有存成功')); };
+        fn(t.objectStore('files'), t.objectStore('data'), out);
+      };
+    });
+  }
+  function reload() {
+    return db('readonly', function (f, d, o) { f.getAll().onsuccess = function (e) { o.v = e.target.result; }; })
+      .then(function (l) { files = l.sort(function (a, b) { return a.at < b.at ? -1 : 1; }); });
+  }
+
+  /* ---- 檢查字型檔 ---- */
+  function kind(buf) {
+    var b = new Uint8Array(buf.slice(0, 4)), s = String.fromCharCode.apply(null, b);
+    if (s === 'OTTO' || s === 'true' || s === 'wOFF' || s === 'wOF2' || s === '\0\x01\0\0') return 'ok';
+    return s === 'ttcf' ? 'ttc' : s.slice(0, 2) === 'PK' ? 'zip' : '';
+  }
+  function face(name, src, o) {
+    o = o || {};
+    var d = { display: 'swap', ascentOverride: '88%', descentOverride: '12%', lineGapOverride: '0%' };   // 每個字型的上下留白差很多，統一後按鈕才不會變高或歪掉
+    if (o.weight) d.weight = o.weight;
+    if (o.w > 1.04) d.sizeAdjust = Math.round(100 / o.w) + '%';
+    var skip = (o.skip || []).concat(o.num ? [] : [48, 49, 50, 51, 52, 53, 54, 55, 56, 57]);
+    if (skip.length) d.unicodeRange = range(skip);
+    return new FontFace(name, src, d);
+  }
+  function range(skip) {
+    var a = [], from = 0; skip.slice().sort(function (x, y) { return x - y; }).forEach(function (c) { if (c > from) a.push([from, c - 1]); if (c >= from) from = c + 1; }); a.push([from, 0x10FFFF]);
+    return a.map(function (r) { return 'U+' + r[0].toString(16) + '-' + r[1].toString(16); }).join(',');
+  }
+  /* 把字畫出來比對：和只用後備字體畫的一樣＝缺字；畫出來是空白＝那個字不要用這個字型 */
+  function inspect(name) {
+    var c = document.createElement('canvas'); c.width = c.height = 36; var x = c.getContext('2d', { willReadFrequently: true });
+    function draw(ch, f) {
+      x.clearRect(0, 0, 36, 36); x.font = '24px ' + f; x.textBaseline = 'alphabetic'; x.fillText(ch, 4, 27);
+      var p = x.getImageData(0, 0, 36, 36).data, h = 0, n = 0; for (var i = 3; i < p.length; i += 4) { if (p[i] > 20) n++; h = (h * 31 + p[i]) | 0; } return { h: h, n: n };
+    }
+    var q1 = '"' + name + '",', miss = [], skip = [];
+    function look(ch) {
+      var a = draw(ch, q1 + 'serif'), b = draw(ch, q1 + 'monospace');
+      if (a.h === draw(ch, 'serif').h && b.h === draw(ch, 'monospace').h) return 'miss';
+      return a.n < 1 ? 'blank' : '';
+    }
+    CJK.split('').forEach(function (ch) { var r = look(ch); if (r) miss.push(ch); if (r === 'blank') skip.push(ch.charCodeAt(0)); });
+    var nomiss = 0;
+    SIGN.split('').forEach(function (ch) { var r = look(ch); if (r === 'blank') skip.push(ch.charCodeAt(0)); if (!r) nomiss++; });
+    x.font = '100px ' + q1 + 'serif';
+    var ds = '0123456789'.split('').map(function (n) { return x.measureText(n).width; }), hi = Math.max.apply(null, ds), lo = Math.min.apply(null, ds);
+    var wide = miss.indexOf('織') < 0 ? x.measureText('織').width / 100 : 1;
+    return { miss: miss, all: CJK.length, skip: skip, w: wide, num: hi <= 72 && lo >= 30 && hi - lo <= 14, none: miss.length === CJK.length && !nomiss };
+  }
+  function test(src) {   // 先試著打開一次，順便檢查
+    var n = 'OwnFontTest' + (++seq), f = new FontFace(n, src);
+    return f.load().then(function () { document.fonts.add(f); try { return inspect(n); } finally { document.fonts.delete(f); } });
+  }
+
+  /* ---- 套用 ---- */
+  function clear() { faces.forEach(function (f) { document.fonts.delete(f); }); faces = []; fam = ''; }
+  function apply() { H.apply(fam); }
+  function show(n, l) { var o = faces; l.forEach(function (f) { document.fonts.add(f); }); o.forEach(function (f) { document.fonts.delete(f); }); faces = l; fam = n; apply(); }
+  function load(c) {
+    var n = 'OwnFont' + (++seq), me = seq;
+    if (c.t === 'file') return db('readonly', function (f, d, o) { d.get(c.id).onsuccess = function (e) { o.v = e.target.result; }; }).then(function (buf) {
+      if (!buf) { var e = new Error('字型檔已經不在這台裝置了'); e.gone = 1; throw e; }
+      var f = face(n, buf, c); return f.load().then(function () { if (me === seq) show(n, [f]); });
+    });
+    if (!c.ps || !c.ps.length) { show(c.name, []); return Promise.resolve(); }
+    var l = c.ps.map(function (p) { return face(n, 'local(' + JSON.stringify(p[0]) + ')', { weight: p[1], w: c.w, skip: c.skip, num: c.num }); });
+    return Promise.all(l.map(function (f) { return f.load(); })).then(function () { if (me === seq) show(n, l); });
+  }
+  function use(c) {
+    return load(c).then(function () { st.cur = c; if (c.t === 'local') st.local = c; bad = ''; write(); });
+  }
+  function off() { seq++; clear(); st.cur = null; write(); tries(0); apply(); }
+  function init(h) {
+    H = h; read();
+    if (!st.cur) return;
+    if (!window.FontFace || !document.fonts) return;
+    // 上兩次打開時都沒有讀完（例如檔案太大讓 APP 當掉）：這次先用原本的字體
+    var n = tried(); if (n >= 2) { bad = '「' + st.cur.name + '」上次沒有順利打開，先改回原本的字體。'; st.cur = null; write(); tries(0); setTimeout(function () { H.toast(bad); }, 1500); return; }
+    tries(n + 1);
+    load(st.cur).then(function () { tries(0); }, function (e) {
+      tries(0); clear(); apply(); bad = '「' + st.cur.name + '」讀不到，已改回原本的字體。';
+      if (e && e.gone) { st.cur = null; write(); }
+      setTimeout(function () { H.toast(bad); }, 1500);
+    });
+  }
+
+  /* ---- 匯入 ---- */
+  function size(n) { return n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
+  function work(msg, p) { busy = msg; H.draw(); return p.then(function (m) { busy = ''; H.draw(); if (m) H.toast(m); }, function (e) { busy = ''; H.draw(); H.toast(e && e.say ? e.message : e && e.name === 'QuotaExceededError' ? '這台裝置的空間不夠，字型檔沒有存進去' : '沒有成功：' + ((e && e.message) || '請再試一次'), true); }); }
+  function err(m) { var e = new Error(m); e.say = 1; return e; }
+  function add(file) {
+    var name = String(file.name || '我的字體').replace(/\.[^.]+$/, '').slice(0, 40) || '我的字體';
+    if (file.size > MAX) return Promise.reject(err('字型檔太大了，請選 40 MB 以內的檔案'));
+    if (files.length >= KEEP) return Promise.reject(err('最多放 ' + KEEP + ' 個字型檔，請先刪掉不用的'));
+    return file.arrayBuffer().then(function (buf) {
+      var k = kind(buf);
+      if (k === 'zip') throw err('這是壓縮檔，請先解壓縮，再選裡面的 TTF 或 OTF');
+      if (k === 'ttc') throw err('TTC 檔裡有好幾個字體，不能直接用，請改選 TTF 或 OTF');
+      if (!k) throw err('這不是字型檔，請選 TTF、OTF、WOFF 或 WOFF2');
+      return test(buf).catch(function () { throw err('這個字型檔打不開，可能壞了或有加密'); }).then(function (r) {
+        if (r.none) throw err('這個字型檔裡沒有可以用的字');
+        var rec = { id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name, size: file.size, at: new Date().toISOString(), miss: r.miss.length, eg: r.miss.slice(0, 6).join(''), all: r.all, skip: r.skip, w: r.w, num: r.num };
+        return db('readwrite', function (f, d) { f.put(rec); d.put(buf, rec.id); }).then(function () {
+          try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
+          return use(pick(rec)).then(reload).then(function () { return '已換成「' + name + '」'; });
+        });
+      });
+    });
+  }
+  function pick(r) { return { t: 'file', id: r.id, name: r.name, skip: r.skip, w: r.w, num: r.num }; }
+  /* 電腦裡已安裝的字體：Chrome／Edge 可以列清單，其他瀏覽器用輸入名稱的 */
+  function useLocal(name, list) {
+    var reg = list.filter(function (x) { return /^(regular|normal|book|roman|標準|一般)$/i.test(x.style); })[0] || list[0], bold = list.filter(function (x) { return /^bold$/i.test(x.style); })[0];
+    var src = [[reg.postscriptName, reg.fullName], bold && bold !== reg ? [bold.postscriptName, bold.fullName] : null];
+    function first(names) { return test('local(' + JSON.stringify(names[0]) + ')').then(function (r) { return [names[0], r]; }, function () { return test('local(' + JSON.stringify(names[1]) + ')').then(function (r) { return [names[1], r]; }); }); }
+    return first(src[0]).then(function (a) {
+      return (src[1] ? first(src[1]).catch(function () { return null; }) : Promise.resolve(null)).then(function (b) {
+        var r = a[1]; return use({ t: 'local', name: name, ps: b ? [[a[0], '400'], [b[0], '700']] : [[a[0], '']], skip: r.skip, w: r.w, num: r.num, miss: r.miss.length, eg: r.miss.slice(0, 6).join(''), all: r.all });
+      });
+    }, function () { throw err('這個字體不能用在網頁，請換一個'); }).then(function () { return '已換成「' + name + '」'; });
+  }
+  function useName(name) {
+    return useLocal(name, [{ style: 'Regular', postscriptName: name, fullName: name }]).catch(function () {
+      var r = inspect(name.replace(/["\\]/g, '')); if (r.none) throw err('這台電腦找不到「' + name + '」，請確認字體名稱');
+      return use({ t: 'local', name: name.replace(/["\\]/g, ''), num: true, miss: r.miss.length, eg: r.miss.slice(0, 6).join(''), all: r.all }).then(function () { return '已換成「' + name + '」'; });
+    });
+  }
+
+  /* ---- 畫面 ---- */
+  var UA = navigator.userAgent, android = /Android/.test(UA), phone = android || /iP(hone|ad|od)/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+  function row(on, act, name, sub, css, del) {
+    return '<div class="ufr' + (on ? ' on' : '') + '"><button class="ufp" ' + act + ' aria-pressed="' + !!on + '"><i></i><span class="ufn"><b' + (css ? ' style=\'font-family:' + css + '\'' : '') + '>' + H.esc(name) + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span></button>' + (del ? '<button class="ufx" data-act="ufDel" data-id="' + del + '" aria-label="刪除' + H.esc(name) + '">' + H.ic('trash') + '</button>' : '') + '</div>';
+  }
+  function lack(r) { return r.miss ? (r.miss === r.all ? '沒有中文字，中文會用原本的字體' : '缺「' + H.esc(r.eg) + '」等字，會用原本的字體') : ''; }
+  function listHtml() {
+    var l = locals.filter(function (x) { return !q || x.name.toLowerCase().indexOf(q.toLowerCase()) >= 0; }), n = l.length; l = l.slice(0, 60);
+    return l.map(function (x) { return '<button class="ufl" data-act="ufLocal" data-id="' + x.i + '"><span>' + H.esc(x.name) + '</span><span style="font-family:&quot;' + H.esc(x.name.replace(/["\\]/g, '')) + '&quot;">鉤織 123</span></button>'; }).join('') + (n > 60 ? '<p class="ufs">還有 ' + (n - 60) + ' 個，請用名稱搜尋。</p>' : n ? '' : '<p class="ufs">找不到這個名稱。</p>');
+  }
+  function body() {
+    var c = fam ? st.cur : null, b = H.base(), can = window.FontFace && document.fonts && window.indexedDB;
+    var h = '<div class="uf"><div class="ufv"><b>今天鉤第 12 圈</b><span>短針 ×6、加針 ×3，毛線剩 48.5 克</span></div>' + (bad ? '<p class="ufw">' + H.esc(bad) + '</p>' : '') + '<div class="ufg">';
+    h += H.bases().map(function (x) { return row(!c && b === x[0], 'data-act="ufBase" data-v="' + x[0] + '"', x[1], x[3] || '', x[2]); }).join('');
+    h += files.map(function (r) { return row(c && c.id === r.id, 'data-act="ufUse" data-id="' + r.id + '"', r.name, [size(r.size), lack(r)].filter(Boolean).join('・'), '', r.id); }).join('');
+    if (st.local) h += row(c && c.t === 'local', 'data-act="ufUse" data-id="local"', st.local.name, ['這台電腦的字體', lack(st.local)].filter(Boolean).join('・'), '');
+    h += '</div>';
+    if (c && (c.t === 'file' || c.ps)) h += '<div class="ufo"><span>數字</span><button data-act="ufNum" data-v="1" aria-pressed="' + !!c.num + '">一起換</button><button data-act="ufNum" data-v="" aria-pressed="' + !c.num + '">用原本的</button></div>';
+    if (!can) return h + '<p class="ufs">這個瀏覽器不能使用自己的字體。</p></div>';
+    h += '<div class="ufb"><button class="btn primary pri" data-act="ufPick"' + (busy ? ' disabled' : '') + '>' + (busy ? H.esc(busy) : H.ic('plus') + ' 匯入字型檔') + '</button>' + (window.queryLocalFonts && !phone ? '<button class="btn" data-act="ufList">選電腦裡的字體</button>' : '') + '</div>';
+    if (!window.queryLocalFonts && !phone) h += '<div class="ufb search"><input id="uf_name" placeholder="電腦裡的字體名稱" aria-label="電腦裡的字體名稱" autocomplete="off"><button class="btn" data-act="ufName">使用</button></div>';
+    if (locals) h += '<div class="search"><input id="uf_q" placeholder="搜尋字體名稱" aria-label="搜尋字體名稱" value="' + H.esc(q) + '" autocomplete="off"></div><div id="uf_list">' + listHtml() + '</div>';
+    h += '<p class="ufs">可以選 TTF、OTF、WOFF、WOFF2。字型檔只存在這台裝置，不會上傳。清除瀏覽器資料後要重新匯入。</p>';
+    if (android) h += '<details><summary>想跟著手機設定的字體</summary><p>用 Chrome 打開時，通常讀不到你在手機設定換的字體。三星瀏覽器有一個開關可以試：</p><ol><li>用三星瀏覽器打開這個 APP 的網址。</li><li>按選單，到「設定」裡的「Labs」（實驗室）。</li><li>打開把裝置字型套用到網頁的那一項。</li><li>回到這裡，選「系統」的字體，看上面的字有沒有變。</li></ol><p>' + H.warn + '</p></details>';
+    h += '<details><summary>字型檔要去哪裡找</summary><p>到字體公司或免費字體網站下載字型檔，如果是 ZIP，先解壓縮再匯入。手機主題商店買的字體通常只能給手機系統用，拿不到檔案。</p><p>每種字體的使用規定不同，請先看授權可不可以放進自己的 APP 使用。</p></details>';
+    return h + '</div>';
+  }
+  var ACTS = {
+    ufBase: function (el) { bad = ''; off(); H.setBase(el.getAttribute('data-v')); H.draw(); },
+    ufUse: function (el) {
+      var id = el.getAttribute('data-id'), r = id === 'local' ? st.local : files.filter(function (x) { return x.id === id; })[0]; if (!r || busy) return;
+      work('正在換字體…', use(id === 'local' ? r : pick(r)).then(function () { return ''; }));
+    },
+    ufDel: function (el) {
+      var r = files.filter(function (x) { return x.id === el.getAttribute('data-id'); })[0]; if (!r) return;
+      H.confirm('刪除「' + r.name + '」？', '會從這台裝置刪掉。材料庫和小屋如果都在用這個字體，都會改回原本的字體。', '刪除', function () {
+        if (st.cur && st.cur.id === r.id) off();
+        work('正在刪除…', db('readwrite', function (f, d) { f.delete(r.id); d.delete(r.id); }).then(reload).then(function () { return '已刪除「' + r.name + '」'; }));
+      });
+    },
+    ufPick: function () {
+      if (input) input.remove();
+      input = document.createElement('input'); input.type = 'file'; input.hidden = true; input.id = 'uf_file';   // 不限制副檔名：手機常常認不出字型檔，限制了反而選不到
+      if (!phone) input.accept = '.ttf,.otf,.woff,.woff2';
+      input.addEventListener('change', function () { var f = input.files[0]; if (f) work('正在讀取字型檔…', reload().catch(function () {}).then(function () { return add(f); })); });
+      document.body.appendChild(input); input.click();
+    },
+    ufList: function () {
+      if (locals) { locals = null; H.draw(); return; }
+      window.queryLocalFonts().then(function (l) {
+        var by = {}; l.forEach(function (x) { (by[x.family] = by[x.family] || []).push(x); });
+        locals = Object.keys(by).sort().map(function (k, i) { return { i: i, name: k, list: by[k] }; }); q = '';
+        if (!locals.length) { locals = null; H.toast('瀏覽器沒有允許讀取字體。請按網址列左邊的圖示，把「字型」改成允許', true); return; }
+        H.draw();
+      }).catch(function () { H.toast('瀏覽器沒有允許讀取字體。請按網址列左邊的圖示，把「字型」改成允許', true); });
+    },
+    ufLocal: function (el) { var x = locals && locals[+el.getAttribute('data-id')]; if (x) { locals = null; work('正在換字體…', useLocal(x.name, x.list)); } },
+    ufName: function () { var i = document.getElementById('uf_name'), n = i ? i.value.trim() : ''; if (!n) { H.toast('請先輸入字體名稱', true); return; } work('正在找字體…', useName(n)); },
+    ufNum: function (el) {
+      if (!st.cur || busy) return; var on = !!el.getAttribute('data-v'), c = Object.assign({}, st.cur, { num: on });
+      var p = use(c); if (c.t === 'file') p = p.then(function () { return db('readwrite', function (f) { f.get(c.id).onsuccess = function (e) { if (e.target.result) f.put(Object.assign(e.target.result, { num: on })); }; }); }).then(reload);
+      work('正在換字體…', p.then(function () { return ''; }));
+    }
+  };
+  document.addEventListener('input', function (e) { if (e.target.id === 'uf_q') { q = e.target.value.trim(); var l = document.getElementById('uf_list'); if (l) l.innerHTML = listHtml(); } });
+  return {
+    init: init, body: body, acts: ACTS, off: off,
+    open: function () { locals = null; reload().catch(function () {}).then(function () { H.draw(); }); },   // 打開字體畫面時呼叫，重新列出字型檔
+    family: function () { return fam; }, name: function () { return fam && st.cur ? st.cur.name : ''; }
+  };
+})();
+UF.init({
+  key: 'ml_font', esc: esc, ic: ic, toast: toast,
+  apply: function (fam) {   // 自己的字體放最前面，缺的字往後找
+    var e = $('#ufcss'); if (!e) { e = document.createElement('style'); e.id = 'ufcss'; document.head.appendChild(e); }
+    e.textContent = fam ? 'html[data-ff],html[data-ff] body{font-family:"' + fam + '",' + (ffBase() === 'app' ? '"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif' : 'system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif') + '}' : '';
+    var n = $('.ffname'); if (n) n.textContent = (UF.name() || (ffBase() === 'app' ? 'APP 字體' : '系統預設')) + ' ›';
+  },
+  draw: function () { refreshOverlay('font'); if (S.page === 'settings' && $('.ffname')) render(); },
+  confirm: function (t, m, l, fn) { ask({ title: t, body: m, ok: l, danger: true }).then(function (y) { if (y) fn(); }); },
+  bases: function () { return [['system', '系統預設', 'system-ui,-apple-system,sans-serif'], ['app', 'APP 字體', '"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif', '黑體，裝置沒有時用系統的字體']]; },
+  base: ffBase, setBase: function (v) { try { localStorage.setItem('ml_ff', v); } catch (e) {} applyPrefs(); },
+  warn: '三星瀏覽器和 Chrome 的設定是分開的，第一次用要再填一次後台網址和密碼。'
+});
+Object.assign(ACT, UF.acts);
+ACT.openFont = function () { openOverlay('font', function () { return head(ic('edit') + ' 字體') + UF.body(); }); UF.open(); };
 /* ================= 使用教學 =================
    一次只看一個分頁，點標題才展開步驟；搜尋時會找全部分頁。
    HELP 每一則：[代號, 標題, 步驟（陣列）或說明（文字）, 補充, 按鈕文字, 按鈕動作]。畫面上的按鈕改名時，這裡的「」也要一起改。 */
@@ -6991,7 +7247,8 @@ var HELP = {
     ['offline', '沒有網路時使用', '有網路時打開過一次，之後沒有網路也能看和修改。修改會先存在這台裝置，連上網路後自動同步。上方會顯示「待同步」幾筆，全部同步完才會消失。', '還有待同步的紀錄時，請不要清除瀏覽器資料。'],
     ['sync', '手機、平板、電腦一起用', '每台裝置打開同一個材料庫網址，填同一個後台網址和密碼，看到的就是同一份資料。切回 APP 時會自動更新，也可以按首頁右上角的重新整理。', '後台網址在「設定」的「安全」裡。網址和密碼請不要給別人。'],
     ['pin', '密碼、指紋和自動上鎖', '在「設定」的「安全」可以變更密碼、啟用指紋／臉部解鎖，或選多久沒用就上鎖。自己的電腦可以設成這台裝置不用輸入密碼。', '忘記密碼時，按密碼畫面的「忘記密碼？」看重設方法，資料不會不見。', '去設定', 'data-act="helpPage" data-page="settings"'],
-    ['look', '換顏色、字體和首頁內容', '在「設定」選外觀主題、深色模式、字體大小和列表密度。首頁的統計區塊按「自訂」可以加入、移除和換順序。', '', '自訂首頁統計', 'data-act="editBlocks"'],
+    ['font', '用自己喜歡的字體', ['準備字型檔（TTF、OTF、WOFF 或 WOFF2）。如果是 ZIP，先解壓縮。', '到「設定」按「字體」。', '按「匯入字型檔」，選剛剛的檔案，會馬上換過去。'], '每台裝置各自設定，字型檔不會上傳。手機系統設定的字體通常沒辦法直接帶進來，可以在「字體」畫面看「想跟著手機設定的字體」。電腦用 Chrome 或 Edge 時，可以按「選電腦裡的字體」。', '選字體', 'data-act="openFont"'],
+    ['look', '換顏色、字體大小和首頁內容', '在「設定」選外觀主題、深色模式、字體大小和列表密度。首頁的統計區塊按「自訂」可以加入、移除和換順序。', '', '自訂首頁統計', 'data-act="editBlocks"'],
     ['update', '更新到最新版', '有新版本時會自動更新，或在下方出現「有新版本」，按「更新」就好。也可以自己到「設定」按「檢查更新」。', '如果上方出現「後台程式還沒更新」，代表 Apps Script 的 Logic.gs 也要換成最新的。']
   ]
 };
@@ -7121,9 +7378,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000021';
-var APP_VERSION = '2.1.0';
-var APP_TIME = '2026-12-25 11:55';
+var APP_BUILD = '30000000000022';
+var APP_VERSION = '2.2.0';
+var APP_TIME = '2026-12-25 12:15';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
