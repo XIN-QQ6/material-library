@@ -124,6 +124,7 @@ textarea.inp{min-height:80px;resize:vertical}
 @media(max-width:420px){.cols3{grid-template-columns:1fr 1fr}}
 .vrow{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 12px 2px;margin-bottom:10px}
 .vrow .vh{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-weight:600}
+details.hlog summary{cursor:pointer;list-style:none}details.hlog summary::-webkit-details-marker{display:none}details.hlog summary h2{margin-bottom:0;min-height:40px}details.hlog[open] summary h2{margin-bottom:8px}.hlar{display:inline-flex;transition:transform .15s}details.hlog[open] .hlar{transform:rotate(180deg)}
 details.more summary{cursor:pointer;color:var(--muted);font-size:.85rem;margin-bottom:10px}
 
 .photos{display:flex;gap:8px;flex-wrap:wrap}
@@ -1871,7 +1872,7 @@ function call(action, payload) {
   var mut = isMut(action);
   if (mut) { MUT_N++; MUT_SEQ++; }
   var done = function () { if (mut) { MUT_N = Math.max(0, MUT_N - 1); if (typeof TXC !== 'undefined' && TXC) TXC.at = 0; } };   // 有存東西：庫存紀錄下次要重新抓
-  return call0(action, payload).then(function (r) { done(); return r; }, function (e) { done(); throw e; }).then(fixDates).then(function (r) {
+  return call0(action, payload).then(function (r) { done(); if (mut && !S.offline && !/^(savePrefs|setPin|disablePin|lock|unlock|registerDevice|removeDevices)/.test(action)) chPing(); return r; }, function (e) { done(); throw e; }).then(fixDates).then(function (r) {
     // 存檔成功：畫面上的「改過」記號清掉，關視窗就不會再問
     if (!OFF_READ[action] && !/^(upload|bootstrap|sync|backupStatus|list|get)/.test(action)) { stack.forEach(function (o) { o.el.touched = false; }); SAVED_AT = Date.now(); }
     if (r && r._prod) { mergeProd(r._prod); var pd = r._prod; delete r._prod; Object.defineProperty(r, '_prod', { value: pd, enumerable: false }); }   // 作品當材料：材料庫的數量跟著變
@@ -1931,7 +1932,7 @@ function callRaw(action, payload) {
 var S = { cats: [], locs: [], mats: [], vars: [], shop: [], links: {}, page: 'home', q: '',
   f: { cats: [], locs: [], color: '', tag: '', low: false }, sort: 'new',
   tx: { type: '', items: [], total: 0, loading: false } };
-var PREF_DEFAULT = { theme: 'cream', dark: false, font: 'm', density: 'normal', view: 'card', quality: 'std', lockAfter: 'open', ff: 'system' };
+var PREF_DEFAULT = { theme: 'cream', dark: false, font: 'm', density: 'normal', view: 'card', quality: 'std', lockAfter: 'open', ff: 'system', hlogDays: '0' };
 var P = Object.assign({}, PREF_DEFAULT);
 try { Object.assign(P, JSON.parse(localStorage.getItem('ml_prefs') || '{}')); } catch (e) {}
 var VBY = {}, MBY = {};
@@ -1988,7 +1989,8 @@ function setPref(k, v) {
   P[k] = v; applyPrefs();
   try { localStorage.setItem('ml_prefs', JSON.stringify(P)); } catch (e) {}
   clearTimeout(setPref.t);
-  setPref.t = setTimeout(function () { call('savePrefs', { prefs: P }).catch(function () {}); }, 800);
+  setPref.wait = true;   // 還沒送出前，背景同步先等一下，不然會被舊的設定蓋回去
+  setPref.t = setTimeout(function () { setPref.wait = false; call('savePrefs', { prefs: P }).catch(function () {}); }, 800);
   render();
 }
 applyPrefs();
@@ -2293,6 +2295,7 @@ function refreshOverlay(key) {
   if (DR) { clearTimeout(refreshOverlay.t); refreshOverlay.t = setTimeout(function () { refreshOverlay(key); }, 250); return; }
   stack.forEach(function (o) {
     if (key && o.key !== key) return;
+    if (!key && SYNC_SKIP_PE && o.key === 'peditor') return;   // 背景更新不重畫編輯中的專案
     var sheet = o.el.querySelector('.sheet'), top = sheet.scrollTop;
     var cars = Array.prototype.map.call(sheet.querySelectorAll('.vcar'), function (c) { return c.scrollLeft; });
     // 重畫前記住正在輸入的欄位，重畫後游標放回去（換下一格輸入時不會跳掉）
@@ -2352,6 +2355,13 @@ function ask(opts) {
         '<button class="btn ' + (opts.danger ? 'danger' : 'primary') + '" data-act="_ok_' + key + '">' + esc(opts.ok || '確定') + '</button></div>';
     });
   });
+}
+/* 打開有東西可以選的畫面時：電腦把游標放進輸入格；手機、平板不放（放了會跳出鍵盤），只捲到看得到，等點輸入格才開鍵盤 */
+function softFocus(x, sel) {
+  if (!x) return;
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) { x.focus(); if (sel) x.select(); return; }
+  var b = x.getBoundingClientRect();
+  if (b.top < 120 || b.bottom > innerHeight - 80) x.scrollIntoView({ block: 'center' });
 }
 function formDialog(opts) {
   return new Promise(function (resolve) {
@@ -3635,6 +3645,7 @@ function openProjectEditor(id, silent) {
         var rv = varById(r.variantId), rm = rv ? MBY[rv.materialId] : null, du = defUnit(rv, rm, r.kind), dc = du ? convBy(rv, rm, du) : null;
         return { id: r.id, kind: r.kind || '', variantId: r.variantId, inQty: dc ? String(r4(Number(r.qty) * dc.f)) : String(r.qty), inUnit: dc ? du : '', extra: [], confirmed: !!r.confirmed, deductedQty: Number(r.deductedQty) || 0, note: r.note, materialName: r.materialName, variantName: r.variantName, unit: r.unit, groupId: r.groupId || '', lineId: r.lineId || '' }; }) };
     var d0 = jsonObj(p.design);
+    if (d0 && d0.log) d0.log = hlogKeep(d0.log);   // 過期的「小屋改過的用量」：儲存時一起刪掉
     if (d0 && Array.isArray(d0.parts) && d0.parts.length) PF.design = d0;
     else if (p.templateId && tplById(p.templateId) && PF.rows.length) {
       // 以前從版型做的專案：轉成設計，原本的材料列歸到那個配色
@@ -3652,6 +3663,7 @@ function openProjectEditor(id, silent) {
   designSync();
   if (silent) return;
   openOverlay('peditor', renderProjectEditor, true); setSnap('peditor'); setTimeout(function () { setSnap('peditor'); }, 0);
+  if (id) setTimeout(function () { syncCheck(false); }, 30);   // 打開編輯時馬上確認是不是最新的
 }
 /* 舊專案一次轉成新格式（不改用量、不多扣庫存） */
 async function convertOldProjects(ids) {
@@ -3766,7 +3778,7 @@ function renderProjectEditor() {
       fld('其他費用', '<input class="inp" type="number" step="any" min="0" data-pb="otherCost" value="' + esc(p.otherCost) + '">') + '</div>' +
       '<div class="card small" id="pf_total">材料 ' + money(Math.round(est * 100) / 100) + ' ＋ 包裝 ' + money(Math.round(packAll * 100) / 100) + ' ＋ 人工 ' + money(Math.round(labor * 100) / 100) + ' ＋ 其他 ' + money(p.otherCost || 0) + ' ＝ <b>預估總成本 ' + money(Math.round(total * 100) / 100) + '</b></div></div>' +
     fld('備註', '<textarea class="inp" data-pb="notes">' + esc(p.notes) + '</textarea>') +
-    '<div class="row" style="justify-content:flex-end;gap:10px;position:sticky;bottom:0;background:var(--bg);padding:10px 0"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="saveProject">' + ic('save') + ' 儲存</button></div>';
+    '<div style="position:sticky;bottom:0;background:var(--bg);padding:10px 0"><div id="pe_new">' + peNewHtml() + '</div><div class="row" style="justify-content:flex-end;gap:10px"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="saveProject">' + ic('save') + ' 儲存</button></div></div>';
 }
 function projPayload() {
   designSync();   // 打完用量直接按儲存時，材料列要先照新的用量算
@@ -3792,6 +3804,7 @@ function projPayload() {
 }
 async function saveProjectEditor() {
   var p = PF.p;
+  if (PF.newer) { peAskLoad(); return; }
   if (!String(p.name).trim()) { toast('請填寫專案名稱', true); return; }
   loading(true);
   try {
@@ -3821,7 +3834,10 @@ async function saveProjectEditor() {
     PF = null; pdId = res.project.id;
     if (!stack.some(function (o) { return o.key === 'pdetail'; })) openOverlay('pdetail', renderProjectDetail);
     render();
-  } catch (e) { toast(errMsg(e), true); }
+  } catch (e) {
+    if (/已在其他地方改過/.test(errMsg(e))) { toast('這個專案剛剛在別處改過，這次還沒有存進去', true); setTimeout(function () { SYNC.want = 1; syncCheck(false); }, 50); }
+    else toast(errMsg(e), true);
+  }
   finally { loading(false); }
 }
 function mergeProject(res) {
@@ -4258,13 +4274,21 @@ function projGroupsHtml(p) {
           : '<span class="small" style="color:var(--ok)">' + ic('check') + ' 做完了</span>') + '</span>') + '</div>';
   }).join('') + '</div></div>';
 }
+/* 小屋改過的用量：平常收起來；可以設定幾天後自動刪除（只刪紀錄，用量和庫存不變）。
+   過期的紀錄畫面上不再顯示，下次儲存那個專案時從資料裡拿掉。 */
+function hlogKeep(l) { var n = Number(P.hlogDays) || 0, t = Date.now() - n * 86400000; return n ? (l || []).filter(function (x) { return !(Date.parse(x.at) < t); }) : l || []; }
+function hlogSet() {
+  return '<div class="small" style="margin:0 0 6px">幾天後自動刪除紀錄</div>' + seg('hlogDays', [['0', '不刪除'], ['3', '3 天'], ['7', '7 天'], ['30', '30 天']]) +
+    '<p class="tiny muted">所有專案、所有裝置一起套用。只刪紀錄，用量和庫存都不變；紀錄刪掉後，就不能再按「復原」。</p>';
+}
 function houseLogHtml(p) {
-  var d = jsonObj(p.design), l = (d && d.log || []).slice().reverse(); if (!l.length) return '';
-  return '<div class="section"><h2>' + ic('yarn') + ' 小屋改過的用量</h2><div class="card list">' + l.map(function (x) {
+  var d = jsonObj(p.design), l = hlogKeep(d && d.log).slice().reverse(); if (!l.length) return '';
+  return '<details class="hlog section" data-hl="' + esc(p.id) + '"' + (S.hlOpen && S.hlOpen[p.id] ? ' open' : '') + '><summary><h2>' + ic('yarn') + ' 小屋改過的用量<span class="badge">' + l.length + ' 筆</span><span class="grow"></span><span class="hlar">' + ic('down') + '</span></h2></summary><div class="card list">' + l.map(function (x) {
     return '<div class="li" style="cursor:default"><div class="grow small">' + esc(x.t) + '<div class="tiny muted">' + shortTime(x.at) + '・小屋作品「' + esc(x.w) + '」' + (x.undone ? '・已復原' : '') + '</div></div>' +
       (x.undone || p.deletedAt || p.status === '已取消' || p.status === '已完成' ? '' : '<button class="btn sm" data-act="houseEditUndo" data-id="' + esc(x.id) + '">復原</button>') + '</div>';
-  }).join('') + '</div><p class="tiny muted">只改之後做的每件用量，已經做好的和庫存都不變。</p></div>';
+  }).join('') + '</div><p class="tiny muted">只改之後做的每件用量，已經做好的和庫存都不變。</p>' + hlogSet() + '</details>';
 }
+document.addEventListener('toggle', function (e) { var t = e.target; if (t.getAttribute && t.getAttribute('data-hl')) { S.hlOpen = S.hlOpen || {}; S.hlOpen[t.getAttribute('data-hl')] = t.open; } }, true);
 function grpQuick(pid, gid, mode) {
   if (mode === 'scrap') return grpScrap(pid, gid);
   var p = projById(pid), all = PMBY[p.id] || [], gs = jsonArr(p.groups), g = gs.filter(function (x) { return x.id === gid; })[0];
@@ -4769,26 +4793,102 @@ function bkRun(label, fn) {
   BK.busy = label; BK.result = null; refreshOverlay('backup');
   return fn().then(function (r) { BK.busy = ''; return r; }, function (e) { BK.busy = ''; toast(errMsg(e), true); refreshOverlay('backup'); throw e; });
 }
-/* 自動同步：切回 APP 時、以及每 30 秒，檢查另一台裝置有沒有改過資料 */
+/* 自動同步：檢查小屋或另一台裝置有沒有改過資料。
+   同一台裝置：小屋和材料庫存檔成功都會寫 localStorage「ml_ch_ping」（時間＋隨機碼），另一邊看到就馬上更新。
+   不同裝置：切回 APP、打開專案編輯時馬上檢查；使用中每 10 秒、放著 3 分鐘沒動每 30 秒（每次檢查會用掉 Google 免費額度的 2 次屬性讀取，每天 5 萬次）。 */
 var SYNC_BUSY_OVERLAYS = /^(editor|peditor|teditor|var|quick|move|sale|catEdit|ask|form|blocks|picker)/;
-var syncing = false;
+var syncing = false, SYNC_SKIP_PE = false;
+var SYNC = { want: 0, at: 0, use: Date.now(), hot: 0, key: 0, json: '', seq: -1, goAt: 0 }, CH_KEY = 'ml_ch_ping', CH_SEEN = chRead();
+function chRead() { try { return localStorage.getItem(CH_KEY) || ''; } catch (e) { return ''; } }
+function chLook() { var v = chRead(); if (v !== CH_SEEN) { CH_SEEN = v; SYNC.want = 1; } }
+function chPing() {   // 告訴同一台裝置的小屋：材料庫存好了
+  if (!API_MODE) return;
+  chLook();
+  try { var v = Date.now() + '-' + Math.random().toString(36).slice(2, 8); localStorage.setItem(CH_KEY, v); CH_SEEN = v; } catch (e) {}
+}
+/* 現在能不能換資料：正在打字、或開著別的編輯視窗就先等。只開著專案編輯時可以換（編輯中的內容是另外一份，不會動到） */
+function syncBlocked() {
+  if (DR || MUT_N || loadingEl || setPref.wait || $('#lock') || $('#gate')) return true;
+  var top = stack[stack.length - 1], busy = stack.filter(function (o) { return SYNC_BUSY_OVERLAYS.test(o.key) || o.el.touched; });
+  if (busy.length) return !(busy.length === 1 && busy[0] === top && top.key === 'peditor');
+  var a = document.activeElement;
+  return !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && Date.now() - SYNC.key < 5000);
+}
 function syncCheck(force) {
-  if (syncing || !S.loaded || document.hidden || $('#lock') || $('#gate') || loadingEl) return Promise.resolve();
-  if (!force && stack.some(function (o) { return SYNC_BUSY_OVERLAYS.test(o.key); })) return Promise.resolve();
-  if (API_MODE && (S.offline || pendingCount())) return goOnline(force);
+  chLook();
+  if (syncing || !S.loaded || (document.hidden && !SYNC.want) || $('#lock') || $('#gate') || loadingEl) return Promise.resolve();
+  if (!force && syncBlocked()) return Promise.resolve();
+  if (API_MODE && (S.offline || pendingCount())) {
+    if (!force && Date.now() - SYNC.goAt < 30000) return Promise.resolve();
+    SYNC.goAt = Date.now(); SYNC.want = 0; return goOnline(force);
+  }
   if (MUT_N) return Promise.resolve();   // 自己正在存檔：先不要同步，不然會拿到存檔前的舊資料，畫面閃回去
   syncing = true;
-  var seq = MUT_SEQ;
-  return call('syncInfo').then(function (r) {
-    if (!force && r.lastChange && r.lastChange === S.lastChange) return;
+  var seq = MUT_SEQ, direct = !!(force || SYNC.want);   // 已經知道有人改過：不用先問，直接拿新資料
+  SYNC.want = 0; SYNC.at = Date.now();
+  return (direct ? Promise.resolve({}) : call('syncInfo')).then(function (r) {
+    if (!direct && r.lastChange && r.lastChange === S.lastChange) return;
     return call('bootstrap').then(function (d) {
-      if (MUT_N || MUT_SEQ !== seq || DR) return;   // 同步途中又存了東西或正在拖曳：這份資料可能是舊的，丟掉，下次再同步
-      applyBootstrap(d); render(); if (force) toast('已更新到最新資料');
+      if (MUT_SEQ !== seq || (force ? MUT_N || DR : syncBlocked())) { SYNC.want = 1; return; }   // 同步途中又存了東西、正在拖曳或打字：這份先丟掉，等一下再拿
+      var lc = d.lastChange, js = JSON.stringify(Object.assign({}, d, { lastChange: '' }));
+      if (js === SYNC.json && SYNC.seq === seq) S.lastChange = lc || '';   // 內容一樣：不用重畫
+      else { applyBootstrap(d); SYNC.json = js; SYNC.seq = seq; SYNC.hot = Date.now(); syncRender(); }
+      if (force) toast('已更新到最新資料');
+      // 後台是先記「有改過」才寫完試算表，剛好在中間來拿會拿到舊的：隔 4 秒再拿一次
+      if (!direct && Math.abs(Date.now() - Date.parse(lc)) < 60000) setTimeout(function () { SYNC.want = 1; syncCheck(false); }, 4000);
     });
-  }).catch(function () {}).then(function () { syncing = false; });
+  }).catch(function () { if (direct && !force) { SYNC.want = 1; SYNC.at = Date.now() + 10000; } }).then(function () { syncing = false; peCheck(); if (SYNC.want && SYNC.at <= Date.now()) setTimeout(function () { syncCheck(false); }, 0); });   // 檢查途中又收到通知：接著再拿一次
 }
-setInterval(function () { syncCheck(false); }, 30000);
-document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(function () { syncCheck(false); }, 400); });
+/* 背景更新的重畫：專案編輯畫面不重畫，搜尋欄的游標留在原位 */
+function syncRender() {
+  var a = document.activeElement, id = a && $('#main').contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName) ? a.id : '', c = null;
+  if (id) try { c = [a.selectionStart, a.selectionEnd]; } catch (x) {}
+  SYNC_SKIP_PE = true;
+  try { render(); } finally { SYNC_SKIP_PE = false; }
+  var n = id && document.getElementById(id);
+  if (n && document.activeElement !== n) { n.focus({ preventScroll: true }); try { if (c && c[0] != null) n.setSelectionRange(c[0], c[1]); } catch (x) {} }
+}
+/* 專案編輯開著、專案卻在別處改過：還沒改東西就直接換成最新的；已經改了就提醒，由你決定 */
+function peCheck() {
+  var o = stack[stack.length - 1];
+  if (!PF || !PF.id || !o || o.key !== 'peditor' || syncBlocked()) return;
+  var p = projById(PF.id), gone = !p || !!p.deletedAt;
+  if (!gone && p.updatedAt === PF.base) return;
+  if (!gone && !isDirty('peditor') && !o.el.touched) { peLoad(); toast('這個專案剛剛在別處改過，已換成最新內容'); return; }
+  if (PF.newer === (gone ? 'gone' : p.updatedAt)) return;
+  PF.newer = gone ? 'gone' : p.updatedAt;
+  var b = $('#pe_new'); if (b) b.innerHTML = peNewHtml();
+}
+function peNewHtml() {
+  if (!PF || !PF.newer) return '';
+  if (PF.newer === 'gone') return '<div class="banner" style="margin:0 0 10px">這個專案剛剛在別處刪除了，這裡的修改存不進去。</div>';
+  var p = projById(PF.id), l = (jsonObj(p.design).log || []).slice(-1)[0], t = l && !l.undone && l.at > PF.base ? '小屋改了「' + esc(l.t) + '」。' : '';
+  return '<div class="banner row" style="margin:0 0 10px;gap:10px"><span class="grow">這個專案剛剛在別處改過了。' + t + '要先載入最新內容才能儲存。</span><button class="btn sm" style="flex:none;background:var(--surface);color:var(--text)" data-act="peLoadNew">載入最新內容</button></div>';
+}
+function peLoad() {
+  var cw = PF.dz.cw, o = stack.filter(function (x) { return x.key === 'peditor'; })[0];
+  openProjectEditor(PF.id, true);
+  PF.dz.cw = Math.min(cw, Math.max(0, PF.design.colorways.length - 1)); TF = PF.dz;
+  refreshOverlay('peditor'); setSnap('peditor'); setTimeout(function () { setSnap('peditor'); }, 0);
+  if (o) o.el.touched = false;
+}
+function peAskLoad() {
+  if (PF.newer === 'gone') { toast('這個專案已經在別處刪除，沒有辦法儲存', true); return; }
+  ask({ title: '載入最新內容？', body: '這個專案剛剛在別處改過。載入後，你在這個畫面還沒儲存的修改會不見，要再改一次。想留著的內容可以先按「先不要」，記下來再載入。', ok: '載入最新內容', cancel: '先不要' }).then(function (ok) {
+    if (ok && PF && PF.id) { peLoad(); toast('已換成最新內容'); }
+  });
+}
+['pointerdown', 'keydown', 'scroll'].forEach(function (ev) { window.addEventListener(ev, function () { SYNC.use = Date.now(); }, { passive: true, capture: true }); });
+document.addEventListener('input', function () { SYNC.key = Date.now(); }, true);
+window.addEventListener('storage', function (e) { if (e.key === CH_KEY) syncCheck(false); });
+setInterval(function () {
+  chLook();
+  var t = Date.now(), gap = SYNC.want ? 0 : t - Math.max(SYNC.use, SYNC.hot) < 180000 ? 10000 : 30000;
+  if (t - SYNC.at >= gap) syncCheck(false);
+  if (!syncing) peCheck();
+}, 2500);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) { SYNC.use = Date.now(); setTimeout(function () { syncCheck(false); }, 50); } });
+window.addEventListener('focus', function () { if (Date.now() - SYNC.at > 3000) syncCheck(false); });
 
 function reloadAll() {
   return call('bootstrap').then(function (d) { applyBootstrap(d); render(); });
@@ -5024,7 +5124,7 @@ function openMove(vid, type, shopId) {
   var du = type === '手動使用' || type === '報廢' ? defUnit(v, MBY[v.materialId]) : '';
   MV = { vid: vid, type: type, mode: 'actual', qty: sh && sh.qty !== '' ? String(sh.qty) : '', unit: du, autoUnit: du, extra: [], priceMode: 'unit', price: '', date: localDay(), note: '', req: uid(), shopId: shopId || '' };
   openOverlay('move', renderMove);
-  setTimeout(function () { var q = $('#mv_qty'); if (q) q.focus(); }, 60);
+  setTimeout(function () { softFocus($('#mv_qty')); }, 60);
 }
 function syncMV() {
   ['qty', 'unit', 'price', 'date', 'note'].forEach(function (k) { var el = $('#mv_' + k); if (el && !(k === 'unit' && el.value === '__add')) MV[k] = el.value; });
@@ -5114,7 +5214,7 @@ function openPicker(purpose, type, kind) {
   if (PK.kind === 'pack') { var pc = S.cats.filter(function (c) { return /包裝/.test(c.name) && activeMats().some(function (m) { return m.categoryId === c.id; }); })[0]; if (pc) PK.cat = pc.id; }   // 選包裝材料：先停在「包裝」分類
   openOverlay('picker', renderPicker);
   renderPickerList();
-  setTimeout(function () { var q = $('#pk_q'); if (q) q.focus(); }, 60);
+  setTimeout(function () { softFocus($('#pk_q')); }, 60);
 }
 function renderPicker() {
   var m = PK.mid ? MBY[PK.mid] : null;
@@ -5313,7 +5413,7 @@ var ACT = {
     varsOf(mid).forEach(function (v, i) { if (F.vs[i]) F.vs[i].photos = photosOf(v).slice(); });
     refreshOverlay('editor'); setSnap('editor');
     toast('已複製設定、所有顏色和照片，改好名稱後按「儲存」');
-    setTimeout(function () { var n = document.querySelector('[data-bind="m.name"]'); if (n) { n.focus(); n.select(); } }, 80);
+    setTimeout(function () { softFocus(document.querySelector('[data-bind="m.name"]'), true); }, 80);
   },
   catTab: function (el) {
     var id = el.getAttribute('data-id');
@@ -5367,7 +5467,7 @@ var ACT = {
     if (nv === cur) { toast('已經是 0 了'); return; }
     inp.value = String(nv);
     inp.dispatchEvent(new Event('input', { bubbles: true }));
-    inp.focus();
+    if (document.activeElement !== inp) softFocus(inp);
   },
   qfDel: function (el) {
     // 快速刪除：直接移到回收桶，不用再確認；按錯了可以按「復原」
@@ -5409,7 +5509,7 @@ var ACT = {
   },
   edit: function (el) { openEditor(el.getAttribute('data-id')); },
   newFull: function () { openEditor(null); },
-  quickAdd: function () { Q = { name: '', categoryId: S.f.cats.length === 1 ? S.f.cats[0] : '', quantity: '', unit: '', locationId: '', req: uid() }; openOverlay('quick', renderQuick); setTimeout(function () { $('#qa_name').focus(); }, 60); },
+  quickAdd: function () { Q = { name: '', categoryId: S.f.cats.length === 1 ? S.f.cats[0] : '', quantity: '', unit: '', locationId: '', req: uid() }; openOverlay('quick', renderQuick); setTimeout(function () { softFocus($('#qa_name')); }, 60); },
   quickToFull: function () { readQuick(); closeOverlay('quick'); openEditor(null, Q); },
   saveQuick: function () {
     var q = readQuick();
@@ -5429,9 +5529,9 @@ var ACT = {
   addVar: function () {
     var v = blankVar(); v.purchaseDate = localDay(); F.vs.push(v); renumber(); refreshOverlay('editor');
     var rows = document.querySelectorAll('.overlay .vrow'), last = rows[rows.length - 1];
-    if (last) { last.scrollIntoView({ behavior: 'smooth', block: 'center' }); var nm = last.querySelector('[data-bind$=".name"]'); if (nm) setTimeout(function () { nm.focus({ preventScroll: true }); }, 350); }
+    if (last) { last.scrollIntoView({ behavior: 'smooth', block: 'center' }); var nm = last.querySelector('[data-bind$=".name"]'); if (nm && matchMedia('(hover: hover) and (pointer: fine)').matches) setTimeout(function () { nm.focus({ preventScroll: true }); }, 350); }
   },
-  addUnit: function () { F.m.units = F.m.units || []; F.m.units.push({ unit: '', factor: '' }); refreshOverlay('editor'); var a = document.querySelectorAll('[data-un][data-f="factor"]'); if (a.length) a[a.length - 1].focus(); },
+  addUnit: function () { F.m.units = F.m.units || []; F.m.units.push({ unit: '', factor: '' }); refreshOverlay('editor'); var a = document.querySelectorAll('[data-un][data-f="factor"]'); softFocus(a[a.length - 1]); },
   unitRev: function (el) {
     var u = F.m.units[Number(el.getAttribute('data-k'))], f = Number(u.factor);
     if (f > 0) u.factor = String(r6(1 / f));
@@ -5646,7 +5746,7 @@ var ACT = {
   mvAddX: function () {
     syncMV(); var v = varById(MV.vid), m = MBY[v.materialId];
     MV.extra.push({ q: '', u: nextUnit(v, m, [MV.unit].concat(MV.extra.map(function (x) { return x.u; }))) });
-    refreshOverlay('move'); var x = $('#mv_xq' + (MV.extra.length - 1)); if (x) x.focus();
+    refreshOverlay('move'); softFocus($('#mv_xq' + (MV.extra.length - 1)));
   },
   mvRmX: function (el) { syncMV(); MV.extra.splice(Number(el.getAttribute('data-k')), 1); refreshOverlay('move'); },
   mvMode: function (el) { syncMV(); MV.mode = el.getAttribute('data-v'); refreshOverlay('move'); },
@@ -5875,7 +5975,7 @@ var ACT = {
     cws.push({ id: uid(), name: '配色 ' + (cws.length + 1), colors: base ? JSON.parse(JSON.stringify(base.colors)) : {}, qty: base ? JSON.parse(JSON.stringify(base.qty || {})) : {}, own: base ? JSON.parse(JSON.stringify(base.own || {})) : {}, spec: base ? JSON.parse(JSON.stringify(base.spec || {})) : {},
       count: TF.proj ? '1' : undefined, made: TF.proj ? '0' : undefined, opts: base && base.opts ? JSON.parse(JSON.stringify(base.opts)) : {} });
     TF.cw = cws.length - 1; refreshOverlay(TF && TF.ov || 'teditor');
-    setTimeout(function () { var x = $('.overlay [data-tc]'); if (x) { x.focus(); x.select(); } }, 80);
+    setTimeout(function () { softFocus($('.overlay [data-tc]'), true); }, 80);
   },
   teSplitAdd: function (el) {
     var cw = dzCw(), id = el.getAttribute('data-l'); cw.split = cw.split || {};
@@ -5909,7 +6009,7 @@ var ACT = {
         pt.options[0].lines.push(l); setLineColorAll(l.id, vid); TF.t.parts.push(pt);
       });
       refreshOverlay(TF && TF.ov || 'teditor');
-      setTimeout(function () { var x = document.querySelectorAll('.overlay [data-tpn="' + first + '"]')[0]; if (x && kind !== 'pack') { x.scrollIntoView({ block: 'center' }); x.focus(); } }, 80);
+      setTimeout(function () { var x = document.querySelectorAll('.overlay [data-tpn="' + first + '"]')[0]; if (x && kind !== 'pack') { x.scrollIntoView({ block: 'center' }); softFocus(x); } }, 80);
     });
   },
   teAddLine: function (el) {
@@ -6004,7 +6104,7 @@ var ACT = {
     r.extra = r.extra || [];
     r.extra.push({ q: '', u: nextUnit(v, m, [r.inUnit].concat(r.extra.map(function (x) { return x.u; }))) });
     refreshOverlay('peditor');
-    var x = $('.overlay [data-pr="' + el.getAttribute('data-i') + '"][data-xk="' + (r.extra.length - 1) + '"][data-f="xq"]'); if (x) x.focus();
+    var x = $('.overlay [data-pr="' + el.getAttribute('data-i') + '"][data-xk="' + (r.extra.length - 1) + '"][data-f="xq"]'); softFocus(x);
   },
   pfRmX: function (el) { var r = PF.rows[Number(el.getAttribute('data-i'))]; r.extra.splice(Number(el.getAttribute('data-k')), 1); refreshOverlay('peditor'); },
   pfSwap: function (el) {
@@ -6042,6 +6142,7 @@ var ACT = {
   pjStatus: function (el) { S.pj.status = el.getAttribute('data-v'); render(); },
   pjAlbumSort: function (el) { S.pj.albumSort = el.getAttribute('data-v'); render(); },
   saveProject: function () { saveProjectEditor(); },
+  peLoadNew: function () { peAskLoad(); },
   pfAddRow: function () { openPicker('proj'); },
   pfAddPack: function () { openPicker('proj', null, 'pack'); },
   pfLaborMode: function (el) {
@@ -6828,6 +6929,7 @@ function goOnline(manual) {
       S.offline = false; OFF.pin = ''; OFFDB = null; kvSet('bootOff', undefined);
       applyBootstrap(d); render();
       var bad = queue().length;
+      if (n) chPing();
       if (n) toast('已同步 ' + n + ' 筆離線紀錄' + (bad ? '，' + bad + ' 筆沒有成功，請查看' : ''), !!bad);
       else if (manual) toast('已更新到最新資料');
     });
@@ -7037,7 +7139,8 @@ function renderHouse() {
     '<div class="section"><h2>' + ic('link') + ' 連結</h2><div class="card">' + (h.linked
       ? '<div class="setrow" data-act="houseLink"><span class="grow">重新產生連結碼<div class="tiny muted">舊的連結碼會失效，每台小屋都要貼新的</div></span><span class="muted">›</span></div>' +
         '<div class="setrow" data-act="houseUnlink"><span class="grow">取消連結<div class="tiny muted">材料、庫存和作品專案都會保留</div></span><span class="muted">›</span></div>'
-      : '<div class="setrow" data-act="houseLink"><span class="grow">產生連結碼</span><span class="muted">›</span></div>') + '</div></div>';
+      : '<div class="setrow" data-act="houseLink"><span class="grow">產生連結碼</span><span class="muted">›</span></div>') + '</div></div>' +
+    '<div class="section"><h2>' + ic('clipboard') + ' 小屋改過的用量</h2><div class="card">' + hlogSet() + '</div></div>';
 }
 ACT.openHouse = function () { HS = { list: [], way: (HS && HS.way) || {} }; openOverlay('house', renderHouse); houseLoad(); };
 ACT.houseWay = function (el) { if (el.dataset.v) HS.way[el.dataset.id] = 1; else delete HS.way[el.dataset.id]; refreshOverlay('house'); };
@@ -7355,7 +7458,7 @@ var HELP = {
     ['link', '第一次連結小屋', ['在材料庫的「設定」按「我的鉤織小屋」，再按「產生連結碼」。', '按「複製連結碼」。', '打開小屋，到「設定」按「連結材料庫」，貼上後按「連結」。'], '每台裝置的小屋都要用同一串連結碼連結一次。連結碼只顯示一次，請不要給別人。重新產生的話，舊的會失效，每台都要重貼。', '打開我的鉤織小屋', 'data-act="openHouse"'],
     ['make', '用專案建立小屋的作品', ['先在材料庫建好作品專案，填好配色、件數和用量。', '在小屋「新增作品」，按「從材料庫專案建立」。', '選專案或配色，名稱、件數、材料和用量會一起帶過去。'], '作品已經在小屋的話，打開作品的「材料」，按「選材料庫的專案」。用量和件數以材料庫的專案為準，要改請在材料庫改。'],
     ['auto', '在小屋做好，直接扣庫存', ['在小屋的作品打開「材料」，按「確認用量並扣庫存」。', '選這次做好幾件，確認實際用量。', '看清楚會扣什麼，再按「扣庫存」。'], '連到專案的作品不用再按同意，專案的已做件數也會一起增加。在小屋扣過的，<b>不要</b>再到材料庫按「＋1 件」，不然會多算一件。任何一種材料不夠時，全部都不會扣。'],
-    ['per', '在小屋改每件用量', '連到專案的作品，可以在小屋改「每件用量」（小屋要先更新到有這個功能的版本），這裡的專案會一起改。已經做好的件數、扣過的材料和庫存都不變，之後做的才用新用量。', '配色的規則和這裡一樣：第一個配色的用量是共用的，其他沒調整過的配色會一起變；在其他配色改，只會影響那個配色。改錯了，打開專案看「小屋改過的用量」，按「復原」。'],
+    ['per', '在小屋改每件用量', '連到專案的作品，可以在小屋改「每件用量」（小屋要先更新到有這個功能的版本），這裡的專案會一起改。已經做好的件數、扣過的材料和庫存都不變，之後做的才用新用量。', '配色的規則和這裡一樣：第一個配色的用量是共用的，其他沒調整過的配色會一起變；在其他配色改，只會影響那個配色。改錯了，打開專案，點開「小屋改過的用量」，按「復原」。那裡也可以設定幾天後自動刪除紀錄。只刪紀錄，用量和庫存不變，刪掉後就不能復原。'],
     ['back', '扣錯了，退回庫存', ['在小屋的作品打開「材料」，點專案那一列。', '按「退回庫存」，這件作品扣掉的材料會全部加回去，已做件數也會減少。'], '從哪邊扣的，就從哪邊退：小屋扣的在小屋退，材料庫按「＋1 件」扣的在材料庫按「－1」。'],
     ['agree', '沒有連到專案的作品', ['小屋按「確認用量並送出」後，材料庫首頁會提醒你。', '打開「設定」的「我的鉤織小屋」，看清楚每種材料會扣多少。', '選「只扣庫存」或「也建立作品專案」，再按「同意」。'], '按「不同意」庫存不會變，小屋可以改好再送一次。', '看等我同意的用量', 'data-act="openHouse"']
   ],
@@ -7363,7 +7466,7 @@ var HELP = {
     ['undo', '刪錯了或改錯了', '剛改完時，下方會出現「復原」，按了就會改回來。刪掉的材料、顏色和專案會在「回收桶」放 7 天，按「移回」就能找回。', '超過 7 天會連照片一起永久刪除。', '打開回收桶', 'data-act="openTrash"'],
     ['backup', '備份和還原', '有修改時會自動備份到你的 Google 雲端硬碟，保留最近 30 份。更新 APP 或大量修改前，可以自己按一次「立即備份」。', '還原會把現在的資料整個換成備份的內容。', '打開備份與還原', 'data-act="openBackup"'],
     ['offline', '沒有網路時使用', '有網路時打開過一次，之後沒有網路也能看和修改。修改會先存在這台裝置，連上網路後自動同步。上方會顯示「待同步」幾筆，全部同步完才會消失。', '還有待同步的紀錄時，請不要清除瀏覽器資料。'],
-    ['sync', '手機、平板、電腦一起用', '每台裝置打開同一個材料庫網址，填同一個後台網址和密碼，看到的就是同一份資料。切回 APP 時會自動更新，也可以按首頁右上角的重新整理。', '後台網址在「設定」的「安全」裡。網址和密碼請不要給別人。'],
+    ['sync', '手機、平板、電腦一起用', '每台裝置打開同一個材料庫網址，填同一個後台網址和密碼，看到的就是同一份資料。切回 APP 時會自動更新；開著的時候，另一台裝置或小屋改過的內容，通常十幾秒內會出現。也可以按首頁右上角的重新整理。正在編輯專案時，如果專案在別處改過，下面會出現提醒，按「載入最新內容」後再改。', '後台網址在「設定」的「安全」裡。網址和密碼請不要給別人。'],
     ['pin', '密碼、指紋和自動上鎖', '在「設定」的「安全」可以變更密碼、啟用指紋／臉部解鎖，或選多久沒用就上鎖。自己的電腦可以設成這台裝置不用輸入密碼。', '忘記密碼時，按密碼畫面的「忘記密碼？」看重設方法，資料不會不見。', '去設定', 'data-act="helpPage" data-page="settings"'],
     ['font', '用自己喜歡的字體', ['準備字型檔（TTF、OTF、WOFF 或 WOFF2）。如果是 ZIP，先解壓縮。', '到「設定」按「字體」。', '按「匯入字型檔」，選剛剛的檔案，會馬上換過去。'], '每台裝置各自設定，字型檔不會上傳。手機系統設定的字體通常沒辦法直接帶進來，可以在「字體」畫面看「想跟著手機設定的字體」。電腦用 Chrome 或 Edge 時，可以按「選電腦裡的字體」。', '選字體', 'data-act="openFont"'],
     ['look', '換顏色、字體大小和首頁內容', '在「設定」選外觀主題、深色模式、字體大小和列表密度。首頁的統計區塊按「自訂」可以加入、移除和換順序。', '', '自訂首頁統計', 'data-act="editBlocks"'],
@@ -7496,9 +7599,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000024';
-var APP_VERSION = '2.4.0';
-var APP_TIME = '2026-12-25 13:32';
+var APP_BUILD = '30000000000026';
+var APP_VERSION = '2.5.0';
+var APP_TIME = '2026-12-25 17:23';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
