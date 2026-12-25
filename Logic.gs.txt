@@ -1,0 +1,1830 @@
+/**
+ * 我的材料庫 － 商業邏輯（不直接呼叫 Google 服務，透過 Store / Platform 存取資料）
+ * 這個檔案同時用在 Apps Script 正式版與瀏覽器示範版。
+ */
+
+var SCHEMA = {
+  Categories: ['id', 'name', 'icon', 'photo', 'sort', 'createdAt', 'updatedAt'],
+  Locations: ['id', 'name', 'sort', 'createdAt', 'updatedAt'],
+  Materials: ['id', 'name', 'categoryId', 'brand', 'spec', 'color', 'unit', 'useUnit', 'unitFactor', 'units', 'locationId',
+    'tags', 'notes', 'photos', 'createdAt', 'updatedAt', 'deletedAt'],
+  Variants: ['id', 'materialId', 'code', 'name', 'color', 'spec', 'quantity', 'unit',
+    'unitCost', 'purchaseDate', 'lowStock', 'lowStockUnit', 'locationId', 'photos', 'notes', 'sort',
+    'createdAt', 'updatedAt', 'deletedAt'],
+  Transactions: ['id', 'date', 'type', 'materialId', 'variantId', 'materialName', 'variantName',
+    'delta', 'qtyAfter', 'unit', 'unitCost', 'reason', 'note', 'requestId', 'createdAt'],
+  Batches: ['id', 'materialId', 'variantId', 'date', 'qty', 'unitPrice', 'total', 'avgCostAfter', 'note', 'requestId', 'createdAt'],
+  Shopping: ['id', 'materialId', 'variantId', 'name', 'qty', 'unit', 'note', 'done', 'createdAt', 'doneAt'],
+  Projects: ['id', 'name', 'status', 'startDate', 'endDate', 'qty', 'photos', 'tools', 'packCost', 'laborCost', 'laborMode', 'laborHours', 'laborRate', 'otherCost',
+    'process', 'notes', 'asMaterial', 'asMaterialCategoryId', 'producedMaterialId', 'matCostSnapshot', 'completedAt',
+    'createdAt', 'updatedAt', 'deletedAt', 'templateId', 'colorway', 'tplOptions', 'groups', 'design', 'produced'],
+  // 作品版型：部位與每件用量（parts）、配色方案（colorways），都用 JSON 存在同一列
+  Templates: ['id', 'name', 'photos', 'parts', 'colorways', 'laborHours', 'notes', 'sort', 'createdAt', 'updatedAt', 'deletedAt'],
+  ProjectMaterials: ['id', 'projectId', 'kind', 'variantId', 'materialName', 'variantName', 'unit', 'qty', 'confirmed',
+    'deductedQty', 'costAmount', 'note', 'sort', 'createdAt', 'updatedAt', 'groupId', 'lineId'],
+  Sales: ['id', 'projectId', 'date', 'qty', 'price', 'note', 'createdAt', 'groupId'],
+  Gifts: ['id', 'projectId', 'date', 'qty', 'to', 'occasion', 'note', 'createdAt', 'groupId']
+};
+var PROJECT_STATUS = { '尚未開始': 1, '製作中': 1, '已完成': 1, '已取消': 1 };
+
+var NUMERIC_FIELDS = { quantity: 1, unitCost: 1, lowStock: 1, sort: 1, delta: 1, qtyAfter: 1, unitFactor: 1, qty: 1, unitPrice: 1, total: 1, avgCostAfter: 1,
+  packCost: 1, laborCost: 1, laborHours: 1, laborRate: 1, otherCost: 1, deductedQty: 1, costAmount: 1, matCostSnapshot: 1, price: 1 };
+
+var DEFAULT_CATEGORIES = [
+  ['毛線／編織線', 'ic:yarn'], ['毛根／扭扭棒', 'ic:swirl'], ['裝飾配件／材料', 'ic:sparkle'],
+  ['包裝材料', 'ic:gift'], ['布料／緞帶', 'ic:ribbon'], ['其他', 'ic:box']
+];
+var DEFAULT_LOCATIONS = ['工作桌抽屜', '收納箱 A', '收納箱 B', '層架'];
+var MAX_PHOTOS = 5;
+
+/* ---------- 共用小工具 ---------- */
+
+function str_(v) { return v === null || v === undefined ? '' : String(v).trim(); }
+
+function num_(v) {
+  if (v === '' || v === null || v === undefined) return '';
+  var n = Number(v);
+  if (isNaN(n)) throw new Error('數字格式不正確：' + v);
+  return Math.round(n * 1000000) / 1000000;   // 6 位小數：很小的用量（例如幾公分）換成球也不會失真
+}
+
+function photos_(v, max) {
+  var arr = Array.isArray(v) ? v : [], lim = max || MAX_PHOTOS;
+  arr = arr.map(str_).filter(function (x) { return x; });
+  if (arr.length > lim) throw new Error('照片最多 ' + lim + ' 張');
+  return arr;
+}
+
+function tags_(v) {
+  var arr = Array.isArray(v) ? v : str_(v).split(/[,，、]/);
+  var seen = {};
+  return arr.map(str_).filter(function (t) {
+    if (!t || seen[t]) return false; seen[t] = 1; return true;
+  });
+}
+
+function byId_(list) {
+  var m = {};
+  list.forEach(function (x) { m[x.id] = x; });
+  return m;
+}
+
+function today_() { return new Date(Date.parse(Platform.now()) + 8 * 3600000).toISOString().slice(0, 10); }   // 台灣日期；用國際標準時間的話，早上 8 點前會記成前一天
+
+/* ---------- API 入口 ---------- */
+
+function handle_(action, payload) {
+  payload = payload || {};
+  checkLock_(action, payload);
+  var fn = ACTIONS[action];
+  if (!fn) throw new Error('未知的動作：' + action);
+  TRASH_Q = [];
+  if (READ_ONLY[action]) { var r0 = fn(payload); flushTrash_(); return r0; }
+  return Platform.withLock(function () { var r = fn(payload); flushTrash_(); return r; });
+}
+
+/* 照片丟垃圾桶前先確認沒有別的地方在用（複製的材料會和原本的共用照片） */
+var TRASH_Q = [];
+function trashLater_(id) { if (id) TRASH_Q.push(String(id)); }
+function photoRefs_() {
+  var used = {};
+  function add(v) { parsePhotos_(v).forEach(function (id) { used[String(id)] = 1; }); }
+  ['Materials', 'Variants', 'Templates'].forEach(function (t) { Store.all(t).forEach(function (r) { add(r.photos); }); });
+  Store.all('Projects').forEach(function (r) {
+    add(r.photos);
+    try { var d = JSON.parse(r.design || '""'); (d && d.colorways || []).forEach(function (c) { add(c.photos); }); } catch (e) {}
+  });
+  Store.all('Categories').forEach(function (r) { if (r.photo) used[String(r.photo)] = 1; });
+  return used;
+}
+function flushTrash_() {
+  if (!TRASH_Q.length) return;
+  var q = TRASH_Q; TRASH_Q = [];
+  var used = photoRefs_(), done = {};
+  q.forEach(function (id) { if (!used[id] && !done[id]) { done[id] = 1; Platform.trashPhoto(id); } });
+}
+
+// 不需要排隊的動作：只讀資料，或只處理雲端硬碟裡的照片（照片可以同時上傳好幾張）
+var READ_ONLY = { bootstrap: 1, listTransactions: 1, photoData: 1, listBatches: 1, lockInfo: 1, unlock: 1, unlockDevice: 1, syncInfo: 1, uploadPhoto: 1, discardPhotos: 1, copyPhotos: 1 };
+
+var ACTIONS = {
+  bootstrap: function () {
+    return {
+      categories: sorted_(Store.all('Categories')),
+      locations: sorted_(Store.all('Locations')),
+      materials: Store.all('Materials'),
+      variants: Store.all('Variants'),
+      shopping: Store.all('Shopping'),
+      projects: Store.all('Projects'),
+      projectMaterials: Store.all('ProjectMaterials'),
+      sales: Store.all('Sales'),
+      gifts: Store.all('Gifts'),
+      templates: Store.all('Templates'),
+      logicVersion: LOGIC_VERSION,
+      house: houseSummary_(),
+      prefs: Platform.getPrefs(),
+      lastChange: Platform.lastChange(),
+      links: Platform.links()
+    };
+  },
+  saveMaterial: saveMaterial_,
+  deleteMaterial: function (p) { return setDeleted_(p.id, Platform.now()); },
+  restoreMaterial: function (p) { return setDeleted_(p.id, ''); },
+  purgeMaterial: purgeMaterial_,
+  saveCategory: function (p) { return saveSimple_('Categories', p, ['name', 'icon', 'photo']); },
+  deleteCategory: function (p) { return deleteSimple_('Categories', p.id); },
+  reorderCategories: function (p) { return reorder_('Categories', p.ids); },
+  saveLocation: function (p) { return saveSimple_('Locations', p, ['name']); },
+  deleteLocation: function (p) { return deleteSimple_('Locations', p.id); },
+  reorderLocations: function (p) { return reorder_('Locations', p.ids); },
+  uploadPhoto: function (p) {
+    if (!/^data:image\/(jpeg|png|webp);base64,/.test(p.dataUrl || '')) throw new Error('照片格式不正確');
+    // 同一張照片（同一個檔案）之前上傳過：直接用原本那張，雲端硬碟不會多存一份
+    var h = /^[0-9a-f]{16,64}$/.test(str_(p.hash)) ? str_(p.hash) : '';
+    var same = h && Platform.findPhoto ? Platform.findPhoto(h) : '';
+    if (same) return { id: same, same: true };
+    var id = Platform.savePhoto(p.dataUrl, str_(p.name) || 'photo.jpg');
+    if (h && Platform.rememberPhoto) Platform.rememberPhoto(h, id);
+    return { id: id };
+  },
+  photoData: function (p) { return { dataUrl: Platform.photoData(p.id) }; },
+  // 上傳了但最後沒有儲存的照片：丟到垃圾桶（只會處理照片資料夾裡的檔案）
+  copyPhotos: function (p) {
+    if (!Platform.copyPhoto) throw new Error('後台版本太舊，請更新 Code.gs');
+    var map = {};
+    (p.ids || []).slice(0, 80).forEach(function (id) { try { map[id] = Platform.copyPhoto(String(id)); } catch (e) {} });
+    return { map: map };
+  },
+  discardPhotos: function (p) { (p.ids || []).slice(0, 50).forEach(function (id) { trashLater_(String(id)); }); return { ok: true }; },
+  listTransactions: listTransactions_,
+  syncInfo: function () { return { lastChange: Platform.lastChange() }; },
+  stockMove: stockMove_,
+  stockMoves: stockMoves_,
+  listBatches: function (p) {
+    return Store.all('Batches').filter(function (b) { return b.variantId === p.variantId; })
+      .sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
+  },
+  saveShopping: saveShopping_,
+  lockInfo: function () { var st = lockState_(); return { enabled: !!st.hash, required: Platform.pinRequired(), pinLen: st.len || 0, devices: Object.keys(st.devices || {}).length }; },
+  unlock: unlock_,
+  setPin: setPin_,
+  disablePin: function (p) {
+    if (Platform.pinRequired()) throw new Error('這個版本一定要有 APP 密碼，只能變更，不能關閉');
+    var st = lockState_(); verifyPin_(st, p.pin); Platform.setSecret('lock', ''); return { enabled: false };
+  },
+  registerDevice: function () {
+    var st = lockState_(); if (!st.hash) throw new Error('請先設定 APP 密碼');
+    var id = Platform.uuid(), key = Platform.uuid() + Platform.uuid() + Platform.uuid();
+    st.devices = st.devices || {}; st.devices[id] = Platform.sha256(st.salt + key);
+    saveLock_(st);
+    return { id: id, key: key };
+  },
+  removeDevices: function () { var st = lockState_(); st.devices = {}; saveLock_(st); return { ok: true }; },
+  unlockDevice: function (p) {
+    var st = lockState_();
+    if (!st.hash) return { token: '' };
+    var h = st.devices && st.devices[p.id];
+    if (!h || h !== Platform.sha256(st.salt + String(p.key || ''))) throw new Error('這台裝置的指紋／臉部解鎖已失效，請用密碼解鎖');
+    return { token: newToken_() };
+  },
+  saveProject: saveProject_,
+  projectQuick: projectQuick_,
+  copyProject: copyProject_,
+  saveTemplate: saveTemplate_,
+  restoreTemplate: restoreTemplate_,
+  purgeTemplate: purgeTemplate_,
+  restoreVariant: restoreVariant_,
+  deleteVariants: deleteVariants_,
+  purgeVariant: purgeVariant_,
+  restoreRow: restoreRow_,
+  undoStock: undoStock_,
+  saveVariant: saveVariant_,
+  addUnit: addUnit_,
+  reorderVariants: reorderVariants_,
+  setQuantities: setQuantities_,
+  deleteTemplate: deleteTemplate_,
+  deleteProject: function (p) { return setProjectDeleted_(p.id, Platform.now()); },
+  restoreProject: function (p) { return setProjectDeleted_(p.id, ''); },
+  purgeProject: purgeProject_,
+  saveSale: saveSale_,
+  deleteSale: function (p) { var x = byId_(Store.all('Sales'))[p.id]; Store.remove('Sales', p.id); return withProd_({ id: p.id }, x && x.projectId, { back: 1, plus: '刪掉販售紀錄' }); },
+  saveGift: function (p) {
+    var pj = byId_(Store.all('Projects'))[p.projectId];
+    if (!pj) throw new Error('找不到專案');
+    var qty = num_(p.qty);
+    if (!(qty > 0)) throw new Error('送出數量要大於 0');
+    // 有 id 就是修改原本的送禮紀錄
+    var old = p.id ? byId_(Store.all('Gifts'))[p.id] : null;
+    var rec = old || { id: Platform.uuid(), projectId: pj.id, createdAt: Platform.now() };
+    rec.date = str_(p.date) || today_(); rec.qty = qty; rec.to = str_(p.to); rec.occasion = str_(p.occasion); rec.note = str_(p.note); rec.groupId = str_(p.groupId);
+    if (old) Store.update('Gifts', rec); else Store.insert('Gifts', rec);
+    return withProd_(rec, pj.id, { back: 1, plus: '改了送禮紀錄', minus: '送出' });
+  },
+  deleteGift: function (p) { var g = byId_(Store.all('Gifts'))[p.id]; Store.remove('Gifts', p.id); return withProd_({ id: p.id }, g && g.projectId, { back: 1, plus: '刪掉送禮紀錄' }); },
+  toggleShopping: function (p) {
+    var it = byId_(Store.all('Shopping'))[p.id];
+    if (!it) throw new Error('找不到這個項目');
+    it.done = it.done ? '' : Platform.now(); it.doneAt = it.done;
+    Store.update('Shopping', it);
+    return it;
+  },
+  deleteShopping: function (p) { Store.remove('Shopping', p.id); return { id: p.id }; },
+  clearDoneShopping: function () {
+    Store.all('Shopping').filter(function (x) { return x.done; }).forEach(function (x) { Store.remove('Shopping', x.id); });
+    return Store.all('Shopping');
+  },
+  savePrefs: function (p) { Platform.setPrefs(p.prefs || {}); return { ok: true }; }
+};
+
+function sorted_(list) {
+  return list.slice().sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); });
+}
+
+/* ---------- 材料（主材料＋規格） ---------- */
+
+/**
+ * payload = { material: {...}, variants: [{...}], baseUpdatedAt, requestId }
+ * 數量變動一律寫入庫存紀錄（新增＝期初庫存，編輯改數量＝盤點調整）。
+ */
+function saveMaterial_(p) {
+  var m = p.material || {};
+  var now = Platform.now();
+  var name = str_(m.name);
+  if (!name) throw new Error('請填寫材料名稱');
+  var catMap = byId_(Store.all('Categories'));
+  if (m.categoryId && !catMap[m.categoryId]) throw new Error('分類不存在，請重新整理');
+  var locMap = byId_(Store.all('Locations'));
+  if (m.locationId && !locMap[m.locationId]) throw new Error('存放位置不存在，請重新整理');
+
+  if (p.requestId && Platform.seenRequest(p.requestId)) {
+    var done = Platform.seenRequest(p.requestId);
+    return materialResult_(done);
+  }
+
+  // 使用單位可以有好幾個，例如 1 球 ＝ 50 克 ＝ 150 公尺
+  var units = m.units;
+  if (typeof units === 'string') { try { units = JSON.parse(units || '[]'); } catch (e) { units = []; } }
+  if (!Array.isArray(units)) units = [];
+  if (!units.length && str_(m.useUnit)) units = [{ unit: m.useUnit, factor: m.unitFactor }];
+  var seenU = {};
+  units = units.map(function (u) { return { unit: str_(u.unit), factor: num_(u.factor) }; })
+    .filter(function (u) { return u.unit || u.factor !== ''; });
+  units.forEach(function (u) {
+    if (!u.unit) throw new Error('有一個使用單位沒有填名稱');
+    if (!(u.factor > 0)) throw new Error('使用單位「' + u.unit + '」請填寫換算數字（大於 0）');
+    if (seenU[u.unit]) throw new Error('使用單位「' + u.unit + '」重複了');
+    seenU[u.unit] = 1;
+  });
+  var useUnit = units[0] ? units[0].unit : '', unitFactor = units[0] ? units[0].factor : '';
+  var isNew = !m.id;
+  var old = isNew ? null : byId_(Store.all('Materials'))[m.id];
+  if (!isNew && !old) throw new Error('找不到這筆材料，可能已被永久刪除');
+  if (!isNew && p.baseUpdatedAt && old.updatedAt !== p.baseUpdatedAt) {
+    throw new Error('這筆材料已在其他裝置修改過，請重新整理後再編輯');
+  }
+
+  var rec = {
+    id: isNew ? Platform.uuid() : old.id,
+    name: name,
+    categoryId: str_(m.categoryId),
+    brand: str_(m.brand), spec: str_(m.spec), color: str_(m.color),
+    unit: str_(m.unit), useUnit: useUnit, unitFactor: unitFactor, units: JSON.stringify(units), locationId: str_(m.locationId),
+    tags: tags_(m.tags).join(','),
+    notes: str_(m.notes),
+    photos: JSON.stringify(photos_(m.photos)),
+    createdAt: isNew ? now : old.createdAt,
+    updatedAt: now,
+    deletedAt: isNew ? '' : old.deletedAt
+  };
+  if (isNew) Store.insert('Materials', rec); else Store.update('Materials', rec);
+  if (old) trashRemovedPhotos_(old.photos, rec.photos);
+
+  // 規格
+  var inputs = Array.isArray(p.variants) && p.variants.length ? p.variants : [{}];
+  if (p.restore) {
+    // 復原上一步：把這次編輯時刪掉的顏色先移回來
+    var allV = byId_(Store.all('Variants').filter(function (v) { return v.materialId === rec.id; }));
+    inputs.forEach(function (vi) { var dv = vi.id ? allV[vi.id] : null; if (dv && dv.deletedAt) reviveVariant_(dv, rec, p.requestId); });
+  }
+  if (p.restorePhotos) untrashPhotos_([rec.photos].concat(inputs.map(function (vi) { return vi.photos; })));
+  var existing = Store.all('Variants').filter(function (v) { return v.materialId === rec.id && !v.deletedAt; });
+  var exMap = byId_(existing);
+  var keep = {};
+  inputs.forEach(function (vi, idx) {
+    var qty = num_(vi.quantity); if (qty === '') qty = 0;
+    if (qty < 0) throw new Error('數量不可小於 0');
+    if (vi.locationId && !locMap[vi.locationId]) throw new Error('規格的存放位置不存在');
+    var ov = vi.id ? exMap[vi.id] : null;
+    if (vi.id && !ov) throw new Error('找不到規格，請重新整理後再編輯');
+    if (ov && vi.updatedAt && vi.updatedAt !== ov.updatedAt) {
+      throw new Error('「' + (variantLabel_(ov) || rec.name) + '」的庫存剛剛有異動（例如補貨或使用），請關閉後重新編輯');
+    }
+    var v = {
+      id: ov ? ov.id : Platform.uuid(),
+      materialId: rec.id,
+      code: str_(vi.code), name: str_(vi.name), color: str_(vi.color), spec: str_(vi.spec),
+      quantity: qty, unit: str_(vi.unit),
+      unitCost: num_(vi.unitCost), purchaseDate: str_(vi.purchaseDate),
+      lowStock: num_(vi.lowStock),
+      lowStockUnit: vi.lowStockUnit === 'use' && useUnit ? useUnit : (seenU[str_(vi.lowStockUnit)] ? str_(vi.lowStockUnit) : ''),
+      locationId: str_(vi.locationId),
+      photos: JSON.stringify(photos_(vi.photos)), notes: str_(vi.notes),
+      sort: idx, createdAt: ov ? ov.createdAt : now, updatedAt: now, deletedAt: ''
+    };
+    keep[v.id] = 1;
+    if (ov) {
+      Store.update('Variants', v);
+      trashRemovedPhotos_(ov.photos, v.photos);
+      var delta = num_(qty - (Number(ov.quantity) || 0));
+      if (delta !== 0) addTx_('盤點調整', rec, v, delta, '編輯材料時修改數量', p.requestId);
+    } else {
+      Store.insert('Variants', v);
+      if (qty > 0 || isNew) addTx_('期初庫存', rec, v, qty, isNew ? '新增材料' : '新增規格', p.requestId);
+    }
+  });
+  // 被移除的規格：標記刪除，庫存紀錄保留
+  existing.forEach(function (ov) {
+    if (keep[ov.id]) return;
+    ov.deletedAt = now; ov.updatedAt = now;
+    Store.update('Variants', ov);
+    if (Number(ov.quantity)) addTx_('盤點調整', rec, ov, -Number(ov.quantity), '移除規格', p.requestId);
+  });
+
+  if (p.requestId) Platform.rememberRequest(p.requestId, rec.id);
+  return materialResult_(rec.id);
+}
+
+function materialResult_(id) {
+  return {
+    material: byId_(Store.all('Materials'))[id],
+    variants: Store.all('Variants').filter(function (v) { return v.materialId === id; })
+  };
+}
+
+function variantLabel_(v) {
+  return [v.code, v.name || v.color, v.spec].filter(function (x) { return x; }).join(' ');
+}
+
+function addTx_(type, mat, v, delta, reason, requestId, extra) {
+  extra = extra || {};
+  var tx = {
+    id: Platform.uuid(), date: extra.date || today_(), type: type,
+    materialId: mat.id, variantId: v.id,
+    materialName: mat.name, variantName: variantLabel_(v),
+    delta: delta, qtyAfter: v.quantity, unit: v.unit || mat.unit,
+    unitCost: extra.unitCost !== undefined ? extra.unitCost : v.unitCost, reason: reason, note: extra.note || '',
+    requestId: requestId || '', createdAt: Platform.now()
+  };
+  Store.insert('Transactions', tx);
+  return tx;
+}
+
+/* ---------- 庫存異動（第 2 階段） ---------- */
+
+var MOVE_TYPES = { '購買補貨': 1, '手動使用': 1, '報廢': 1, '盤點調整': 1 };
+
+/**
+ * payload = { variantId, type, qty（庫存單位）, mode: 'actual'|'delta'（盤點用）,
+ *             unitPrice（每庫存單位，補貨用，可空白）, date, reason, note, requestId }
+ */
+function stockMove_(p) {
+  if (!MOVE_TYPES[p.type]) throw new Error('不支援的異動類型');
+  if (p.requestId && Platform.seenRequest(p.requestId)) {
+    return { variant: byId_(Store.all('Variants'))[p.variantId], duplicate: true };
+  }
+  var v = byId_(Store.all('Variants'))[p.variantId];
+  if (!v || v.deletedAt) throw new Error('找不到這個規格，請重新整理');
+  var m = byId_(Store.all('Materials'))[v.materialId];
+  if (!m) throw new Error('找不到材料');
+  if (m.deletedAt) throw new Error('這個材料在回收桶中，請先還原');
+  var qty = num_(p.qty);
+  if (qty === '') throw new Error('請輸入數量');
+  var cur = Number(v.quantity) || 0, delta, extra = { date: str_(p.date) || today_(), note: str_(p.note) };
+  var unitName = v.unit || m.unit || '';
+
+  if (p.type === '購買補貨') {
+    if (!(qty > 0)) throw new Error('補貨數量要大於 0');
+    delta = qty;
+    var price = num_(p.unitPrice);
+    if (price !== '' && price < 0) throw new Error('價格不可小於 0');
+    if (price !== '') {
+      var base = Math.max(cur, 0);
+      var oldCost = v.unitCost === '' ? price : Number(v.unitCost);
+      v.unitCost = num_(base > 0 ? (base * oldCost + qty * price) / (base + qty) : price);
+    }
+    extra.unitCost = price;
+    v.purchaseDate = extra.date;
+  } else if (p.type === '手動使用' || p.type === '報廢') {
+    if (!(qty > 0)) throw new Error('數量要大於 0');
+    if (qty > cur + 1e-9) throw new Error('庫存不足：目前只有 ' + cur + ' ' + unitName);
+    delta = -qty;
+  } else {
+    if (p.mode === 'actual') {
+      if (qty < 0) throw new Error('實際數量不可小於 0');
+      delta = num_(qty - cur);
+    } else {
+      delta = qty;
+      if (cur + delta < -1e-9) throw new Error('調整後數量不能小於 0（目前 ' + cur + ' ' + unitName + '）');
+    }
+    if (delta === 0) throw new Error('數量沒有變化');
+  }
+
+  v.quantity = num_(cur + delta);
+  v.updatedAt = Platform.now();
+  Store.update('Variants', v);
+  var reason = str_(p.reason) || ({ '購買補貨': '補貨', '手動使用': '使用', '報廢': '報廢',
+    '盤點調整': p.mode === 'actual' ? '盤點（輸入實際數量）' : '盤點（直接增減）' })[p.type];
+  var tx = addTx_(p.type, m, v, delta, reason, p.requestId, extra);
+  if (p.type === '購買補貨') {
+    Store.insert('Batches', {
+      id: Platform.uuid(), materialId: m.id, variantId: v.id, date: extra.date, qty: qty,
+      unitPrice: extra.unitCost, total: extra.unitCost === '' ? '' : num_(qty * extra.unitCost),
+      avgCostAfter: v.unitCost, note: extra.note, requestId: p.requestId || '', createdAt: Platform.now()
+    });
+  }
+  if (p.requestId) Platform.rememberRequest(p.requestId, tx.id);
+  return { variant: v, tx: tx };
+}
+
+/* 快速填數量的「補貨／使用／報廢」：好幾個顏色一次送，先全部檢查過才開始改（不會只改到一半） */
+function stockMoves_(p) {
+  var type = str_(p.type);
+  if (['購買補貨', '手動使用', '報廢'].indexOf(type) < 0) throw new Error('不支援的異動類型');
+  var moves = Array.isArray(p.moves) ? p.moves : [], vs = byId_(Store.all('Variants')), ms = byId_(Store.all('Materials'));
+  if (!moves.length) throw new Error('沒有要處理的顏色');
+  moves.forEach(function (x) {
+    var v = vs[x.variantId], q = num_(x.qty);
+    if (!v || v.deletedAt) throw new Error('找不到這個顏色，請重新整理');
+    if (!(q > 0)) throw new Error('「' + (v.code ? v.code + ' ' : '') + v.name + '」的數量要大於 0');
+    if (type !== '購買補貨' && q > (Number(v.quantity) || 0) + 1e-9) throw new Error('「' + (v.code ? v.code + ' ' : '') + v.name + '」庫存不足：目前只有 ' + (Number(v.quantity) || 0) + ' ' + (v.unit || (ms[v.materialId] || {}).unit || ''));
+  });
+  var out = [];
+  moves.forEach(function (x, i) {
+    var r = stockMove_({ type: type, variantId: x.variantId, qty: x.qty, unitPrice: x.unitPrice, requestId: p.requestId ? p.requestId + ':' + i : '', reason: type === '購買補貨' ? '補貨（快速填）' : type === '報廢' ? '報廢（快速填）' : '使用（快速填）' });
+    out.push(r.variant);
+  });
+  return { variants: out };
+}
+
+/* ---------- 待購清單 ---------- */
+
+function saveShopping_(p) {
+  var name = str_(p.name);
+  if (p.variantId) {
+    var v = byId_(Store.all('Variants'))[p.variantId];
+    if (!v) throw new Error('找不到規格');
+    var m = byId_(Store.all('Materials'))[v.materialId];
+    if (!name) name = m.name + (variantLabel_(v) ? ' · ' + variantLabel_(v) : '');
+    if (!p.id) {
+      var dup = Store.all('Shopping').filter(function (x) { return x.variantId === v.id && !x.done; })[0];
+      if (dup) throw new Error('「' + name + '」已經在待購清單裡');
+    }
+  }
+  if (!name) throw new Error('請填寫要買的東西');
+  var list = Store.all('Shopping'), old = p.id ? byId_(list)[p.id] : null;
+  if (p.id && !old) throw new Error('找不到這個項目');
+  var rec = old || { id: Platform.uuid(), done: '', doneAt: '', createdAt: Platform.now() };
+  rec.materialId = str_(p.materialId); rec.variantId = str_(p.variantId);
+  rec.name = name; rec.qty = num_(p.qty); rec.unit = str_(p.unit); rec.note = str_(p.note);
+  if (old) Store.update('Shopping', rec); else Store.insert('Shopping', rec);
+  return rec;
+}
+
+function trashRemovedPhotos_(oldJson, newJson) {
+  var keep = {};
+  parsePhotos_(newJson).forEach(function (id) { keep[id] = 1; });
+  parsePhotos_(oldJson).forEach(function (id) { if (!keep[id]) trashLater_(id); });
+}
+
+function parsePhotos_(v) {
+  if (Array.isArray(v)) return v;
+  try { var a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+
+function setDeleted_(id, value) {
+  var m = byId_(Store.all('Materials'))[id];
+  if (!m) throw new Error('找不到這筆材料');
+  m.deletedAt = value; m.updatedAt = Platform.now();
+  Store.update('Materials', m);
+  return materialResult_(id);
+}
+
+/** 永久刪除：移除材料與規格資料、照片移到雲端硬碟垃圾桶；庫存紀錄保留 */
+function purgeMaterial_(p) {
+  var m = byId_(Store.all('Materials'))[p.id];
+  if (!m) throw new Error('找不到這筆材料');
+  if (!m.deletedAt) throw new Error('請先把材料移到回收桶');
+  Store.all('Variants').filter(function (v) { return v.materialId === m.id; }).forEach(function (v) {
+    parsePhotos_(v.photos).forEach(trashLater_);
+    Store.remove('Variants', v.id);
+  });
+  parsePhotos_(m.photos).forEach(trashLater_);
+  Store.remove('Materials', m.id);
+  return { id: m.id };
+}
+
+/* ---------- 分類、存放位置 ---------- */
+
+function saveSimple_(table, p, fields) {
+  var name = str_(p.name);
+  if (!name) throw new Error('請填寫名稱');
+  var list = Store.all(table);
+  var dup = list.filter(function (x) { return x.name === name && x.id !== p.id; });
+  if (dup.length) throw new Error('「' + name + '」已經存在');
+  var now = Platform.now();
+  var old = p.id ? byId_(list)[p.id] : null;
+  if (p.id && !old) throw new Error('找不到資料，請重新整理');
+  var rec = old || { id: Platform.uuid(), sort: list.length, createdAt: now };
+  var oldPhoto = old ? str_(old.photo) : '';
+  fields.forEach(function (f) { rec[f] = str_(p[f]); });
+  if (oldPhoto && oldPhoto !== rec.photo) trashLater_(oldPhoto);
+  rec.updatedAt = now;
+  if (old) Store.update(table, rec); else Store.insert(table, rec);
+  return rec;
+}
+
+function deleteSimple_(table, id) {
+  var field = table === 'Categories' ? 'categoryId' : 'locationId';
+  var label = table === 'Categories' ? '分類' : '存放位置';
+  var used = Store.all('Materials').filter(function (m) { return m[field] === id; }).length;
+  if (field === 'locationId') {
+    used += Store.all('Variants').filter(function (v) { return v.locationId === id && !v.deletedAt; }).length;
+  }
+  if (used) throw new Error('這個' + label + '還有 ' + used + ' 筆材料（含回收桶）使用中，請先把材料移到其他' + label + '再刪除');
+  var rec = byId_(Store.all(table))[id];
+  if (rec && rec.photo) trashLater_(rec.photo);
+  Store.remove(table, id);
+  return { id: id };
+}
+
+function reorder_(table, ids) {
+  var map = byId_(Store.all(table));
+  (ids || []).forEach(function (id, i) {
+    if (map[id] && Number(map[id].sort) !== i) { map[id].sort = i; Store.update(table, map[id]); }
+  });
+  return sorted_(Store.all(table));
+}
+
+/* ---------- 庫存紀錄 ---------- */
+
+function listTransactions_(p) {
+  var list = Store.all('Transactions');
+  if (p.variantId) list = list.filter(function (t) { return t.variantId === p.variantId; });
+  if (p.materialId) list = list.filter(function (t) { return t.materialId === p.materialId; });
+  if (p.type) list = list.filter(function (t) { return t.type === p.type; });
+  list = list.slice().sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
+  var offset = p.offset || 0, limit = p.limit || 50;
+  return { total: list.length, items: list.slice(offset, offset + limit) };
+}
+
+/* ---------- 初始資料 ---------- */
+
+function seedDefaults_() {
+  var now = Platform.now();
+  if (!Store.all('Categories').length) {
+    DEFAULT_CATEGORIES.forEach(function (c, i) {
+      Store.insert('Categories', { id: Platform.uuid(), name: c[0], icon: c[1], sort: i, createdAt: now, updatedAt: now });
+    });
+  }
+  if (!Store.all('Locations').length) {
+    DEFAULT_LOCATIONS.forEach(function (n, i) {
+      Store.insert('Locations', { id: Platform.uuid(), name: n, sort: i, createdAt: now, updatedAt: now });
+    });
+  }
+}
+
+
+/* ---------- 作品專案（第 3 階段） ---------- */
+
+function projectBundle_(id, touchedVariantIds, extra) {
+  var touched = {};
+  (touchedVariantIds || []).forEach(function (x) { touched[x] = 1; });
+  var out = {
+    project: byId_(Store.all('Projects'))[id] || null,
+    materials: Store.all('ProjectMaterials').filter(function (r) { return r.projectId === id; }),
+    sales: Store.all('Sales').filter(function (s) { return s.projectId === id; }),
+    variants: Store.all('Variants').filter(function (v) { return touched[v.id]; })
+  };
+  if (extra) Object.keys(extra).forEach(function (k) { out[k] = extra[k]; });
+  return out;
+}
+
+/**
+ * payload = { project: {...}, materials: [{ id, variantId, qty（庫存單位）, confirmed, note }], baseUpdatedAt, requestId }
+ * 扣庫存以「每列已扣數量 deductedQty」為準，只處理差額，所以修改、取消、重複送出都不會重複扣。
+ */
+function saveProject_(p) {
+  var pj = p.project || {}, now = Platform.now();
+  var name = str_(pj.name);
+  if (!name) throw new Error('請填寫專案名稱');
+  var status = PROJECT_STATUS[pj.status] ? pj.status : '尚未開始';
+  if (p.requestId && Platform.seenRequest(p.requestId)) return projectBundle_(Platform.seenRequest(p.requestId));
+
+  var isNew = !pj.id;
+  var old = isNew ? null : byId_(Store.all('Projects'))[pj.id];
+  if (!isNew && !old) throw new Error('找不到這個專案，可能已被永久刪除');
+  if (!isNew && p.baseUpdatedAt && old.updatedAt !== p.baseUpdatedAt) throw new Error('這個專案已在其他地方改過了，為了不蓋掉新的內容，這次的修改沒有存進去。請打開專案確認內容，需要的話再改一次');
+  if (old && old.deletedAt) throw new Error('專案在回收桶中，請先還原');
+  var qty = num_(pj.qty);
+  if (qty !== '' && qty < 0) throw new Error('製作數量不可小於 0');
+  if (pj.asMaterial && pj.asMaterialCategoryId && !byId_(Store.all('Categories'))[pj.asMaterialCategoryId]) throw new Error('分類不存在，請重新整理');
+
+  var vMap = byId_(Store.all('Variants')), mMap = byId_(Store.all('Materials'));
+  var projectId = isNew ? Platform.uuid() : old.id;
+  var existing = Store.all('ProjectMaterials').filter(function (r) { return r.projectId === projectId; });
+  var exMap = byId_(existing);
+  var inputs = Array.isArray(p.materials) ? p.materials : [];
+
+  // 1. 算出每列目標扣除量與差額，並先檢查庫存
+  var plan = [], need = {}, keep = {};
+  inputs.forEach(function (ri, idx) {
+    var orow = ri.id ? exMap[ri.id] : null;
+    if (ri.id && !orow) throw new Error('材料用量資料已變動，請重新整理後再編輯');
+    var v = vMap[ri.variantId];
+    if (!v) throw new Error('有材料已被永久刪除，請從清單移除後再儲存');
+    var q = num_(ri.qty); if (q === '') q = 0;
+    if (q < 0) throw new Error('材料用量不可小於 0');
+    var confirmed = status === '已完成' ? true : !!ri.confirmed;
+    var target = status === '已取消' ? 0 : (confirmed ? q : 0);
+    // 已經做了幾件就先扣幾件的量（deduct＝這一列目前要扣的量）
+    if (status !== '已完成' && status !== '已取消' && ri.deduct !== undefined && ri.deduct !== null && ri.deduct !== '') {
+      var dq = num_(ri.deduct); if (dq < 0) dq = 0;
+      target = Math.min(dq, q);
+    }
+    var done = orow ? Number(orow.deductedQty) || 0 : 0;
+    var delta = num_(target - done);
+    plan.push({ ri: ri, orow: orow, v: v, q: q, confirmed: confirmed, delta: delta, idx: idx });
+    if (orow) keep[orow.id] = 1;
+    if (delta) need[v.id] = (need[v.id] || 0) + delta;
+  });
+  existing.forEach(function (orow) {
+    if (keep[orow.id]) return;
+    var d = -(Number(orow.deductedQty) || 0);
+    if (d) {
+      if (!vMap[orow.variantId]) throw new Error('「' + orow.materialName + '」已被永久刪除，無法退回庫存');
+      need[orow.variantId] = (need[orow.variantId] || 0) + d;
+    }
+    plan.push({ remove: orow, delta: d, v: vMap[orow.variantId] });
+  });
+  // 作廢：做壞的那一件，材料算報廢（qty 負的是復原作廢）
+  var scrap = (Array.isArray(p.scrap) ? p.scrap : []).filter(function (x) { return x && vMap[x.variantId] && Number(x.qty); });
+  scrap.forEach(function (x) { need[x.variantId] = (need[x.variantId] || 0) + num_(x.qty); });
+  var short = [];
+  Object.keys(need).forEach(function (vid) {
+    var v = vMap[vid], m = mMap[v.materialId];
+    if (need[vid] > 0 && need[vid] > (Number(v.quantity) || 0) + 1e-9) {
+      short.push(m.name + (variantLabel_(v) ? ' · ' + variantLabel_(v) : '') + '（需要 ' + num_(need[vid]) + '，只有 ' + (Number(v.quantity) || 0) + ' ' + (v.unit || m.unit || '') + '）');
+    }
+  });
+  if (short.length) throw new Error('材料不足，無法扣庫存：' + short.join('、'));
+
+  // 2. 儲存專案
+  var rec = {
+    id: projectId, name: name, status: status,
+    startDate: str_(pj.startDate), endDate: str_(pj.endDate), qty: qty,
+    photos: JSON.stringify(photos_(pj.photos, 15)),   // 作品照片：配色多，最多 15 張
+    tools: JSON.stringify((Array.isArray(pj.tools) ? pj.tools : []).map(function (t) {
+      return { name: str_(t.name), spec: str_(t.spec), note: str_(t.note) };
+    }).filter(function (t) { return t.name || t.spec || t.note; })),
+    packCost: num_(pj.packCost), otherCost: num_(pj.otherCost),
+    // 人工成本：用「時數 × 當時的時薪」計算並保存，之後改預設時薪不會影響這個專案
+    laborMode: pj.laborMode === 'hours' ? 'hours' : '', laborHours: num_(pj.laborHours), laborRate: num_(pj.laborRate),
+    laborCost: pj.laborMode === 'hours' ? num_((Number(pj.laborHours) || 0) * (Number(pj.laborRate) || 0)) : num_(pj.laborCost),
+    process: str_(pj.process), notes: str_(pj.notes),
+    asMaterial: pj.asMaterial ? '1' : '', asMaterialCategoryId: str_(pj.asMaterialCategoryId),
+    producedMaterialId: old ? old.producedMaterialId : '',
+    matCostSnapshot: old ? old.matCostSnapshot : '', completedAt: old ? old.completedAt : '',
+    createdAt: old ? old.createdAt : now, updatedAt: now, deletedAt: '',
+    templateId: pj.templateId !== undefined ? str_(pj.templateId) : (old ? old.templateId || '' : ''),
+    colorway: pj.colorway !== undefined ? str_(pj.colorway) : (old ? old.colorway || '' : ''),
+    tplOptions: pj.tplOptions !== undefined ? str_(pj.tplOptions) : (old ? old.tplOptions || '' : ''),
+    // 一個專案裡的好幾組配色：每組記配色、樣式、件數
+    groups: pj.groups !== undefined ? JSON.stringify((Array.isArray(pj.groups) ? pj.groups : []).map(function (g) {
+      var q = num_(g.qty); if (q !== '' && q < 0) throw new Error('件數不可小於 0');
+      var mk = num_(g.made); if (mk === '' || mk < 0) mk = 0;
+      return { id: str_(g.id) || Platform.uuid(), cwId: str_(g.cwId), cwName: str_(g.cwName), opts: g.opts && typeof g.opts === 'object' ? g.opts : {}, qty: q, made: mk };
+    })) : (old ? old.groups || '' : ''),
+    // 專案自己的設計：部位、樣式、材料、配色（和版型同樣的格式，配色另外記件數和選的樣式）
+    design: pj.design !== undefined ? (typeof pj.design === 'string' ? str_(pj.design) : JSON.stringify(pj.design || '')) : (old ? old.design || '' : '')
+  };
+  if (status === '已完成' && !rec.endDate) rec.endDate = today_();
+  if (p.restorePhotos) untrashPhotos_([pj.photos]);
+  if (isNew) Store.insert('Projects', rec); else Store.update('Projects', rec);
+  if (old) trashRemovedPhotos_(old.photos, rec.photos);
+  if (old) { var cwPh = function (d) { var out = []; try { var x = JSON.parse(d || '""'); (x && x.colorways || []).forEach(function (c) { out = out.concat(parsePhotos_(c.photos)); }); } catch (e) {} return JSON.stringify(out); };
+    trashRemovedPhotos_(cwPh(old.design), cwPh(rec.design)); }   // 配色照片換掉或刪掉
+
+  // 3. 套用材料列與庫存差額
+  var touched = [];
+  // 紀錄寫清楚來源：哪個配色、幾件（p.pieces），由小屋扣的寫小屋作品名稱（p.from）
+  function gname(id) { var f = function (j) { try { return (JSON.parse(j || '[]') || []).filter(function (g) { return g.id === id; })[0]; } catch (e) { return null; } }, g = id && (f(rec.groups) || f(old && old.groups)); return g ? str_(g.cwName) : ''; }
+  function where(gid, delta) {
+    var n = p.pieces && gid ? Number(p.pieces[gid]) || 0 : 0, t = [gname(gid), n && n * delta > 0 ? Math.abs(n) + ' 件' : ''].filter(Boolean).join(' ');
+    return t ? '｜' + t : '';
+  }
+  function adjust(v, delta, pname, label, kind, gid) {
+    if (kind === 'pack') label = label.replace('作品使用', '包裝使用');
+    if (p.from) label = '小屋「' + str_(p.from).slice(0, 80) + '」' + (delta > 0 ? '扣材料' : p.fromBack === 'fail' ? '沒扣成功，加回' : p.fromBack ? '退回' : '用量改少，加回');
+    pname += where(gid, delta) + (p.from && kind === 'pack' ? '（包裝材料）' : '');
+    var m = mMap[v.materialId];
+    v.quantity = num_((Number(v.quantity) || 0) - delta);
+    v.updatedAt = Platform.now();
+    Store.update('Variants', v);
+    addTx_('作品專案使用', m, v, -delta, label + '：' + pname, p.requestId);
+    touched.push(v.id);
+  }
+  plan.forEach(function (it) {
+    if (it.remove) {
+      if (it.delta) adjust(it.v, it.delta, name, '從專案移除，加回庫存', it.remove.kind, it.remove.groupId);
+      Store.remove('ProjectMaterials', it.remove.id);
+      return;
+    }
+    var v = it.v, m = mMap[v.materialId], o = it.orow;
+    var done = o ? Number(o.deductedQty) || 0 : 0, cost = o ? Number(o.costAmount) || 0 : 0;
+    if (it.delta > 0) cost += it.delta * (Number(v.unitCost) || 0);
+    else if (it.delta < 0 && done > 0) cost += it.delta * (cost / done);
+    var row = {
+      id: o ? o.id : Platform.uuid(), projectId: projectId, kind: it.ri.kind === 'pack' ? 'pack' : '', variantId: v.id,
+      materialName: m.name, variantName: variantLabel_(v), unit: v.unit || m.unit || '',
+      qty: it.q, confirmed: it.confirmed ? '1' : '', deductedQty: num_(done + it.delta), costAmount: num_(cost),
+      note: str_(it.ri.note), sort: it.idx, createdAt: o ? o.createdAt : now, updatedAt: now, groupId: str_(it.ri.groupId), lineId: str_(it.ri.lineId)   // 記住是設計裡的哪一列，之後編輯才不會對錯
+    };
+    if (o) Store.update('ProjectMaterials', row); else Store.insert('ProjectMaterials', row);
+    if (it.delta) adjust(v, it.delta, name, it.delta > 0 ? '作品使用' : (status === '已取消' ? '專案取消，加回庫存' : '用量減少，加回庫存'), it.ri.kind === 'pack' ? 'pack' : '', row.groupId);
+  });
+
+  scrap.forEach(function (x) {
+    var v = byId_(Store.all('Variants'))[x.variantId], m = mMap[v.materialId], q = num_(x.qty);
+    v.quantity = num_((Number(v.quantity) || 0) - q); v.updatedAt = Platform.now();
+    Store.update('Variants', v);
+    addTx_('報廢', m, v, -q, (q > 0 ? '作廢 1 件：' : '取消作廢：') + name + (p.scrapLabel ? '・' + str_(p.scrapLabel) : ''), p.requestId);
+    touched.push(v.id);
+  });
+
+  // 4. 成本快照（完成時保存；之後材料價格變動不影響）
+  var rows = Store.all('ProjectMaterials').filter(function (r) { return r.projectId === projectId; });
+  var matCost = num_(rows.reduce(function (s, r) { return s + (r.kind === 'pack' ? 0 : Number(r.costAmount) || 0); }, 0));
+  var packRowCost = num_(rows.reduce(function (s, r) { return s + (r.kind === 'pack' ? Number(r.costAmount) || 0 : 0); }, 0));
+  if (status === '已完成') {
+    rec.matCostSnapshot = matCost;
+    if (!rec.completedAt) rec.completedAt = now;
+  } else { rec.matCostSnapshot = ''; rec.completedAt = ''; }
+
+  // 5. 可以當材料的作品：做好幾件，材料庫就有幾件（每組配色一個顏色）
+  rec.produced = old ? old.produced || '' : '';
+  if (!rec.produced && rec.producedMaterialId) rec.produced = JSON.stringify({ legacy: 1 });   // 以前整批完成才轉入的：不再自動調整
+  Store.update('Projects', rec);
+  var prod = syncProduced_(projectId, p.requestId, p.from ? { plus: '小屋「' + str_(p.from).slice(0, 80) + '」', minus: '小屋「' + str_(p.from).slice(0, 80) + '」' } : { minus: rec.asMaterial ? '專案的件數改少' : '專案不再當作材料' });
+  if (p.requestId) Platform.rememberRequest(p.requestId, projectId);
+  return projectBundle_(projectId, touched, prod ? { _prod: prod } : null);
+}
+
+/* ---------- 直接改某個顏色（數量改變會自動留紀錄） ---------- */
+function setVarQty_(v, m, q, requestId) {
+  var oldQ = Number(v.quantity) || 0;
+  if (q === '' || isNaN(q)) throw new Error('請輸入數量');
+  if (q < 0) throw new Error('數量不可小於 0');
+  if (Math.abs(q - oldQ) < 1e-9) return false;
+  v.quantity = q; v.updatedAt = Platform.now();
+  Store.update('Variants', v);
+  addTx_(oldQ === 0 ? '期初庫存' : '盤點調整', m, v, num_(q - oldQ), '直接修改數量', requestId);
+  return true;
+}
+function saveVariant_(p) {
+  if (p.requestId && Platform.seenRequest(p.requestId)) return { variant: byId_(Store.all('Variants'))[Platform.seenRequest(p.requestId)] };
+  var x = p.variant || {}, v = byId_(Store.all('Variants'))[x.id];
+  if (!v || v.deletedAt) throw new Error('找不到這個顏色／規格，請重新整理');
+  if (p.baseUpdatedAt && v.updatedAt !== p.baseUpdatedAt) throw new Error('這個顏色剛剛有變動（例如在其他裝置登記過庫存），請重新打開再改');
+  var m = byId_(Store.all('Materials'))[v.materialId];
+  ['code', 'name', 'spec'].forEach(function (f) { if (x[f] !== undefined) v[f] = str_(x[f]); });
+  if (x.unitCost !== undefined) { var c = num_(x.unitCost); if (c !== '' && c < 0) throw new Error('單價不可小於 0'); v.unitCost = c; }
+  if (x.photos !== undefined) { if (p.restorePhotos) untrashPhotos_([x.photos]); var op = v.photos; v.photos = JSON.stringify(photos_(x.photos)); trashRemovedPhotos_(op, v.photos); }
+  v.updatedAt = Platform.now();
+  var q = num_(x.quantity);
+  if (!setVarQty_(v, m, q, p.requestId)) Store.update('Variants', v);
+  m.updatedAt = Platform.now(); Store.update('Materials', m);
+  if (p.requestId) Platform.rememberRequest(p.requestId, v.id);
+  return { variant: v, material: m };
+}
+function setQuantities_(p) {
+  if (p.requestId && Platform.seenRequest(p.requestId)) return { variants: [] };
+  var vMap = byId_(Store.all('Variants')), mMap = byId_(Store.all('Materials')), out = [];
+  (Array.isArray(p.items) ? p.items : []).forEach(function (it) {
+    var v = vMap[it.id]; if (!v || v.deletedAt) return;
+    var ch = false;
+    if (it.quantity !== undefined && it.quantity !== '') ch = setVarQty_(v, mMap[v.materialId], num_(it.quantity), p.requestId);
+    // 快速填也可以一起改單價
+    if (it.unitCost !== undefined && it.unitCost !== '' && !isNaN(Number(it.unitCost))) {
+      if (Number(it.unitCost) < 0) throw new Error('單價不可小於 0');
+      if (Math.abs(num_(it.unitCost) - (Number(v.unitCost) || 0)) > 1e-9) { v.unitCost = num_(it.unitCost); v.updatedAt = Platform.now(); Store.update('Variants', v); ch = true; }
+    }
+    if (ch) out.push(v);
+  });
+  if (p.requestId) Platform.rememberRequest(p.requestId, 'ok');
+  return { variants: out };
+}
+
+/* ---------- 回收桶、復原上一步 ---------- */
+var TRASH_DAYS = 7;
+// 後台程式版本：APP 會檢查，太舊時提醒更新 Logic.gs
+var LOGIC_VERSION = 23;
+function untrashPhotos_(list) {
+  if (!Platform.untrashPhoto) return;
+  (list || []).forEach(function (x) { parsePhotos_(x).forEach(function (id) { Platform.untrashPhoto(String(id)); }); });
+}
+function reviveVariant_(v, m, requestId) {
+  v.deletedAt = ''; v.updatedAt = Platform.now();
+  Store.update('Variants', v);
+  if (Number(v.quantity)) addTx_('盤點調整', m, v, Number(v.quantity), '移回顏色／規格', requestId);
+}
+/* 快速刪除顏色：移到回收桶（跟編輯材料時刪掉顏色一樣，7 天內可以移回） */
+function deleteVariants_(p) {
+  var ids = Array.isArray(p.ids) ? p.ids : [], now = Platform.now(), vs = byId_(Store.all('Variants')), mid = '';
+  ids.forEach(function (id) {
+    var v = vs[id]; if (!v || v.deletedAt) return;
+    var m = byId_(Store.all('Materials'))[v.materialId]; if (!m) return;
+    mid = m.id;
+    v.deletedAt = now; v.updatedAt = now; Store.update('Variants', v);
+    if (Number(v.quantity)) addTx_('盤點調整', m, v, -Number(v.quantity), '移除規格', p.requestId);
+  });
+  if (!mid) throw new Error('找不到這個顏色，請重新整理');
+  var mm = byId_(Store.all('Materials'))[mid]; mm.updatedAt = now; Store.update('Materials', mm);
+  return materialResult_(mid);
+}
+function restoreVariant_(p) {
+  var v = byId_(Store.all('Variants'))[p.id];
+  if (!v) throw new Error('找不到這個顏色／規格，可能已被永久刪除');
+  var m = byId_(Store.all('Materials'))[v.materialId];
+  if (!m) throw new Error('找不到原本的材料');
+  if (m.deletedAt) throw new Error('請先把材料「' + m.name + '」移回來');
+  if (v.deletedAt) {
+    var max = -1; Store.all('Variants').forEach(function (x) { if (x.materialId === m.id && !x.deletedAt) max = Math.max(max, Number(x.sort) || 0); });
+    v.sort = max + 1;
+    reviveVariant_(v, m, p.requestId);
+    m.updatedAt = Platform.now(); Store.update('Materials', m);
+  }
+  return materialResult_(m.id);
+}
+function purgeVariant_(p) {
+  var v = byId_(Store.all('Variants'))[p.id];
+  if (!v) return { id: p.id };
+  if (!v.deletedAt) throw new Error('請先刪除這個顏色／規格');
+  parsePhotos_(v.photos).forEach(trashLater_);
+  Store.remove('Variants', v.id);
+  return { id: v.id };
+}
+/* 刪掉的販售、送禮、待購紀錄：復原時原樣放回去 */
+var RESTORE_TABLES = { Sales: 1, Gifts: 1, Shopping: 1 };
+function restoreRow_(p) {
+  if (!RESTORE_TABLES[p.table]) throw new Error('不支援復原這種資料');
+  var row = p.row || {};
+  if (!row.id) throw new Error('資料不完整');
+  if (byId_(Store.all(p.table))[row.id]) return { row: row };
+  var rec = {};
+  SCHEMA[p.table].forEach(function (k) { rec[k] = row[k] === undefined || row[k] === null ? '' : row[k]; });
+  Store.insert(p.table, rec);
+  return withProd_({ row: rec }, (p.table === 'Sales' || p.table === 'Gifts') ? rec.projectId : '', { minus: p.table === 'Gifts' ? '送出' : '賣掉' });
+}
+/* 復原庫存異動（使用、補貨、報廢、盤點、直接改數量）：改回原本的數量並記一筆紀錄 */
+function undoStock_(p) {
+  if (p.requestId && Platform.seenRequest(p.requestId)) return { variants: [] };
+  var vMap = byId_(Store.all('Variants')), mMap = byId_(Store.all('Materials')), items = Array.isArray(p.items) ? p.items : [], out = [];
+  items.forEach(function (it) {
+    var v = vMap[it.id];
+    if (!v) throw new Error('找不到要復原的顏色／規格');
+    if (it.baseUpdatedAt && v.updatedAt !== it.baseUpdatedAt) throw new Error('「' + (variantLabel_(v) || mMap[v.materialId].name) + '」之後又有新的異動，無法復原');
+  });
+  items.forEach(function (it) {
+    var v = vMap[it.id], m = mMap[v.materialId], q = num_(it.quantity), d = num_(q - (Number(v.quantity) || 0));
+    if (q === '' || q < 0) throw new Error('數量不正確');
+    v.quantity = q;
+    if (it.unitCost !== undefined) v.unitCost = num_(it.unitCost);
+    v.updatedAt = Platform.now();
+    Store.update('Variants', v);
+    if (d) addTx_('盤點調整', m, v, d, '復原上一步', p.requestId);
+    out.push(v);
+  });
+  if (p.undoRequestId) Store.all('Batches').forEach(function (b) { if (b.requestId === p.undoRequestId) Store.remove('Batches', b.id); });
+  if (p.requestId) Platform.rememberRequest(p.requestId, 'ok');
+  return { variants: out };
+}
+/* 回收桶放超過 7 天就永久刪除（每天凌晨備份後自動執行） */
+function purgeOld_(days) {
+  var cutoff = new Date(Date.now() - (days || TRASH_DAYS) * 86400000).toISOString(), n = 0;
+  function old(x) { return x.deletedAt && x.deletedAt < cutoff; }
+  Store.all('Materials').filter(old).forEach(function (m) { purgeMaterial_({ id: m.id }); n++; });
+  var mats = byId_(Store.all('Materials'));
+  Store.all('Variants').filter(function (v) { return old(v) && mats[v.materialId] && !mats[v.materialId].deletedAt; }).forEach(function (v) { purgeVariant_({ id: v.id }); n++; });
+  Store.all('Projects').filter(old).forEach(function (pj) { purgeProject_({ id: pj.id }); n++; });
+  Store.all('Templates').filter(old).forEach(function (t) { purgeTemplate_({ id: t.id }); n++; });
+  return { purged: n };
+}
+
+/* ---------- 在材料上新增一個使用單位（例如 1 球 ＝ 15000 公分） ---------- */
+function addUnit_(p) {
+  var m = byId_(Store.all('Materials'))[p.materialId];
+  if (!m || m.deletedAt) throw new Error('找不到這個材料，請重新整理');
+  var u = str_(p.unit), f = num_(p.factor);
+  if (!u) throw new Error('請輸入單位名稱');
+  if (!(f > 0)) throw new Error('請輸入大於 0 的數字');
+  if (u === str_(m.unit)) throw new Error('「' + u + '」就是庫存單位，不用另外新增');
+  var units = [];
+  try { units = JSON.parse(m.units || '[]'); } catch (e) { units = []; }
+  if (!Array.isArray(units)) units = [];
+  if (!units.length && str_(m.useUnit)) units = [{ unit: m.useUnit, factor: m.unitFactor }];
+  units = units.filter(function (x) { return str_(x.unit) && str_(x.unit) !== u; });
+  units.push({ unit: u, factor: f });
+  m.units = JSON.stringify(units); m.useUnit = units[0].unit; m.unitFactor = num_(units[0].factor);
+  m.updatedAt = Platform.now();
+  Store.update('Materials', m);
+  return { material: m };
+}
+
+/* ---------- 調整顏色／規格的順序（編號是 01、02… 的會一起重排） ---------- */
+function reorderVariants_(p) {
+  var m = byId_(Store.all('Materials'))[p.materialId];
+  if (!m) throw new Error('找不到這個材料，請重新整理');
+  var vs = Store.all('Variants').filter(function (v) { return v.materialId === m.id && !v.deletedAt; });
+  var map = byId_(vs), ids = (Array.isArray(p.ids) ? p.ids : []).filter(function (id) { return map[id]; });
+  vs.slice().sort(function (a, b) { return a.sort - b.sort; }).forEach(function (v) { if (ids.indexOf(v.id) < 0) ids.push(v.id); });
+  var w = Math.max(2, String(ids.length).length), now = Platform.now(), out = [];
+  ids.forEach(function (id, i) {
+    var v = map[id], ch = false;
+    if (Number(v.sort) !== i) { v.sort = i; ch = true; }
+    if (p.renumber) { var c = String(i + 1); while (c.length < w) c = '0' + c; if (String(v.code) !== c) { v.code = c; ch = true; } }
+    if (ch) { v.updatedAt = now; Store.update('Variants', v); }
+    out.push(v);
+  });
+  return { variants: out };
+}
+
+/* ---------- 作品版型 ---------- */
+function saveTemplate_(p) {
+  var t = p.template || {}, now = Platform.now(), name = str_(t.name);
+  if (!name) throw new Error('請填寫版型名稱');
+  if (p.requestId && Platform.seenRequest(p.requestId)) return { template: byId_(Store.all('Templates'))[Platform.seenRequest(p.requestId)] || null };
+  var old = t.id ? byId_(Store.all('Templates'))[t.id] : null;
+  if (t.id && !old) throw new Error('找不到這個版型，可能已被刪除');
+  if (old && p.baseUpdatedAt && old.updatedAt !== p.baseUpdatedAt) throw new Error('這個版型已在其他裝置修改過，請重新整理後再編輯');
+  var mMap = byId_(Store.all('Materials')), vMap = byId_(Store.all('Variants'));
+  function arr(x) { return Array.isArray(x) ? x : []; }
+  // 部位 → 樣式（例如熊耳、兔耳）→ 材料列；每列記每件用量、單位、規格
+  var lineMat = {};
+  var parts = arr(t.parts).map(function (pt) {
+    var opts = arr(pt.options).map(function (o) {
+      var lines = arr(o.lines).map(function (x) {
+        var q = num_(x.qty);
+        if (q !== '' && q < 0) throw new Error('用量不可小於 0');
+        if (!mMap[x.materialId]) throw new Error('版型裡有材料已被永久刪除，請移除後再儲存');
+        var id = str_(x.id) || Platform.uuid();
+        lineMat[id] = x.materialId;
+        return { id: id, materialId: str_(x.materialId), qty: q, unit: str_(x.unit), spec: str_(x.spec) };
+      });
+      return { id: str_(o.id) || Platform.uuid(), name: str_(o.name), lines: lines };
+    }).filter(function (o) { return o.lines.length || o.name; });
+    return { id: str_(pt.id) || Platform.uuid(), name: str_(pt.name), kind: pt.kind === 'pack' ? 'pack' : '', options: opts };
+  }).filter(function (pt) { return pt.options.length; });
+  var cws = arr(t.colorways).map(function (c, i) {
+    var colors = {}, qty = {};
+    Object.keys(c.colors || {}).forEach(function (lid) {
+      var v = vMap[c.colors[lid]];
+      if (lineMat[lid] && v && v.materialId === lineMat[lid]) colors[lid] = v.id;
+    });
+    Object.keys(c.qty || {}).forEach(function (lid) {
+      var q = num_(c.qty[lid]);
+      if (lineMat[lid] && q !== '' && q >= 0) qty[lid] = q;
+    });
+    var own = {};   // 這個配色裡自己換過顏色的樣式材料列
+    Object.keys(c.own || {}).forEach(function (lid) { if (lineMat[lid]) own[lid] = 1; });
+    var spec = {};  // 這個配色自己改過的規格（例如這組改成拆 1 股）
+    Object.keys(c.spec || {}).forEach(function (lid) { if (lineMat[lid]) spec[lid] = str_(c.spec[lid]); });
+    return { id: str_(c.id) || Platform.uuid(), name: str_(c.name) || ('配色 ' + (i + 1)), colors: colors, qty: qty, own: own, spec: spec };
+  });
+  var rec = { id: old ? old.id : Platform.uuid(), name: name, photos: JSON.stringify(photos_(t.photos)),
+    parts: JSON.stringify(parts), colorways: JSON.stringify(cws), laborHours: num_(t.laborHours), notes: str_(t.notes),
+    sort: old ? old.sort : '', createdAt: old ? old.createdAt : now, updatedAt: now, deletedAt: '' };
+  if (p.restorePhotos) untrashPhotos_([t.photos]);
+  if (old) { Store.update('Templates', rec); trashRemovedPhotos_(old.photos, rec.photos); }
+  else Store.insert('Templates', rec);
+  if (p.requestId) Platform.rememberRequest(p.requestId, rec.id);
+  return { template: rec };
+}
+function deleteTemplate_(p) {
+  var t = byId_(Store.all('Templates'))[p.id];
+  if (!t) return { ok: true };
+  t.deletedAt = Platform.now(); t.updatedAt = t.deletedAt;
+  Store.update('Templates', t);
+  return { template: t };
+}
+function restoreTemplate_(p) {
+  var t = byId_(Store.all('Templates'))[p.id];
+  if (!t) throw new Error('找不到這個版型，可能已被永久刪除');
+  t.deletedAt = ''; t.updatedAt = Platform.now();
+  Store.update('Templates', t);
+  return { template: t };
+}
+function purgeTemplate_(p) {
+  var t = byId_(Store.all('Templates'))[p.id];
+  if (!t) return { id: p.id };
+  parsePhotos_(t.photos).forEach(trashLater_);
+  Store.remove('Templates', t.id);
+  return { id: t.id };
+}
+
+function copyProject_(p) {
+  var src = byId_(Store.all('Projects'))[p.id];
+  if (!src) throw new Error('找不到專案');
+  var now = Platform.now(), id = Platform.uuid();
+  var rec = JSON.parse(JSON.stringify(src));
+  rec.id = id; rec.name = src.name + '（複製）'; rec.status = '尚未開始';
+  rec.startDate = ''; rec.endDate = ''; rec.photos = '[]'; rec.producedMaterialId = ''; rec.produced = '';
+  var past = {}, gn = {};
+  try { var gl = JSON.parse(rec.groups || '[]'); gl.forEach(function (g) { gn[g.id] = { c: g.cwId || g.id, n: Number(g.qty) || 0 }; g.made = 0; }); rec.groups = rec.groups ? JSON.stringify(gl) : ''; } catch (e) {}
+  try { var dz = JSON.parse(rec.design || ''); if (dz && dz.colorways) { dz.colorways.forEach(function (c) { delete c.scrap; delete c.scrapCost; if (c.past) past[c.id] = { past: c.past }; delete c.past; c.made = '0'; }); delete dz.log; rec.design = JSON.stringify(dz); } } catch (e) {}
+  if (rec.laborMode === 'hours') { rec.laborHours = ''; rec.laborCost = ''; }
+  rec.matCostSnapshot = ''; rec.completedAt = ''; rec.createdAt = now; rec.updatedAt = now; rec.deletedAt = '';
+  Store.insert('Projects', rec);
+  Store.all('ProjectMaterials').filter(function (r) { return r.projectId === src.id; }).forEach(function (r) {
+    var gx = gn[r.groupId], pc = gx && past[gx.c], h = pastOf_(pc, r), k = 0, P = 0;
+    if (h) { h.forEach(function (x) { k += x[0]; P += x[0] * x[1]; }); r.qty = num_(gx.n > k ? (r.qty - P) / (gx.n - k) * gx.n : pc.past[r.lineId].n * gx.n); }
+    r.id = Platform.uuid(); r.projectId = id; r.confirmed = ''; r.deductedQty = 0; r.costAmount = 0;
+    r.createdAt = now; r.updatedAt = now;
+    Store.insert('ProjectMaterials', r);
+  });
+  return projectBundle_(id);
+}
+
+function setProjectDeleted_(id, value) {
+  var pj = byId_(Store.all('Projects'))[id];
+  if (!pj) throw new Error('找不到專案');
+  pj.deletedAt = value; pj.updatedAt = Platform.now();
+  Store.update('Projects', pj);
+  return projectBundle_(id);
+}
+
+/** 永久刪除專案：移除專案、材料用量、販售紀錄與照片；已扣的庫存與庫存紀錄保留 */
+function purgeProject_(p) {
+  var pj = byId_(Store.all('Projects'))[p.id];
+  if (!pj) throw new Error('找不到專案');
+  if (!pj.deletedAt) throw new Error('請先把專案移到回收桶');
+  housePurgeLinks_(pj.id); housePurge_(pj.id);
+  Store.all('ProjectMaterials').filter(function (r) { return r.projectId === pj.id; }).forEach(function (r) { Store.remove('ProjectMaterials', r.id); });
+  Store.all('Sales').filter(function (s) { return s.projectId === pj.id; }).forEach(function (s) { Store.remove('Sales', s.id); });
+  Store.all('Gifts').filter(function (s) { return s.projectId === pj.id; }).forEach(function (s) { Store.remove('Gifts', s.id); });
+  parsePhotos_(pj.photos).forEach(trashLater_);
+  try { var dz = JSON.parse(pj.design || '""'); (dz && dz.colorways || []).forEach(function (c) { parsePhotos_(c.photos).forEach(trashLater_); }); } catch (e) {}
+  Store.remove('Projects', pj.id);
+  return { id: pj.id };
+}
+
+/* 作品當材料：材料庫的數量＝做好的件數 − 賣掉 − 送出（每組配色一個顏色）。
+   project.produced 記 { 配色id: { v: 顏色id, c: 已經加進去的件數 } }，每次只補差額，所以在別的作品用掉的不會被加回來。 */
+function syncProduced_(projectId, requestId, why) {   // why = { plus, minus }：紀錄要寫的原因
+  why = why || {};
+  var pjs = byId_(Store.all('Projects')), rec = pjs[projectId];
+  if (!rec || rec.deletedAt) return null;
+  var map = {}; try { map = JSON.parse(rec.produced || '{}') || {}; } catch (e) { map = {}; }
+  if (map.legacy || (!rec.asMaterial && !Object.keys(map).length)) return null;
+  var groups = []; try { groups = JSON.parse(rec.groups || '[]') || []; } catch (e) { groups = []; }
+  var list = groups.length ? groups.map(function (g) { return { key: g.id, name: str_(g.cwName), made: Number(g.made) || 0 }; })
+    : [{ key: '_', name: '', made: rec.status === '已完成' ? Number(rec.qty) || 0 : 0 }];
+  var out = {}; list.forEach(function (g) { out[g.key] = 0; });
+  var loose = 0;
+  Store.all('Sales').concat(Store.all('Gifts')).forEach(function (x) {
+    if (x.projectId !== projectId) return;
+    var q = Number(x.qty) || 0;
+    if (out[x.groupId] !== undefined) out[x.groupId] += q; else loose += q;
+  });
+  list.forEach(function (g) { g.target = Math.max(0, g.made - out[g.key]); });
+  list.forEach(function (g) { var t = Math.min(loose, g.target); g.target -= t; loose -= t; });   // 沒指定哪組的：從前面的組扣
+  if (!rec.asMaterial) list.forEach(function (g) { g.target = 0; });   // 取消勾選：加進去的收回
+  var need = list.some(function (g) { return g.target > 0 || (map[g.key] && Number(map[g.key].c)); }) || Object.keys(map).some(function (k) { return !list.some(function (g) { return g.key === k; }) && Number(map[k].c); });
+  if (!need) return null;
+  // 已刪除的配色：加進去的收回
+  Object.keys(map).forEach(function (k) { if (!list.some(function (g) { return g.key === k; })) list.push({ key: k, name: '', made: 0, target: 0, gone: true }); });
+
+  var now = Platform.now(), mats = byId_(Store.all('Materials')), vars = byId_(Store.all('Variants'));
+  var mat = rec.producedMaterialId ? mats[rec.producedMaterialId] : null;
+  if (mat && mat.deletedAt) return null;   // 材料被丟到回收桶：先不動
+  var touchedM = [], touchedV = [], added = 0;
+  if (!mat) {
+    if (!list.some(function (g) { return g.target > 0; })) return null;
+    mat = { id: Platform.uuid(), name: rec.name, categoryId: rec.asMaterialCategoryId, brand: '', spec: '', color: '', unit: '個',
+      useUnit: '', unitFactor: '', locationId: '', tags: '自製', notes: '由作品專案「' + rec.name + '」做好後自動加入',
+      photos: '[]', createdAt: now, updatedAt: now, deletedAt: '' };
+    Store.insert('Materials', mat); map = {};
+    rec.producedMaterialId = mat.id;
+  } else if (mat.name !== rec.name) { mat.name = rec.name; mat.updatedAt = now; Store.update('Materials', mat); }
+  touchedM.push(mat);
+
+  // 每件成本：這組的材料 ÷ 做好的件數，加上整個專案共用的費用 ÷ 總件數
+  var rows = Store.all('ProjectMaterials').filter(function (r) { return r.projectId === projectId; });
+  var total = groups.length ? groups.reduce(function (s, g) { return s + (Number(g.qty) || 0); }, 0) : Number(rec.qty) || 1;
+  var shared = rows.filter(function (r) { return !r.groupId; }).reduce(function (s, r) { return s + (Number(r.costAmount) || 0); }, 0)
+    + (Number(rec.packCost) || 0) + (Number(rec.laborCost) || 0) + (Number(rec.otherCost) || 0);
+  var sort = Store.all('Variants').filter(function (v) { return v.materialId === mat.id; }).length;
+  list.forEach(function (g) {
+    var cur = map[g.key] || { v: '', c: 0 }, v = cur.v ? vars[cur.v] : null;
+    if (v && v.deletedAt) { if (g.target !== Number(cur.c)) return; }   // 這個顏色在回收桶：不動
+    var delta = g.target - (v ? Number(cur.c) || 0 : 0);
+    var gc = rows.filter(function (r) { return r.groupId === g.key; }).reduce(function (s, r) { return s + (Number(r.costAmount) || 0); }, 0);
+    var unitCost = num_((g.made ? gc / g.made : 0) + (total ? shared / total : 0));
+    if (!v) {
+      if (!(g.target > 0)) { delete map[g.key]; return; }
+      v = { id: Platform.uuid(), materialId: mat.id, code: '', name: g.name, color: '', spec: '', quantity: 0, unit: '',
+        unitCost: unitCost, purchaseDate: today_(), lowStock: '', lowStockUnit: '', locationId: '', photos: '[]',
+        notes: '', sort: sort++, createdAt: now, updatedAt: now, deletedAt: '' };
+      Store.insert('Variants', v);
+    }
+    var changed = false;
+    if (g.name && v.name !== g.name) { v.name = g.name; changed = true; }
+    if (delta > 0 && unitCost !== '' && Number(v.unitCost) !== Number(unitCost)) { v.unitCost = unitCost; changed = true; }
+    if (delta) {
+      var q0 = Number(v.quantity) || 0, q1 = Math.max(0, q0 + delta);
+      v.quantity = num_(q1); changed = true;
+      addTx_('作品專案使用', mat, v, num_(q1 - q0), (delta > 0 ? (why.back ? '加回 ' : '做好 ') + delta + ' 件' + (why.plus ? '（' + why.plus + '）' : '') : '少了 ' + (-delta) + ' 件（' + (why.minus || '賣掉、送出或改了已做件數') + '）') + '：' + rec.name, requestId);
+      added += delta;
+    }
+    if (changed) { v.updatedAt = now; Store.update('Variants', v); }
+    map[g.key] = { v: v.id, c: g.target };
+    touchedV.push(v);
+  });
+  rec.produced = JSON.stringify(map); rec.updatedAt = rec.updatedAt || now;
+  Store.update('Projects', rec);
+  return { materials: touchedM, variants: touchedV.map(function (v) { return byId_(Store.all('Variants'))[v.id] || v; }), added: added };
+}
+/* 作品「＋1／−1／全部做完／作廢」：只送「這組差幾件」，後台用最新的資料算，
+   所以離線時按的、或別的裝置剛改過專案，都能直接合併，不會同步失敗。 */
+/* 小屋改過每件用量：改之前做好的件數照原本的量。cw.past[設計列] = { v 顏色, s [[件數, 每件扣多少（庫存單位）], …] }，之後做的用剩下的平均 */
+function pastOf_(cw, r) { var h = cw && cw.past && cw.past[r.lineId]; return h && h.v === r.variantId && Array.isArray(h.s) ? h.s : null; }
+/** 這一列做到第 made 件時，一共要扣多少 */
+function rowAt_(cw, r, n, made) {
+  var q = Number(r.qty) || 0, h = pastOf_(cw, r), k = 0, P = 0, left; made = Math.min(made, n); if (!n) return 0;
+  if (!h) return num_(q * made / n);
+  left = made; h.forEach(function (x) { k += x[0]; P += x[0] * x[1]; }); if (n > k && made > k) return made === n ? num_(q) : num_(P + (q - P) * (made - k) / (n - k));
+  return num_(h.reduce(function (s, x) { var c = Math.min(left, x[0]); left -= c; return s + c * x[1]; }, 0));
+}
+function projectQuick_(p) {
+  if (p.requestId && Platform.seenRequest(p.requestId)) return projectBundle_(Platform.seenRequest(p.requestId));
+  var rec = byId_(Store.all('Projects'))[p.projectId];
+  if (!rec) throw new Error('找不到這個專案，可能已被永久刪除');
+  if (rec.deletedAt) throw new Error('專案在回收桶中，請先還原');
+  var groups = []; try { groups = JSON.parse(rec.groups || '[]') || []; } catch (e) { groups = []; }
+  var rows = Store.all('ProjectMaterials').filter(function (r) { return r.projectId === rec.id; });
+  function curMade(g) {
+    var n = Number(g.qty) || 0;
+    if (rec.status === '已完成') return n;
+    if (g.made !== undefined && g.made !== '') return Math.min(Number(g.made) || 0, n);
+    var rs = rows.filter(function (r) { return r.groupId === g.id; });
+    if (rs.length && rs.every(function (r) { return r.confirmed; })) return n;
+    var q = 0, d = 0; rs.forEach(function (r) { q += Number(r.qty) || 0; d += Number(r.deductedQty) || 0; });
+    return q ? Math.round(d / q * n) : 0;
+  }
+  var g = groups.filter(function (x) { return x.id === p.groupId; })[0];
+  if (!g) throw new Error('找不到這組配色，可能已經刪掉了');
+  var n = Number(g.qty) || 0, before = curMade(g);
+  var made = p.made !== undefined && p.made !== '' && p.made !== null ? Number(p.made) : before + (Number(p.delta) || 0);
+  made = Math.max(0, Math.min(n, made));
+  groups.forEach(function (x) { x.made = x.id === g.id ? made : curMade(x); });
+  var design = ''; try { design = rec.design ? JSON.parse(rec.design) : ''; } catch (e) { design = ''; }
+  if (design && Array.isArray(design.colorways)) design.colorways.forEach(function (c) {
+    var x = groups.filter(function (y) { return y.id === c.id; })[0]; if (x) c.made = String(x.made);
+    if (c.id === g.id && Number(p.scrapN)) {
+      c.scrap = Math.max(0, (Number(c.scrap) || 0) + Number(p.scrapN));
+      c.scrapCost = num_(Math.max(0, (Number(c.scrapCost) || 0) + (Number(p.scrapCost) || 0)));
+    }
+  });
+  var mats = rows.sort(function (a, b) { return (Number(a.sort) || 0) - (Number(b.sort) || 0); }).map(function (r) {
+    var o = { id: r.id, kind: r.kind || '', variantId: r.variantId, qty: r.qty, confirmed: !!r.confirmed, note: r.note || '', groupId: r.groupId || '', lineId: r.lineId || '' };
+    var gx = groups.filter(function (y) { return y.id === r.groupId; })[0];
+    if (gx) { var nn = Number(gx.qty) || 0; o.deduct = rowAt_(design && (design.colorways || []).filter(function (c) { return c.id === (gx.cwId || gx.id); })[0], r, nn, gx.made); o.confirmed = nn > 0 && gx.made >= nn; }
+    return o;
+  });
+  var status = p.status && PROJECT_STATUS[p.status] ? p.status : (made > 0 && rec.status === '尚未開始' ? '製作中' : rec.status);
+  var tools = []; try { tools = JSON.parse(rec.tools || '[]'); } catch (e) { tools = []; }
+  var pj = {}; Object.keys(rec).forEach(function (k) { pj[k] = rec[k]; });
+  pj.photos = parsePhotos_(rec.photos); pj.tools = tools; pj.asMaterial = !!rec.asMaterial; pj.groups = groups; pj.design = design || ''; pj.status = status;
+  var pieces = {}; pieces[g.id] = made - before;
+  return saveProject_({ project: pj, materials: mats, scrap: p.scrap, scrapLabel: p.scrapLabel, requestId: p.requestId, pieces: pieces, from: p.from, fromBack: p.fromBack });
+}
+function withProd_(res, projectId, why) {
+  var prod = projectId ? syncProduced_(projectId, '', why) : null;
+  if (prod) res = Object.assign({}, res, { _prod: prod });
+  return res;
+}
+
+function saveSale_(p) {
+  var pj = byId_(Store.all('Projects'))[p.projectId];
+  if (!pj) throw new Error('找不到專案');
+  var qty = num_(p.qty), price = num_(p.price);
+  if (!(qty > 0)) throw new Error('販售數量要大於 0');
+  if (price === '' || price < 0) throw new Error('請填寫售價');
+  var list = Store.all('Sales'), old = p.id ? byId_(list)[p.id] : null;
+  var rec = old || { id: Platform.uuid(), projectId: pj.id, createdAt: Platform.now() };
+  rec.date = str_(p.date) || today_(); rec.qty = qty; rec.price = price; rec.note = str_(p.note); rec.groupId = str_(p.groupId);
+  if (old) Store.update('Sales', rec); else Store.insert('Sales', rec);
+  return withProd_(rec, pj.id, { back: 1, plus: '改了販售紀錄', minus: '賣掉' });
+}
+
+
+/* ---------- APP 密碼（第 5 階段） ---------- */
+
+var OPEN_ACTIONS = { lockInfo: 1, unlock: 1, unlockDevice: 1 };
+var SETUP_ACTIONS = { setPin: 1 };
+
+function lockState_() { try { return JSON.parse(Platform.getSecret('lock') || '{}'); } catch (e) { return {}; } }
+function saveLock_(st) { Platform.setSecret('lock', JSON.stringify(st)); }
+function newToken_() { var t = Platform.uuid() + Platform.uuid() + Platform.uuid(); Platform.cachePut('tok_' + t, '1', 21600); return t; }
+
+/** 有設定 APP 密碼時，除了解鎖相關動作，其他都要帶有效的解鎖憑證 */
+function checkLock_(action, payload) {
+  if (OPEN_ACTIONS[action]) return;
+  var st = lockState_();
+  if (!st.hash) {
+    if (!Platform.pinRequired()) return;
+    if (SETUP_ACTIONS[action]) return;   // 第一次設定密碼（需要配對碼，在 setPin_ 檢查）
+    throw new Error('NEED_SETUP');
+  }
+  if (!payload.__t || !Platform.cacheGet('tok_' + payload.__t)) throw new Error('LOCKED');
+}
+
+function verifyPin_(st, pin) {
+  if (!st.hash) throw new Error('尚未設定 APP 密碼');
+  var now = Date.now();
+  if (st.lockedUntil && now < st.lockedUntil) throw new Error('錯誤次數太多，請 ' + Math.ceil((st.lockedUntil - now) / 60000) + ' 分鐘後再試');
+  if (Platform.sha256(st.salt + String(pin || '')) !== st.hash) {
+    st.fails = (st.fails || 0) + 1;
+    var left = 5 - st.fails;
+    if (left <= 0) { st.lockedUntil = now + 5 * 60000 * Math.pow(2, Math.min(st.rounds || 0, 4)); st.rounds = (st.rounds || 0) + 1; st.fails = 0; }
+    saveLock_(st);
+    throw new Error(left > 0 ? '密碼錯誤，還可以再試 ' + left + ' 次' : '錯誤次數太多，暫時鎖定，請稍後再試');
+  }
+  st.fails = 0; st.rounds = 0; st.lockedUntil = 0;
+  if (!st.len) st.len = String(pin).length;
+  saveLock_(st);
+}
+
+function unlock_(p) {
+  var st = lockState_();
+  if (!st.hash) return { token: '' };
+  verifyPin_(st, p.pin);
+  return { token: newToken_() };
+}
+
+function setPin_(p) {
+  var pin = String(p.newPin || ''), min = Platform.pinRequired() ? 6 : 4;
+  if (!new RegExp('^\\d{' + min + ',8}$').test(pin)) throw new Error('密碼請輸入 ' + min + '～8 位數字');
+  var st = lockState_();
+  if (st.hash) verifyPin_(st, p.oldPin);
+  else if (Platform.pinRequired()) {
+    var code = Platform.setupCode();
+    if (!code) throw new Error('請先在 Apps Script 編輯器執行 setup，取得配對碼');
+    var tries = Number(Platform.getSecret('setupFails') || 0);
+    if (tries >= 10) throw new Error('配對碼錯誤太多次，請在編輯器執行 resetAppPin 取得新的配對碼');
+    if (String(p.setupCode || '').trim().toUpperCase() !== code) {
+      Platform.setSecret('setupFails', String(tries + 1));
+      throw new Error('配對碼不正確');
+    }
+    Platform.setSecret('setupFails', '');
+  }
+  var salt = Platform.uuid() + Platform.uuid();
+  saveLock_({ salt: salt, hash: Platform.sha256(salt + pin), len: pin.length, fails: 0, devices: {} });
+  return { token: newToken_() };
+}
+
+/* ---------- 連結「我的鉤織小屋」 ----------
+   小屋只能看材料（不含價格）和送出請求，不能改任何資料。
+   庫存只會在材料庫裡按「同意」之後才變動，而且每件作品只扣「到目前為止的總用量」和「已經扣過的量」的差額，重送也不會重複扣。 */
+var HOUSE_T = '小屋請求';
+SCHEMA[HOUSE_T] = ['id', 'workId', 'workName', 'status', 'lines', 'done', 'message', 'projectId', 'finished', 'device', 'sentAt', 'createdAt', 'updatedAt', 'decidedAt', 'link'];
+['houseCatalog', 'houseRequest', 'houseCancel'].forEach(function (a) { OPEN_ACTIONS[a] = 1; });   // 不用 APP 密碼，改用連結碼驗證
+['houseCatalog', 'houseInfo', 'houseList'].forEach(function (a) { READ_ONLY[a] = 1; });
+
+function houseKey_() { return Platform.getSecret('house'); }
+function houseAuth_(p) {
+  var k = houseKey_();
+  if (!k || Platform.sha256('house:' + str_(p.key)) !== k) throw new Error('HOUSE_KEY');
+}
+function houseOld_() { return ss_().getSheetByName(HOUSE_T) ? Store.all(HOUSE_T) : []; }
+function houseRows_() {
+  var ss = ss_();
+  if (!ss.getSheetByName(HOUSE_T)) {
+    var sh = ss.insertSheet(HOUSE_T), h = SCHEMA[HOUSE_T];
+    sh.getRange('A:ZZ').setNumberFormat('@');
+    sh.getRange(1, 1, 1, h.length).setValues([h]).setFontWeight('bold'); sh.setFrozenRows(1);
+  }
+  return Store.all(HOUSE_T);
+}
+function houseJson_(s, d) { try { return JSON.parse(s) || d; } catch (e) { return d; } }
+/** 這件作品對應的作品專案（永久刪除後就當作沒有） */
+function houseProject_(rows, workId) {
+  var id = ''; rows.forEach(function (r) { if (r.workId === workId && r.projectId) id = r.projectId; });
+  return id ? byId_(Store.all('Projects'))[id] || null : null;
+}
+/** 這件作品目前已經扣掉的總量 { variantId: 數量（庫存單位） }。有作品專案時以專案裡真正扣掉的量為準，在專案裡改過也不會重複扣。 */
+function houseDone_(rows, workId) {
+  if (houseLinks_(rows, workId).length) return houseLinkDone_(rows, workId);
+  var o = {}, pj = houseProject_(rows, workId);
+  rows.forEach(function (r) {
+    if (r.workId !== workId || r.status !== '已同意') return;
+    var d = houseJson_(r.done, {}); Object.keys(d).forEach(function (k) { o[k] = num_((o[k] || 0) + d[k]); });
+    if (pj) houseJson_(r.lines, []).forEach(function (x) { if (!o[x.vid]) o[x.vid] = 0; });
+  });
+  if (pj) {
+    Object.keys(o).forEach(function (k) { o[k] = 0; });
+    Store.all('ProjectMaterials').forEach(function (m) { if (m.projectId === pj.id && m.kind !== 'pack' && o[m.variantId] !== undefined) o[m.variantId] = num_(o[m.variantId] + (Number(m.deductedQty) || 0)); });
+  }
+  return o;
+}
+function houseView_(r) { return { id: r.id, workId: r.workId, workName: r.workName, status: r.status, lines: houseJson_(r.lines, []), message: r.message, projectId: r.projectId || houseJson_(r.link, {}).p || '', direct: !!r.link, edit: !!houseJson_(r.link, {}).e, back: !!houseJson_(r.link, {}).back, device: r.device, sentAt: r.sentAt, decidedAt: r.decidedAt }; }
+
+/* ---------- 小屋作品連到作品專案：完成就直接扣（不用再按同意） ----------
+   請求的 link = { p 專案, c { 配色組: 這件作品一共做好幾件 }, had { 配色組: 其中幾件在專案裡已經扣過 }, back 退回 }；沒有配色的專案沒有 c。
+   存下來的 link = { p, m 'g'＝有配色, c 目前算進專案幾件, h 其中幾件是專案原本就扣過的, base 不是由小屋扣的部分, back }
+   有配色：每組多做幾件，就在專案那組「＋幾件」，用專案原本的 projectQuick_ 依設計、件數扣；實際多用或少用的差額另外調整庫存。
+   沒有配色：把專案材料列改成實際用量。兩種都只處理差額，重送、補送或改用量都不會重複扣。 */
+function houseLinks_(rows, workId) { return rows.filter(function (r) { return r.workId === workId && r.status === '已同意' && r.link; }).sort(function (a, b) { return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0; }); }
+function houseRowsOf_(pid) { return Store.all('ProjectMaterials').filter(function (m) { return m.projectId === pid; }).sort(function (a, b) { return (Number(a.sort) || 0) - (Number(b.sort) || 0); }); }
+function houseGroups_(pj) { var l = houseJson_(pj.groups, []); return Array.isArray(l) ? l : []; }
+/** 這組已經做好幾件（和 projectQuick_ 的算法一樣） */
+function houseMade_(pj, g, mats) {
+  var n = Number(g.qty) || 0; if (pj.status === '已完成') return n;
+  if (g.made !== undefined && g.made !== '') return Math.min(Number(g.made) || 0, n);
+  var rs = mats.filter(function (r) { return r.groupId === g.id; }), q = 0, d = 0;
+  if (rs.length && rs.every(function (r) { return r.confirmed; })) return n;
+  rs.forEach(function (r) { q += Number(r.qty) || 0; d += Number(r.deductedQty) || 0; });
+  return q ? Math.round(d / q * n) : 0;
+}
+/** 做一件要用多少 { variantId: 數量 }；pack 為真時只算包材 */
+function housePer_(g, mats, pack, cw) {
+  var n = Number(g.qty) || 0, o = {}; if (!n) return o;
+  mats.forEach(function (m) {
+    if (m.groupId !== g.id || (m.kind === 'pack') !== !!pack) return;
+    o[m.variantId] = num_((o[m.variantId] || 0) + (pastOf_(cw, m) ? cw.past[m.lineId].n : (Number(m.qty) || 0) / n));
+  });
+  return o;
+}
+/** 從做好 a 件變成 b 件，專案會多扣多少（和 projectQuick_ 的算法一樣） */
+function houseSpan_(g, mats, pack, cw, a, b) {
+  var n = Number(g.qty) || 0, o = {};
+  mats.forEach(function (m) { if (m.groupId === g.id && (m.kind === 'pack') === !!pack) o[m.variantId] = num_((o[m.variantId] || 0) + rowAt_(cw, m, n, b) - rowAt_(cw, m, n, a)); });
+  return o;
+}
+function houseSum_(list) { var o = {}; list.forEach(function (d) { Object.keys(d).forEach(function (k) { o[k] = num_((o[k] || 0) + d[k]); }); }); return o; }
+/** 只看請求紀錄算出這件作品扣掉的量。沒有配色的專案以專案列為準，所以不算在這裡；專案永久刪除後才改用紀錄 */
+function houseLed_(rows, workId) {
+  var pjs = byId_(Store.all('Projects'));
+  return houseSum_(rows.filter(function (r) { if (r.workId !== workId || r.status !== '已同意') return false; var k = houseJson_(r.link, null); return !k || k.m === 'g' || !pjs[k.p]; }).map(function (r) { return houseJson_(r.done, {}); }));
+}
+/** 沒有配色的專案目前扣掉的量 */
+function housePlain_(pid) { var o = {}; houseRowsOf_(pid).forEach(function (m) { if (m.kind !== 'pack' && !m.groupId) o[m.variantId] = num_((o[m.variantId] || 0) + (Number(m.deductedQty) || 0)); }); return o; }
+/** 已連專案的作品目前扣掉的總量 */
+function houseLinkDone_(rows, workId) {
+  var ls = houseLinks_(rows, workId), k = houseJson_(ls[ls.length - 1].link, {}), led = houseLed_(rows, workId);
+  if (k.back || !byId_(Store.all('Projects'))[k.p]) return led;
+  return houseSum_([led, k.m === 'g' ? (k.base && k.base.d) || {} : housePlain_(k.p)]);
+}
+/** 作品專案要永久刪除前：把目前真正扣掉的量補進紀錄，之後才不會重複扣 */
+function housePurgeLinks_(projectId) {
+  var rows = houseOld_(), seen = {};
+  rows.forEach(function (r) {
+    if (seen[r.workId]) return; seen[r.workId] = 1; var ls = houseLinks_(rows, r.workId), last = ls[ls.length - 1], k = last ? houseJson_(last.link, {}) : {}; if (k.p !== projectId || k.back) return;
+    var now = houseLinkDone_(rows, r.workId), led = houseLed_(rows, r.workId), d = houseJson_(last.done, {}), add = {};
+    if (k.m !== 'g') led = houseSum_([led].concat(ls.filter(function (x) { return houseJson_(x.link, {}).p === projectId; }).map(function (x) { return houseJson_(x.done, {}); })));
+    Object.keys(houseSum_([now, led])).forEach(function (v) { add[v] = num_((now[v] || 0) - (led[v] || 0)); });
+    last.done = JSON.stringify(houseSum_([d, add])); Store.update(HOUSE_T, last);
+  });
+}
+/** 給小屋選的專案清單（不含價格） */
+function houseProjects_(rows, only) {
+  var by = {}, vs = byId_(Store.all('Variants')), mm = byId_(Store.all('Materials')); Store.all('ProjectMaterials').forEach(function (m) { (by[m.projectId] = by[m.projectId] || []).push(m); });
+  return Store.all('Projects').filter(function (p) { return !p.deletedAt && p.status !== '已取消' && (!only || p.id === only); }).sort(function (a, b) { return a.updatedAt < b.updatedAt ? 1 : -1; }).slice(0, 300).map(function (p) {
+    var ms = by[p.id] || [], gs = houseGroups_(p), ds = houseDesign_(p), oth = houseOthers_(rows, '', p.id), o = { id: p.id, name: p.name, status: p.status, photo: parsePhotos_(p.photos)[0] || '' };
+    if (gs.length) o.loose = ms.filter(function (m) { return m.kind !== 'pack' && !gs.some(function (g) { return g.id === m.groupId; }); }).length;   // 沒分到配色的材料：由專案自己確認扣除
+    if (gs.length) o.groups = gs.map(function (g) { var cw = ds && houseCw_(ds, g), per = housePer_(g, ms, false, cw), pk = housePer_(g, ms, true, cw); return { id: g.id, name: g.cwName, qty: Number(g.qty) || 0, made: houseMade_(p, g, ms), linked: oth.c[g.id] || 0, lines: ds ? houseLines_(p, ds, g, ms, vs, mm) : [], mats: Object.keys(per).map(function (k) { return { vid: k, n: per[k] }; }), pack: Object.keys(pk).map(function (k) { return { vid: k, n: pk[k] }; }) }; });
+    else { var t = {}; ms.forEach(function (m) { if (m.kind === 'pack') return; var x = t[m.variantId] || (t[m.variantId] = { vid: m.variantId, n: 0, d: 0 }); x.n = num_(x.n + (Number(m.qty) || 0)); x.d = num_(x.d + (Number(m.deductedQty) || 0)); }); o.mats = Object.keys(t).map(function (k) { return t[k]; }); o.linked = oth.n; }
+    return o;
+  });
+}
+function houseKeep_(pj) {
+  var keep = JSON.parse(JSON.stringify(pj)), gs = houseJson_(pj.groups, null); keep.photos = parsePhotos_(pj.photos); keep.tools = houseJson_(pj.tools, []); keep.asMaterial = !!pj.asMaterial;
+  if (Array.isArray(gs)) keep.groups = gs; else delete keep.groups; return keep;
+}
+/** 其他連到這個專案（還沒退回）的作品：{ n 幾件作品, c { 配色組: 一共算了幾件 } } */
+function houseOthers_(rows, workId, p) {
+  var last = {}, o = { n: 0, c: {} };
+  rows.forEach(function (r) { if (r.workId !== workId && r.link && r.status === '已同意' && (!last[r.workId] || last[r.workId].createdAt <= r.createdAt)) last[r.workId] = r; });
+  Object.keys(last).forEach(function (w) { var k = houseJson_(last[w].link, {}); if (k.p !== p || k.back) return; o.n++; Object.keys(k.c || {}).forEach(function (g) { o.c[g] = (o.c[g] || 0) + k.c[g]; }); });
+  return o;
+}
+function houseCount_(o) { var c = {}; Object.keys(o && typeof o === 'object' ? o : {}).slice(0, 60).forEach(function (g) { var n = Math.floor(Number(o[g])); if (n > 0 && n < 1e5) c[String(g).slice(0, 60)] = n; }); return c; }
+function houseDirect_(rows, r, link) {
+  var now = Platform.now(), lk = { p: str_(link.p).slice(0, 60), m: '', c: {}, h: {}, back: link.back ? 1 : 0 }, want = houseCount_(link.c), had = houseCount_(link.had);
+  function end(status, message) {
+    r.status = status; r.message = str_(message).slice(0, 500); r.link = JSON.stringify(lk); r.updatedAt = r.decidedAt = now; Store.insert(HOUSE_T, r);
+    return houseView_(r);
+  }
+  function no(m) { return end('失敗', m); }
+  if (rows.some(function (x) { return x.workId === r.workId && x.status === '已同意' && x.link && x.sentAt > r.sentAt; })) return end('已取代', '');   // 比較舊的請求晚到，不處理
+  var pjs = byId_(Store.all('Projects')), pj = pjs[lk.p], prev = houseLinks_(rows, r.workId), was = prev.length ? houseJson_(prev[prev.length - 1].link, {}) : null;
+  if (!pj) return no('材料庫找不到這個作品專案，可能已經刪除');
+  if (pj.deletedAt) return no('作品專案「' + pj.name + '」在回收桶，請先還原');
+  if (pj.status === '已取消') return no('作品專案「' + pj.name + '」已取消，請先改回製作中');
+  if (was && !pjs[was.p]) was = null;   // 之前的專案已經永久刪除
+  if (was && was.p !== lk.p) { if (!was.back) return no('這件作品已經扣在另一個專案，請先按「退回」再換'); was = null; }
+  var other = houseProject_(rows, r.workId); if (other) return no('這件作品之前已經建立了作品專案「' + other.name + '」，請取消連到專案，用原本的方式送出');
+  if (lk.back && (!was || was.back)) return no('這件作品還沒有扣過，不用退回');
+  var mats = houseRowsOf_(pj.id), gs = houseGroups_(pj), vs = byId_(Store.all('Variants')), ms = byId_(Store.all('Materials')), T = {}, ds = houseDesign_(pj), oth = houseOthers_(rows, r.workId, lk.p), on = was && !was.back;
+  houseJson_(r.lines, []).forEach(function (x) { T[x.vid] = x.total; });
+  if (on && (was.m === 'g') !== gs.length > 0) return no('這個專案後來改成' + (gs.length ? '有' : '沒有') + '配色，請先按「退回」再連一次');
+  if (!gs.length && !lk.back && oth.n) return no('這個專案已經連到另一件作品');
+  var led = houseLed_(rows, r.workId), done = {};
+
+  function label(v) { var m = ms[v.materialId]; return m.name + (variantLabel_(v) ? '・' + variantLabel_(v) : ''); }
+  /** 缺哪些材料；有任何一樣不夠就全部不扣 */
+  function short(need) {
+    return Object.keys(need).filter(function (k) { return Math.abs(need[k]) > 1e-9; }).map(function (k) {
+      var v = vs[k], m = v && ms[v.materialId], u; if (!v || v.deletedAt || !m || m.deletedAt) return (m ? label(v) : '有一樣材料') + '：材料庫已經沒有這個材料';
+      u = v.unit || m.unit || '';
+      return need[k] > (Number(v.quantity) || 0) + 1e-9 ? label(v) + '：庫存不足，需要 ' + num_(need[k]) + ' ' + u + '，只有 ' + (Number(v.quantity) || 0) + ' ' + u : '';
+    }).filter(Boolean).join('；');
+  }
+  var bad, keys;
+  if (gs.length || (on && was.m === 'g')) {
+    lk.m = 'g'; lk.base = { d: on ? was.base.d : {} };
+    var ids = {}, own = {}, need = {}, plus = [], err = ''; gs.forEach(function (g) { ids[g.id] = g; });
+    if (lk.back) want = JSON.parse(JSON.stringify(was.h || {}));
+    if (!lk.back && !Object.keys(want).length && !on) return no('請先選這次做好幾件');
+    Object.keys(houseSum_([want, on ? was.c : {}])).forEach(function (id) {
+      if (err) return; var g = ids[id], cur = on ? was.c[id] || 0 : 0, h = on ? (was.h || {})[id] || 0 : 0, w = Math.max(want[id] || 0, h), others = oth.c[id] || 0;
+      if (!g) { if (w > cur || !lk.back) err = '有一組配色已經不在專案裡，請重新選一次專案'; return; }   // 配色已刪除：專案那邊早就把材料退回了
+      var n = Number(g.qty) || 0, made = houseMade_(pj, g, mats), cw = ds && houseCw_(ds, g), nm = g.cwName || '這組配色', add = Math.max(0, w - cur);
+      if (add && w + others > n) { err = '「' + nm + '」一共 ' + n + ' 件' + (others ? '，其他作品已經算了 ' + others + ' 件' : '') + '，請把件數改少，或到材料庫改件數'; return; }
+      // 專案裡已經做好、還沒有作品認領的件數：不再扣
+      var free = Math.max(0, made - others - cur), x = add ? Math.min(add, free, Math.max((had[id] || 0) - h, add - (n - made), 0)) : 0, dp = w - cur - x;
+      if (dp < 0) dp = -Math.min(-dp, made);
+      if (x) { var pd = houseSpan_(g, mats, false, cw, 0, made); Object.keys(pd).forEach(function (k) { pd[k] = num_(pd[k] / made * x); }); lk.base.d = houseSum_([lk.base.d, pd]); }
+      if (w) lk.c[id] = w; if (h + x) lk.h[id] = h + x;
+      if (dp) plus.push({ g: id, n: dp });
+      if (dp) { var sp = houseSpan_(g, mats, false, cw, made, made + dp), pk = houseSpan_(g, mats, true, cw, made, made + dp); Object.keys(sp).forEach(function (k) { own[k] = num_((own[k] || 0) + sp[k]); }); Object.keys(pk).forEach(function (k) { need[k] = num_((need[k] || 0) + pk[k]); }); }
+      else Object.keys(housePer_(g, mats)).forEach(function (k) { own[k] = own[k] || 0; });
+    });
+    if (err) return no(err);
+    var before = houseSum_([led, lk.base.d]);
+    if (lk.back) { T = {}; Object.keys(before).forEach(function (k) { T[k] = lk.base.d[k] || 0; }); }
+    Object.keys(houseSum_([T, own])).forEach(function (k) { done[k] = T[k] === undefined ? own[k] : num_(T[k] - (before[k] || 0)); need[k] = num_((need[k] || 0) + done[k]); });
+    bad = short(need); if (bad) return no(bad);
+    var adj = {}; Object.keys(done).forEach(function (k) { var a = num_(done[k] - (own[k] || 0)); if (Math.abs(a) > 1e-9) adj[k] = a; });   // 實際用量和專案設計的差額
+    if (plus.length) {
+      // 比專案少用的先加回，專案那邊檢查庫存時才不會誤判不足
+      keys = Object.keys(adj).filter(function (k) { return adj[k] < 0; }); keys.forEach(function (k) { vs[k].quantity = num_((Number(vs[k].quantity) || 0) - adj[k]); Store.update('Variants', vs[k]); });
+      plus.sort(function (a, b) { return a.n - b.n; });   // 先退回、再扣
+      var did = [];
+      try { plus.forEach(function (x) { projectQuick_({ from: r.workName, fromBack: lk.back, projectId: pj.id, groupId: x.g, delta: x.n, status: x.n < 0 && byId_(Store.all('Projects'))[pj.id].status === '已完成' ? '製作中' : '' }); did.push(x); }); }
+      catch (e) {   // 有一組不成功：前面做的全部還原
+        did.reverse().forEach(function (x) { projectQuick_({ from: r.workName, fromBack: 'fail', projectId: pj.id, groupId: x.g, delta: -x.n }); });
+        keys.forEach(function (k) { var v = byId_(Store.all('Variants'))[k]; v.quantity = num_((Number(v.quantity) || 0) + adj[k]); Store.update('Variants', v); }); return no(e.message);
+      }
+      vs = byId_(Store.all('Variants')); keys.forEach(function (k) { vs[k].quantity = num_((Number(vs[k].quantity) || 0) + adj[k]); });
+    }
+    Object.keys(adj).forEach(function (k) {
+      var v = vs[k], a = adj[k]; v.quantity = num_((Number(v.quantity) || 0) - a); v.updatedAt = now; Store.update('Variants', v);
+      addTx_(a > 0 ? '手動使用' : '盤點調整', ms[v.materialId], v, -a, (lk.back ? '小屋退回：' : a > 0 ? '小屋（比專案多用）：' : '小屋（比專案少用）：') + r.workName, 'house:' + r.id);
+    });
+  } else {
+    var free = mats.filter(function (m) { return m.kind !== 'pack' && !m.groupId; }), seen = {}, list = [], b4 = housePlain_(pj.id);
+    if (on) lk.base = was.base; else { lk.base = { st: pj.status, rows: {} }; free.forEach(function (m) { lk.base.rows[m.id] = [Number(m.qty) || 0, Number(m.deductedQty) || 0, m.confirmed ? 1 : 0]; }); }
+    var br = lk.base.rows;
+    mats.forEach(function (m) {
+      var o = { id: m.id, kind: m.kind, variantId: m.variantId, qty: Number(m.qty) || 0, confirmed: !!m.confirmed, deduct: Number(m.deductedQty) || 0, note: m.note, groupId: m.groupId, lineId: m.lineId };
+      if (free.indexOf(m) >= 0) {
+        if (lk.back) { if (!br[m.id]) return; o.qty = br[m.id][0]; o.deduct = br[m.id][1]; o.confirmed = !!br[m.id][2]; }
+        else if (T[m.variantId] !== undefined) {   // 同一種材料有好幾列時，照原本的用量依序分配，最後一列放剩下的
+          var same = free.filter(function (x) { return x.variantId === m.variantId; }).length, s = seen[m.variantId] = seen[m.variantId] || { left: Math.max(0, num_(T[m.variantId] - (led[m.variantId] || 0))), i: 0 };
+          var x = ++s.i === same ? s.left : Math.min(br[m.id] ? br[m.id][0] : o.qty, s.left); s.left = num_(s.left - x); o.qty = o.deduct = x; o.confirmed = true;
+        }
+      }
+      list.push(o);
+    });
+    if (!lk.back) Object.keys(T).forEach(function (k) { var x = Math.max(0, num_(T[k] - (led[k] || 0))); if (!seen[k] && x) list.push({ variantId: k, qty: x, confirmed: true, deduct: x }); });
+    var keep = houseKeep_(pj); if (lk.back && keep.status === '已完成' && lk.base.st !== '已完成') keep.status = '製作中'; if (!lk.back && keep.status === '尚未開始') keep.status = '製作中';
+    var af = {}; list.forEach(function (o) { if (o.kind !== 'pack' && !o.groupId) af[o.variantId] = num_((af[o.variantId] || 0) + (keep.status === '已完成' ? o.qty : o.deduct)); });
+    Object.keys(houseSum_([b4, af])).forEach(function (k) { var d = num_((af[k] || 0) - (b4[k] || 0)); if (d) done[k] = d; });
+    bad = short(done); if (bad) return no(bad);
+    try { saveProject_({ project: keep, materials: list, from: r.workName, fromBack: lk.back }); } catch (e) { return no(e.message); }
+  }
+  syncProduced_(pj.id, '', { plus: '小屋「' + r.workName + '」', minus: '小屋「' + r.workName + '」' });
+  r.done = JSON.stringify(done);
+  return end('已同意', '');
+}
+
+/* ---------- 小屋改「每件預計用量」 ----------
+   只改專案設計裡的每件用量，不動庫存、已做件數和已扣的量；已做好的件數照原本的量（配色的 past），之後做的才用新用量。
+   哪些配色會一起變，和在材料庫編輯專案一樣：第一個配色的用量是共用的，其他沒另外調整過的會跟著變；在其他配色改，只影響那個配色。
+   紀錄存在「小屋請求」（狀態 已改用量／已復原，link.e = 1）和設計的 log。 */
+OPEN_ACTIONS.houseEdit = 1;
+var HOUSE_FAMS = [{ '公尺': 1, '公分': 0.01 }, { '公斤': 1000, '克': 1, _only: '克' }];
+/** 1 個庫存單位 ＝ 幾個這種單位；和畫面的 convBy 一樣，沒有換算時是 1 */
+function houseUnitF_(v, m, name) {
+  if (!name || (v.unit && v.unit !== m.unit)) return 1;
+  var out = [], a = houseJson_(m.units, []), hit;
+  (Array.isArray(a) ? a : []).forEach(function (x) { var f = Number(x.factor), i, r; if (f > 0 && f < 1) { i = 1 / f; r = Math.round(i); if (r > 0 && Math.abs(i - r) < 1e-3 * r) f = 1 / r; } if (x.unit && f > 0) out.push({ u: String(x.unit), f: f }); });
+  if (!out.length && m.useUnit && Number(m.unitFactor) > 0) out.push({ u: m.useUnit, f: Number(m.unitFactor) });
+  HOUSE_FAMS.forEach(function (fam) {
+    var b = fam[m.unit] ? { u: m.unit, f: 1 } : null; out.forEach(function (x) { if (!b && fam[x.u]) b = x; }); if (!b) return;
+    Object.keys(fam).forEach(function (n) { if (n === '_only' || (fam._only && n !== fam._only) || n === m.unit || out.some(function (x) { return x.u === n; })) return; out.push({ u: n, f: b.f * fam[b.u] / fam[n] }); });
+  });
+  hit = name === 'use' ? out[0] : out.filter(function (x) { return x.u === name; })[0];
+  return hit ? hit.f : 1;
+}
+function houseDesign_(pj) { var d = houseJson_(pj.design, null); return d && Array.isArray(d.parts) && d.parts.length && Array.isArray(d.colorways) && d.colorways.length ? d : null; }
+function houseSees_(x, cw) { return !x.only || !x.only.length || x.only.indexOf(cw.id) >= 0; }
+/** 找設計裡的那一列 { pt, o, l } */
+function houseLine_(d, id) {
+  var r = null; d.parts.forEach(function (pt) { (pt.options || []).forEach(function (o) { (o.lines || []).forEach(function (l) { if (l.id === id) r = { pt: pt, o: o, l: l }; }); }); }); return r;
+}
+function houseUses_(f, cw) {   // 這個配色有沒有用到這一列（含選的樣式）
+  if (!houseSees_(f.pt, cw) || !houseSees_(f.o, cw) || !houseSees_(f.l, cw)) return false;
+  var os = f.pt.options.filter(function (o) { return houseSees_(o, cw); }), s = (cw.opts || {})[f.pt.id];
+  return (os.filter(function (o) { return o.id === s; })[0] || os[0]) === f.o;
+}
+function houseOver_(cw, id) { var q = cw.qty && cw.qty[id]; return q !== undefined && q !== null && q !== ''; }
+function houseQ_(f, cw) { return Number(houseOver_(cw, f.l.id) ? cw.qty[f.l.id] : f.l.qty) || 0; }
+/** 改這個配色的用量時，改的是共用的數字（shared）還是只有它自己；also＝會一起變的其他配色 */
+function houseScope_(d, cw, f) {
+  var own = [f.pt, f.o, f.l].some(function (x) { return x.only && x.only.length; });
+  var shared = !houseOver_(cw, f.l.id) && (d.colorways[0] === cw || own);
+  return { shared: shared, also: shared ? d.colorways.filter(function (c) { return c !== cw && !houseOver_(c, f.l.id) && houseUses_(f, c); }) : [] };
+}
+function houseCw_(d, g) { return d.colorways.filter(function (c) { return c.id === (g.cwId || g.id); })[0] || null; }
+/** 這個配色不能改的原因 */
+function houseWhy_(pj, d, g, cw, f, mats) {
+  if (pj.status === '已完成' || pj.status === '已取消') return '專案' + pj.status + '，不能改用量';
+  var rs = mats.filter(function (r) { return r.groupId === g.id && String(r.lineId || '').split('#')[0] === f.l.id; });
+  if (rs.length > 1 && houseMade_(pj, g, mats) > 0) return '「' + (cw.name || '配色') + '」這個材料有幾件換了顏色，而且已經做了幾件，請到材料庫改';
+  return '';
+}
+/** 目錄用：這組配色的每一列用量 */
+function houseLines_(pj, d, g, mats, vs, ms) {
+  var cw = houseCw_(d, g); if (!cw) return [];
+  return mats.filter(function (r) { return r.groupId === g.id && r.lineId && r.lineId.indexOf('#') < 0; }).map(function (r) {
+    var f = houseLine_(d, r.lineId), v = vs[r.variantId], m = v && ms[v.materialId]; if (!f || !m) return null;
+    var sc = houseScope_(d, cw, f), q = houseQ_(f, cw), o = { l: r.lineId, vid: r.variantId, q: q, unit: f.l.unit || m.unit || '', per: num_(q / houseUnitF_(v, m, f.l.unit)), pack: r.kind === 'pack', label: str_(r.note) || m.name, also: sc.also.map(function (c) { return { id: c.id, name: c.name }; }), no: '' };
+    [cw].concat(sc.also).forEach(function (c) { var gg = houseGroups_(pj).filter(function (x) { return (x.cwId || x.id) === c.id; })[0]; if (gg && !o.no) o.no = houseWhy_(pj, d, gg, c, f, mats); });
+    return o;
+  }).filter(Boolean);
+}
+/** 把新用量套到一組配色的材料列：已做的照已扣的量，剩下的用新用量 */
+function houseReprice_(pj, g, cw, f, mats, vs, ms, oldQ, now) {
+  var made = houseMade_(pj, g, mats), n = Number(g.qty) || 0, q = houseQ_(f, cw), L = f.l.id;
+  g.made = made; cw.made = String(made);
+  var rs = mats.filter(function (r) { return r.groupId === g.id && String(r.lineId || '').split('#')[0] === L; });
+  rs.forEach(function (r) {
+    if (rs.length > 1) { r.qty = num_((Number(r.qty) || 0) * q / oldQ); if (cw.past) delete cw.past[L]; }   // 有幾件換色、還沒開始做：照比例改
+    else {
+      var v = vs[r.variantId], per = q / houseUnitF_(v, ms[v.materialId], f.l.unit), done = Number(r.deductedQty) || 0, s = [], left = made, sum = 0, h = pastOf_(cw, r), k = 0, P = 0;
+      (h || []).forEach(function (x) { k += x[0]; P += x[0] * x[1]; var c = Math.min(left, x[0]); if (c > 0) { s.push([c, x[1]]); sum += c * x[1]; left -= c; } });
+      if (left > 0) { var c0 = n > k ? ((Number(r.qty) || 0) - P) / (n - k) : 0; s.push([left, c0]); sum += left * c0; }
+      if (made && Math.abs(sum - done) > 2e-6) s = [[made, done / made]];   // 和實際扣的對不上時，以實際扣的為準
+      if (s.every(function (x) { return Math.abs(x[1] - per) * x[0] < 1e-6; })) { if (cw.past) delete cw.past[L]; }
+      else { cw.past = cw.past || {}; cw.past[L] = { v: r.variantId, s: s, n: per }; }
+      r.qty = num_(done + per * Math.max(0, n - made));
+    }
+    r.updatedAt = now;
+  });
+}
+/** 改用量或復原。app＝在材料庫按的 */
+function houseEditRun_(p, app) {
+  var rows = houseRows_(), id = str_(p.id), now = Platform.now(), same = byId_(rows)[id], undo = str_(p.undo);
+  if (!id || id.length > 60) throw new Error('請求內容不完整');
+  function view(pj) { return pj ? houseProjects_(rows, pj.id)[0] || null : null; }
+  if (same) { var lk0 = houseJson_(same.link, {}); return { id: id, ok: true, code: '', message: same.message, already: true, edits: houseJson_(same.done, []), project: view(byId_(Store.all('Projects'))[lk0.p]) }; }
+  var src = undo ? byId_(rows)[undo] : null, slk = src ? houseJson_(src.link, {}) : null, pj = byId_(Store.all('Projects'))[undo ? slk && slk.p : str_(p.p)];
+  function no(code, message) { return { id: id, ok: false, code: code, message: message, edits: [], project: view(pj) }; }
+  if (undo && (!src || !slk.e)) return no('gone', '找不到要復原的修改');
+  if (undo && src.status !== '已改用量') return no('changed', '這次修改已經復原過了');
+  if (!pj) return no('gone', '材料庫找不到這個作品專案，可能已經刪除');
+  if (pj.deletedAt) return no('locked', '作品專案「' + pj.name + '」在回收桶，請先還原');
+  var d = houseDesign_(pj), gs = houseGroups_(pj), gid = undo ? slk.g : str_(p.g), g = gs.filter(function (x) { return x.id === gid; })[0], cw = d && g && houseCw_(d, g);
+  if (!d || !gs.length) return no('locked', '這個專案還沒有分配色和每件用量，請到材料庫打開專案編輯');
+  if (!cw) return no('gone', '這組配色已經不在專案裡');
+  var list = undo ? houseJson_(src.done, []).map(function (x) { return { l: x.l, was: { q: x.to }, q: x.from, over: x.over, also: x.ids || [] }; }) : p.edits, seen = {};
+  if (!Array.isArray(list) || !list.length || list.length > 60) return no('bad', '沒有要改的用量');
+  var mats = houseRowsOf_(pj.id), vs = byId_(Store.all('Variants')), ms = byId_(Store.all('Materials')), plan = [], bad = null;
+  list.forEach(function (e) {
+    if (bad) return;
+    var L = str_(e && e.l), f = houseLine_(d, L), row = mats.filter(function (r) { return r.groupId === g.id && r.lineId === L; })[0], v = row && vs[row.variantId], m = v && ms[v.materialId], q = Number(e && e.q), was = (e && e.was) || {};
+    if (!L || seen[L] || !(q > 0) || q > 1e7) { bad = no('bad', '用量要大於 0'); return; } seen[L] = 1; q = num_(q);
+    if (!f || !row || !m) { bad = no('gone', '有一個材料已經不在這個配色裡，請重新整理'); return; }
+    var name = str_(row.note) || m.name, unit = f.l.unit || m.unit || '', cur = houseQ_(f, cw), sc = houseScope_(d, cw, f);
+    if (Math.abs(cur - Number(was.q)) > 1e-9 || (was.unit !== undefined && str_(was.unit) !== unit) || (was.vid && was.vid !== row.variantId)) { bad = no('changed', '「' + name + '」在材料庫已經改過，現在是每件 ' + cur + ' ' + unit + (was.vid && was.vid !== row.variantId ? '，顏色也換了' : '') + '。請看過再改一次'); return; }
+    var also = Array.isArray(e.also) ? e.also : null, more = sc.also.filter(function (c) { return !also || also.indexOf(c.id) < 0; });
+    if (more.length) { bad = no('changed', '改「' + name + '」也會一起改到「' + more.map(function (c) { return c.name; }).join('」、「') + '」。請重新整理，看過再改一次'); return; }
+    [cw].concat(sc.also).forEach(function (c) { var gg = gs.filter(function (x) { return (x.cwId || x.id) === c.id; })[0], w = gg && !bad && houseWhy_(pj, d, gg, c, f, mats); if (w) bad = no('locked', w); });
+    if (q !== cur) plan.push({ f: f, q: q, cur: cur, sc: sc, name: name, unit: unit, over: houseOver_(cw, L) ? 1 : 0, back: e.over });
+  });
+  if (bad) return bad;
+  if (!plan.length) return { id: id, ok: true, code: '', message: '用量沒有變', edits: [], project: view(pj) };
+  plan.forEach(function (x) {
+    var L = x.f.l.id;
+    if (x.sc.shared) x.f.l.qty = String(x.q);
+    else {
+      cw.qty = cw.qty || {};
+      if (undo ? !x.back && x.q === (Number(x.f.l.qty) || 0) : d.colorways[0] !== cw && x.q === (Number(x.f.l.qty) || 0)) delete cw.qty[L]; else cw.qty[L] = String(x.q);
+    }
+    [cw].concat(x.sc.also).forEach(function (c) { gs.forEach(function (gg) { if ((gg.cwId || gg.id) === c.id) houseReprice_(pj, gg, c, x.f, mats, vs, ms, x.cur, now); }); });
+  });
+  mats.forEach(function (r) { if (r.updatedAt === now) Store.update('ProjectMaterials', r); });
+  var edits = plan.map(function (x) { return { l: x.f.l.id, label: x.name, from: x.cur, to: x.q, unit: x.unit, over: x.over, also: x.sc.also.map(function (c) { return c.name; }), ids: x.sc.also.map(function (c) { return c.id; }) }; });
+  var who = undo ? src.workName : str_(p.workName).slice(0, 80) || '未命名作品', text = (cw.name || '配色') + '：' + edits.map(function (x) { return x.label + ' 每件 ' + x.from + ' → ' + x.to + ' ' + x.unit + (x.also.length ? '（' + x.also.join('、') + ' 一起改）' : ''); }).join('；');
+  if (undo) (d.log || []).forEach(function (x) { if (x.id === undo) x.undone = now; });
+  else d.log = (d.log || []).concat([{ id: id, at: now, w: who, t: text.slice(0, 600) }]).slice(-10);
+  var json = JSON.stringify(d); if (json.length > 49000) return no('locked', '這個專案的資料太多，請到材料庫改');
+  pj.design = json; pj.groups = JSON.stringify(gs); pj.updatedAt = now; Store.update('Projects', pj);
+  if (undo) { src.status = '已復原'; src.updatedAt = now; Store.update(HOUSE_T, src); }
+  Store.insert(HOUSE_T, { id: id, workId: undo ? src.workId : str_(p.workId).slice(0, 60), workName: who, status: undo ? '復原用量' : '已改用量', lines: '[]', done: JSON.stringify(edits), message: text.slice(0, 1000), projectId: '', finished: '', device: app ? '材料庫' : str_(p.device).slice(0, 40), sentAt: str_(p.sentAt).slice(0, 30) || now, createdAt: now, updatedAt: now, decidedAt: now, link: JSON.stringify({ e: 1, p: pj.id, g: g.id, undo: undo }) });
+  return { id: id, ok: true, code: '', message: text, edits: edits, project: view(pj), pid: pj.id };
+}
+ACTIONS.houseEdit = function (p) { houseAuth_(p); var r = houseEditRun_(p); delete r.pid; return r; };
+/** 在材料庫復原小屋改的用量 */
+ACTIONS.houseEditUndo = function (p) { var r = houseEditRun_({ id: str_(p.requestId), undo: p.id }, true); if (!r.ok) throw new Error(r.message); return r.pid ? projectBundle_(r.pid) : projectBundle_(r.project.id); };
+
+/* ---------- 給小屋用（要帶連結碼） ---------- */
+
+/** 材料清單（不含價格）和每件作品最近一次請求的結果 */
+ACTIONS.houseCatalog = function (p) {
+  houseAuth_(p);
+  var rows = houseOld_(), works = {}, live = {};
+  function pic(x) { return parsePhotos_(x)[0] || ''; }
+  var mats = Store.all('Materials').filter(function (m) { return !m.deletedAt; }).map(function (m) {
+    live[m.id] = 1; var u = houseJson_(m.units, []); if (!Array.isArray(u)) u = []; if (!u.length && m.useUnit && Number(m.unitFactor) > 0) u = [{ unit: m.useUnit, factor: Number(m.unitFactor) }];
+    return { id: m.id, name: m.name, cat: m.categoryId, brand: m.brand, spec: m.spec, color: m.color, unit: m.unit, units: u, photo: pic(m.photos), tags: m.tags };
+  });
+  rows.forEach(function (r) {
+    if (r.link && houseJson_(r.link, {}).e) return;   // 改用量的紀錄，不是扣庫存
+    var w = works[r.workId] || (works[r.workId] = { done: houseDone_(rows, r.workId) });
+    if (r.status !== '已取代' && (!w.last || w.last.createdAt <= r.createdAt)) w.last = { id: r.id, status: r.status, message: r.message, sentAt: r.sentAt, createdAt: r.createdAt, decidedAt: r.decidedAt, direct: !!r.link, back: !!houseJson_(r.link, {}).back };
+    if (r.link && r.status === '已同意' && (!w.la || w.la <= r.createdAt)) { var lk = houseJson_(r.link, {}); w.la = r.createdAt; w.link = { p: lk.p, m: lk.m, c: lk.c, h: lk.h, back: lk.back }; }
+  });
+  return {
+    cats: sorted_(Store.all('Categories')).map(function (c) { return { id: c.id, name: c.name }; }), mats: mats,
+    vars: sorted_(Store.all('Variants').filter(function (v) { return !v.deletedAt && live[v.materialId]; })).map(function (v) {
+      return { id: v.id, mid: v.materialId, code: v.code, name: v.name, color: v.color, spec: v.spec, qty: Number(v.quantity) || 0, unit: v.unit, photo: pic(v.photos) };
+    }), works: works, edit: 1, projects: houseProjects_(rows)
+  };
+};
+
+/** 送出請求：lines＝這件作品到目前為止的總用量 [{ vid, total（庫存單位）, text }] */
+ACTIONS.houseRequest = function (p) {
+  houseAuth_(p);
+  var rows = houseRows_(), id = str_(p.id), workId = str_(p.workId), now = Platform.now(), same = byId_(rows)[id];
+  if (!id || !workId || id.length > 60 || workId.length > 60) throw new Error('請求內容不完整');
+  if (same) return houseView_(same);   // 同一筆重送
+  if (!Array.isArray(p.lines) || p.lines.length > 60) throw new Error('請求內容不正確');
+  var vs = byId_(Store.all('Variants')), ms = byId_(Store.all('Materials')), seen = {}, sentAt = str_(p.sentAt).slice(0, 30);
+  var lines = p.lines.map(function (x) {
+    var vid = str_(x.vid), t = num_(x.total), v = vs[vid], m = v && ms[v.materialId];
+    if (!vid || seen[vid] || t === '' || t < 0) throw new Error('請求內容不正確'); seen[vid] = 1;
+    return { vid: vid, total: t, text: str_(x.text).slice(0, 60), name: m ? m.name : str_(x.name).slice(0, 60), vname: v ? variantLabel_(v) : '', unit: v ? v.unit || m && m.unit || '' : '' };
+  });
+  var wait = rows.filter(function (r) { return r.workId === workId && (r.status === '待確認' || r.status === '失敗'); });
+  var late = wait.some(function (r) { return r.status === '待確認' && r.sentAt > sentAt; });
+  if (!late) wait.forEach(function (r) { r.status = '已取代'; r.updatedAt = now; Store.update(HOUSE_T, r); });
+  var rec = { id: id, workId: workId, workName: str_(p.workName).slice(0, 80) || '未命名作品', status: late ? '已取代' : '待確認', lines: JSON.stringify(lines), done: '', message: '', projectId: '', finished: p.finished ? '1' : '', device: str_(p.device).slice(0, 40), sentAt: sentAt, createdAt: now, updatedAt: now, decidedAt: '', link: '' };
+  if (p.link && !late) return houseDirect_(rows, rec, p.link);   // 已連到作品專案：直接扣
+  Store.insert(HOUSE_T, rec);
+  return houseView_(rec);
+};
+
+/** 小屋取回還沒確認的請求 */
+ACTIONS.houseCancel = function (p) {
+  houseAuth_(p);
+  var r = byId_(houseRows_())[str_(p.id)]; if (!r) throw new Error('找不到這筆請求');
+  if (r.status === '待確認' || r.status === '失敗') { r.status = '已取回'; r.updatedAt = r.decidedAt = Platform.now(); Store.update(HOUSE_T, r); }
+  return houseView_(r);
+};
+
+/* ---------- 給材料庫畫面用（要先用 APP 密碼解鎖） ---------- */
+
+ACTIONS.houseInfo = function () { return { linked: !!houseKey_() }; };
+ACTIONS.houseLink = function () {
+  var k = Platform.uuid() + Platform.uuid() + Platform.uuid(); houseRows_();
+  Platform.setSecret('house', Platform.sha256('house:' + k));
+  return { key: k };
+};
+ACTIONS.houseUnlink = function () { Platform.setSecret('house', ''); return { linked: false }; };
+
+function housePlan_(rows, r) {
+  var done = houseDone_(rows, r.workId), vs = byId_(Store.all('Variants')), ms = byId_(Store.all('Materials')), out = [], got = {};
+  houseJson_(r.lines, []).forEach(function (x) { got[x.vid] = 1; out.push({ vid: x.vid, total: x.total, text: x.text, name: x.name, vname: x.vname, unit: x.unit }); });
+  Object.keys(done).forEach(function (k) { if (!got[k] && done[k]) out.push({ vid: k, total: 0, text: '', name: '', vname: '', unit: '' }); });
+  out.forEach(function (x) {
+    var v = vs[x.vid], m = v && ms[v.materialId];
+    x.delta = num_(x.total - (done[x.vid] || 0)); x.done = done[x.vid] || 0; x.gone = !v || !!v.deletedAt || !m || !!m.deletedAt;
+    if (v && m) { x.name = m.name; x.vname = variantLabel_(v); x.unit = v.unit || m.unit || ''; x.stock = Number(v.quantity) || 0; x.after = num_(x.stock - x.delta); }
+    x.bad = !!x.delta && (x.gone ? '材料庫已經沒有這個材料' : x.delta > x.stock + 1e-9 ? '庫存不足，需要 ' + x.delta + ' ' + x.unit + '，只有 ' + x.stock + ' ' + x.unit : '');
+  });
+  return out;
+}
+ACTIONS.houseList = function () {
+  var rows = houseOld_(), pjs = byId_(Store.all('Projects'));
+  return { linked: !!houseKey_(), list: rows.filter(function (r) { return r.status !== '已取代' && r.status !== '已取回'; }).sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; }).slice(0, 60)
+    .map(function (r) { var o = houseView_(r); if (!r.link && (r.status === '待確認' || r.status === '失敗')) { var pj = houseProject_(rows, r.workId); o.plan = housePlan_(rows, r); if (pj) o.project = { id: pj.id, name: pj.name }; } else if (o.projectId && !pjs[o.projectId]) o.projectId = ''; return o; }) };
+};
+/** 作品專案要永久刪除前：把專案真正扣掉的量記回請求紀錄，之後小屋再送用量才不會重複扣 */
+function housePurge_(projectId) {
+  var rows = houseOld_(), last = null, rest = {};
+  rows.forEach(function (r) { if (r.projectId === projectId && r.status === '已同意' && (!last || last.decidedAt <= r.decidedAt)) last = r; });
+  if (!last) return;
+  var now = houseDone_(rows, last.workId);
+  rows.forEach(function (r) { if (r.workId === last.workId && r.status === '已同意' && r.id !== last.id) { var d = houseJson_(r.done, {}); Object.keys(d).forEach(function (k) { rest[k] = (rest[k] || 0) + d[k]; }); } });
+  var fix = {}; Object.keys(now).forEach(function (k) { fix[k] = num_(now[k] - (rest[k] || 0)); });
+  last.done = JSON.stringify(fix); Store.update(HOUSE_T, last);
+}
+
+/** 首頁提醒用：有沒有連結、幾筆等你同意 */
+function houseSummary_() { return { linked: !!houseKey_(), wait: houseOld_().filter(function (r) { return r.status === '待確認'; }).length }; }
+
+/** 把這次的差額記進作品專案；還沒有專案就先建立，之前只扣庫存的量也一起帶進去（不會再扣一次） */
+function houseToProject_(rows, r, plan) {
+  var now = Platform.now(), pj = houseProject_(rows, r.workId), vs = byId_(Store.all('Variants')), ms = byId_(Store.all('Materials'));
+  if (!pj) {
+    var before = houseDone_(rows, r.workId), n = 0;
+    pj = saveProject_({ project: { name: r.workName, status: r.finished ? '已完成' : '製作中', qty: 1, startDate: r.finished ? '' : today_(), notes: '由「我的鉤織小屋」建立' }, materials: [] }).project;
+    Object.keys(before).forEach(function (k) {
+      var v = vs[k], m = v && ms[v.materialId]; if (!v || !m || !before[k]) return;
+      Store.insert('ProjectMaterials', { id: Platform.uuid(), projectId: pj.id, kind: '', variantId: k, materialName: m.name, variantName: variantLabel_(v), unit: v.unit || m.unit || '', qty: before[k], confirmed: '1',
+        deductedQty: before[k], costAmount: num_(before[k] * (Number(v.unitCost) || 0)), note: '', sort: n++, createdAt: now, updatedAt: now, groupId: '', lineId: '' });
+    });
+  }
+  var list = Store.all('ProjectMaterials').filter(function (m) { return m.projectId === pj.id; }).sort(function (a, b) { return a.sort - b.sort; }).map(function (m) {
+    return { id: m.id, kind: m.kind, variantId: m.variantId, qty: m.qty, confirmed: !!m.confirmed, deduct: Number(m.deductedQty) || 0, note: m.note, groupId: m.groupId, lineId: m.lineId };
+  });
+  plan.forEach(function (x) {
+    var left = x.delta;
+    // 只改「不屬於任何配色」的列；配色裡的用量由專案自己的設計計算，不能從這裡改
+    list.forEach(function (m) {
+      if (m.kind === 'pack' || m.groupId || m.variantId !== x.vid || !left) return;
+      var t = Math.max(0, num_(m.deduct + left)); left = num_(left - (t - m.deduct)); m.qty = m.deduct = t; m.confirmed = true;
+    });
+    if (left > 0) list.push({ variantId: x.vid, qty: left, confirmed: true });
+    else if (left < 0) throw new Error('「' + x.name + '」的用量變少了，但它在作品專案的配色裡。請打開作品專案把用量改少');
+  });
+  list = list.filter(function (m) { return !m.id || m.groupId || m.kind === 'pack' || Number(m.qty) > 0; });
+  var gs = houseJson_(pj.groups, null), keep = JSON.parse(JSON.stringify(pj));
+  keep.photos = parsePhotos_(pj.photos); keep.tools = houseJson_(pj.tools, []); if (Array.isArray(gs)) keep.groups = gs; else delete keep.groups;
+  return saveProject_({ project: keep, materials: list, requestId: 'house:' + r.id, from: r.workName });
+}
+
+/** 同意或不同意。payload = { id, ok, project（也建立作品專案） } */
+ACTIONS.houseDecide = function (p) {
+  var rows = houseRows_(), r = byId_(rows)[str_(p.id)], now = Platform.now(); if (!r) throw new Error('找不到這筆請求');
+  if (r.status !== '待確認' && r.status !== '失敗') return { request: houseView_(r), variants: [], already: true };
+  if (r.link) return { request: houseView_(r), variants: [], already: true };   // 直接扣沒有成功的，要從小屋再送一次   // 已經處理過，不會再扣一次
+  function end(status, message, more) {
+    r.status = status; r.message = message || ''; r.updatedAt = r.decidedAt = now; Store.update(HOUSE_T, r);
+    var out = { request: houseView_(r), variants: [] }; Object.keys(more || {}).forEach(function (k) { out[k] = more[k]; }); return out;
+  }
+  if (!p.ok) return end('不同意', str_(p.message).slice(0, 100));
+  var pj = houseProject_(rows, r.workId), plan = housePlan_(rows, r).filter(function (x) { return x.delta; }), bad = plan.filter(function (x) { return x.bad; });
+  if (pj && pj.deletedAt) return end('失敗', '作品專案「' + pj.name + '」在回收桶，請先還原');
+  if (pj && pj.status === '已取消') return end('失敗', '作品專案「' + pj.name + '」已取消，請先改回製作中');
+  if (bad.length) return end('失敗', bad.map(function (x) { return x.name + (x.vname ? '・' + x.vname : '') + '：' + x.bad; }).join('；'));
+  var done = {}; plan.forEach(function (x) { done[x.vid] = x.delta; });
+  if (pj || p.project) {
+    var b = houseToProject_(rows, r, plan);
+    r.projectId = b.project.id; r.done = JSON.stringify(done);
+    return end('已同意', '', { bundle: b, variants: b.variants });
+  }
+  var vs = byId_(Store.all('Variants')), ms = byId_(Store.all('Materials')), out = [];
+  plan.forEach(function (x) {
+    var v = vs[x.vid]; v.quantity = x.after; v.updatedAt = now; Store.update('Variants', v);
+    addTx_(x.delta > 0 ? '手動使用' : '盤點調整', ms[v.materialId], v, -x.delta, (x.delta > 0 ? '小屋：' : '小屋退回：') + r.workName, 'house:' + r.id);
+    out.push(v);
+  });
+  r.done = JSON.stringify(done);
+  return end('已同意', '', { variants: out });
+};
+
+/* ---------- 小屋的格子色圖：讀毛線照片的顏色 ---------- */
+/** 唯讀，要帶小屋連結碼。只給 houseCatalog 本來就列出的照片（還在用的材料和顏色的代表照片），一次最多 10 張縮圖。
+ *  回傳 { photos: { 照片編號: 'data:image/…' 或 ''（讀不到） } }；不能看的編號不會出現在回傳裡。 */
+OPEN_ACTIONS.housePhotos = 1; READ_ONLY.housePhotos = 1;
+ACTIONS.housePhotos = function (p) {
+  houseAuth_(p);
+  var live = {}, ok = {}, out = {};
+  function add(r) { var id = parsePhotos_(r.photos)[0]; if (id) ok['k' + id] = 1; }
+  Store.all('Materials').forEach(function (m) { if (!m.deletedAt) { live[m.id] = 1; add(m); } });
+  Store.all('Variants').forEach(function (v) { if (!v.deletedAt && live[v.materialId]) add(v); });
+  (Array.isArray(p.ids) ? p.ids : []).slice(0, 10).forEach(function (id) {
+    id = String(id);
+    if (ok['k' + id] !== 1) return;
+    ok['k' + id] = 2;   // 同一張只讀一次
+    try {
+      var f = DriveApp.getFileById(id), b = f.getThumbnail();   // 縮圖就夠看顏色，比原圖小很多
+      out[id] = b ? 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes())
+        : f.getSize() <= 1500000 ? Platform.photoData(id) : '';   // 剛上傳還沒有縮圖：原圖不大才用
+    } catch (e) { out[id] = ''; }
+  });
+  return { photos: out };
+};
