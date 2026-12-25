@@ -1,5 +1,5 @@
 // 我的材料庫：離線用的快取
-// - APP 畫面：有網路時永遠拿最新版（順便存一份），沒網路時用存下來的那份。
+// - APP 畫面：有網路時拿最新版（順便存一份），沒網路、或 1.5 秒內連不上時用存下來的那份。
 // - 照片縮圖：看過的照片（APP 也會在背景先存好）會存起來，離線時也看得到（最多 1000 張，舊的會自動清掉）。
 //   離線時如果沒有同樣大小的縮圖，就拿同一張照片其他大小的來用。
 // - 檢查新版本（index.html?v=…）一律走網路。
@@ -30,11 +30,17 @@ self.addEventListener('fetch', function (e) {
     // APP 檢查有沒有新版時（網址帶 ?v=），一定要去網路拿，不能用存起來的舊版
     if (url.searchParams.has('v') || req.cache === 'no-store') { e.respondWith(fetch(req, { cache: 'no-store' })); return; }
     if (req.mode === 'navigate') {
-      e.respondWith(fetch(req, { cache: 'no-store' }).then(function (res) {
-        if (res.ok && /\/(index\.html)?$/.test(url.pathname)) { var cp = res.clone(); caches.open(SHELL).then(function (c) { c.put('./index.html', cp); }); }
-        return res;
-      }).catch(function () {
-        return caches.match('./index.html').then(function (r) { return r || caches.match('./'); });
+      var isApp = /\/(index\.html)?$/.test(url.pathname);
+      var old = function () { return caches.open(SHELL).then(function (c) { return c.match('./index.html').then(function (r) { return r || c.match('./'); }); }); };
+      var net = fetch(req, { cache: 'no-store' }).then(function (res) {
+        if (!res.ok || !isApp) return res;
+        var cp = res.clone(); return caches.open(SHELL).then(function (c) { return c.put('./index.html', cp); }).catch(function () {}).then(function () { return res; });
+      });
+      e.waitUntil(net.catch(function () {}));
+      // 網路慢的時候最多等 1.5 秒，就先用存起來的畫面打開；新的下載好會存起來，APP 也會自己檢查新版
+      e.respondWith(new Promise(function (ok, no) {
+        var t = isApp ? setTimeout(function () { old().then(function (r) { if (r) ok(r); }); }, 1500) : 0;
+        net.then(function (r) { clearTimeout(t); ok(r); }, function (err) { clearTimeout(t); old().then(function (r) { if (r) ok(r); else no(err); }); });
       }));
       return;
     }

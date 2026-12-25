@@ -244,6 +244,7 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 .li.picked{background:color-mix(in srgb,var(--primary) 10%,transparent);border-radius:10px}
 .ph.add .ico{width:24px;height:24px;color:var(--muted)}
 .delta-p{color:var(--ok);font-weight:600}.delta-n{color:var(--danger);font-weight:600}
+#fresh{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 82px);z-index:60;display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:var(--surface);color:var(--text);border:1px solid var(--line);font-size:.84rem;box-shadow:0 2px 10px rgba(0,0,0,.08);pointer-events:none;white-space:nowrap}#fresh .spinner{width:14px;height:14px;border-width:2px;margin:0}
 .netbar{display:flex;align-items:center;gap:8px;margin:10px 0 0;padding:8px 12px;border-radius:12px;font-size:.88rem;cursor:pointer;background:color-mix(in srgb,var(--warn) 16%,var(--surface));border:1px solid color-mix(in srgb,var(--warn) 45%,transparent)}
 .netbar.wait{background:color-mix(in srgb,var(--primary) 12%,var(--surface));border-color:color-mix(in srgb,var(--primary) 40%,transparent)}
 .netbar.bad{background:color-mix(in srgb,var(--danger) 12%,var(--surface));border-color:color-mix(in srgb,var(--danger) 45%,transparent)}
@@ -1880,6 +1881,7 @@ function call(action, payload) {
   });
 }
 function call0(action, payload) {
+  if (RDY) return RDY.then(function () { return call0(action, payload); });   // 正在背景解鎖、拿最新資料：等好了再送
   if (typeof offEnabled === 'function' && offEnabled() && S.offline) return offlineCall(action, payload);
   var raw = payload;
   payload = Object.assign({}, payload || {});
@@ -4795,7 +4797,7 @@ function bkRun(label, fn) {
 }
 /* 自動同步：檢查小屋或另一台裝置有沒有改過資料。
    同一台裝置：小屋和材料庫存檔成功都會寫 localStorage「ml_ch_ping」（時間＋隨機碼），另一邊看到就馬上更新。
-   不同裝置：切回 APP、打開專案編輯時馬上檢查；使用中每 10 秒、放著 3 分鐘沒動每 30 秒（每次檢查會用掉 Google 免費額度的 2 次屬性讀取，每天 5 萬次）。 */
+   不同裝置：切回 APP、打開專案編輯時馬上檢查；使用中每 5 秒（舊後台 10 秒）、放著 3 分鐘沒動每 30 秒（每次檢查會用掉 Google 免費額度的 2 次屬性讀取，每天 5 萬次）。 */
 var SYNC_BUSY_OVERLAYS = /^(editor|peditor|teditor|var|quick|move|sale|catEdit|ask|form|blocks|picker)/;
 var syncing = false, SYNC_SKIP_PE = false;
 var SYNC = { want: 0, at: 0, use: Date.now(), hot: 0, key: 0, json: '', seq: -1, goAt: 0 }, CH_KEY = 'ml_ch_ping', CH_SEEN = chRead();
@@ -4816,7 +4818,8 @@ function syncBlocked() {
 }
 function syncCheck(force) {
   chLook();
-  if (syncing || !S.loaded || (document.hidden && !SYNC.want) || $('#lock') || $('#gate') || loadingEl) return Promise.resolve();
+  if (syncing) SYNC.again = 1;   // 正在檢查時又要檢查：這次的結果可能是剛才的，等一下再問一次
+  if (RDY || syncing || !S.loaded || (document.hidden && !SYNC.want) || $('#lock') || $('#gate') || loadingEl) return Promise.resolve();
   if (!force && syncBlocked()) return Promise.resolve();
   if (API_MODE && (S.offline || pendingCount())) {
     if (!force && Date.now() - SYNC.goAt < 30000) return Promise.resolve();
@@ -4826,18 +4829,20 @@ function syncCheck(force) {
   syncing = true;
   var seq = MUT_SEQ, direct = !!(force || SYNC.want);   // 已經知道有人改過：不用先問，直接拿新資料
   SYNC.want = 0; SYNC.at = Date.now();
-  return (direct ? Promise.resolve({}) : call('syncInfo')).then(function (r) {
-    if (!direct && r.lastChange && r.lastChange === S.lastChange) return;
-    return call('bootstrap').then(function (d) {
+  var fast = S.fast, one = fast && !direct ? call('bootstrap', { since: S.lastChange }) : null;   // 新後台：一次就問完「有沒有改過」和「最新的資料」
+  if (!document.hidden) syncFast(1);
+  return (one || (direct ? Promise.resolve({}) : call('syncInfo'))).then(function (r) {
+    if (one ? r.same : !direct && r.lastChange && r.lastChange === S.lastChange) return;
+    return (one ? Promise.resolve(r) : call('bootstrap', force ? { fresh: 1 } : {})).then(function (d) {
       if (MUT_SEQ !== seq || (force ? MUT_N || DR : syncBlocked())) { SYNC.want = 1; return; }   // 同步途中又存了東西、正在拖曳或打字：這份先丟掉，等一下再拿
       var lc = d.lastChange, js = JSON.stringify(Object.assign({}, d, { lastChange: '' }));
       if (js === SYNC.json && SYNC.seq === seq) S.lastChange = lc || '';   // 內容一樣：不用重畫
       else { applyBootstrap(d); SYNC.json = js; SYNC.seq = seq; SYNC.hot = Date.now(); syncRender(); }
       if (force) toast('已更新到最新資料');
-      // 後台是先記「有改過」才寫完試算表，剛好在中間來拿會拿到舊的：隔 4 秒再拿一次
-      if (!direct && Math.abs(Date.now() - Date.parse(lc)) < 60000) setTimeout(function () { SYNC.want = 1; syncCheck(false); }, 4000);
+      // 舊後台（25 以前）是先記「有改過」才寫完試算表，剛好在中間來拿會拿到舊的：隔 4 秒再拿一次
+      if (!direct && !d.fast && Math.abs(Date.now() - Date.parse(lc)) < 60000) setTimeout(function () { SYNC.want = 1; syncCheck(false); }, 4000);
     });
-  }).catch(function () { if (direct && !force) { SYNC.want = 1; SYNC.at = Date.now() + 10000; } }).then(function () { syncing = false; peCheck(); if (SYNC.want && SYNC.at <= Date.now()) setTimeout(function () { syncCheck(false); }, 0); });   // 檢查途中又收到通知：接著再拿一次
+  }).catch(function () { if (direct && !force) { SYNC.want = 1; SYNC.at = Date.now() + 10000; } }).then(function () { syncing = false; peCheck(); if (SYNC.again) { SYNC.again = 0; setTimeout(function () { syncCheck(false); }, 0); return; } if (SYNC.want && SYNC.at <= Date.now()) setTimeout(function () { syncCheck(false); }, 0); });   // 檢查途中又收到通知：接著再拿一次
 }
 /* 背景更新的重畫：專案編輯畫面不重畫，搜尋欄的游標留在原位 */
 function syncRender() {
@@ -4883,10 +4888,16 @@ document.addEventListener('input', function () { SYNC.key = Date.now(); }, true)
 window.addEventListener('storage', function (e) { if (e.key === CH_KEY) syncCheck(false); });
 setInterval(function () {
   chLook();
-  var t = Date.now(), gap = SYNC.want ? 0 : t - Math.max(SYNC.use, SYNC.hot) < 180000 ? 10000 : 30000;
-  if (t - SYNC.at >= gap) syncCheck(false);
+  var t = Date.now(), gap = SYNC.want ? 0 : t - Math.max(SYNC.use, SYNC.hot) < 180000 ? syncFast(0) : 30000;
+  if (t - SYNC.at >= gap - 300) syncCheck(false);
   if (!syncing) peCheck();
-}, 2500);
+}, 1000);
+/* 使用中多久檢查一次：後台 25 是 5 秒，舊後台 10 秒。Google 免費額度每天有上限，一台裝置一天檢查超過 3000 次就改成 15 秒 */
+function syncFast(add) {
+  var n = 0;
+  try { var d = localDay(), a = (localStorage.getItem('ml_polls') || '').split(':'); n = a[0] === d ? Number(a[1]) || 0 : 0; if (add) localStorage.setItem('ml_polls', d + ':' + (n + add)); } catch (e) {}
+  return n > 3000 ? 15000 : S.fast ? 5000 : 10000;
+}
 document.addEventListener('visibilitychange', function () { if (!document.hidden) { SYNC.use = Date.now(); setTimeout(function () { syncCheck(false); }, 50); } });
 window.addEventListener('focus', function () { if (Date.now() - SYNC.at > 3000) syncCheck(false); });
 
@@ -4936,7 +4947,7 @@ function restoreZip(file) {
 /* ================= 第 5 階段：APP 密碼與生物辨識 ================= */
 var TOKEN = '';
 try { TOKEN = sessionStorage.getItem('ml_tok') || ''; } catch (e) {}
-function setToken(t) { TOKEN = t || ''; try { if (TOKEN) sessionStorage.setItem('ml_tok', TOKEN); else sessionStorage.removeItem('ml_tok'); } catch (e) {} }
+function setToken(t) { TOKEN = t || ''; try { if (TOKEN) { sessionStorage.setItem('ml_tok', TOKEN); sessionStorage.setItem('ml_tokat', Date.now()); } else sessionStorage.removeItem('ml_tok'); } catch (e) {} }
 var LK = { pin: '', msg: '', onDone: null, busy: false };
 function devInfo() { try { return JSON.parse(localStorage.getItem('ml_dev') || 'null'); } catch (e) { return null; } }
 function setDevInfo(v) { try { if (v) localStorage.setItem('ml_dev', JSON.stringify(v)); else localStorage.removeItem('ml_dev'); } catch (e) {} }
@@ -5032,6 +5043,7 @@ function lkSubmit() {
   if (LK.pin.length < 4 || LK.busy) return;
   LK.busy = true; drawLock();
   var pin = LK.pin;
+  if (FAST) { fastPin(pin); return; }
   var offTry = function () { return checkOffPin(pin).then(function () { OFF.pin = pin; return { token: '' }; }); };
   (API_MODE && S.offline ? offTry() : call('unlock', { pin: pin }).catch(function (e) {
     if (API_MODE && isNetErr(e) && S.loaded) { S.offline = true; return offTry(); }
@@ -5056,11 +5068,12 @@ function bioUnlock(auto) {
   LK.bioBusy = true; LK.msg = ''; drawLock();
   navigator.credentials.get({ publicKey: { challenge: rand(32), allowCredentials: [{ type: 'public-key', id: unb64u(d.credId) }], userVerification: 'required', timeout: 60000 } })
     .then(function () {
+      if (FAST) { LK.bioBusy = false; bioTried = false; fastShow(); fastGo('unlockDevice', { id: d.id, key: d.key }); return null; }   // 手機已經驗證過本人：先打開，密碼憑證在背景拿
       if (API_MODE && S.offline) return { token: '' };   // 離線：手機已經驗證過指紋／臉部，先用存在裝置上的資料
       LK.busy = true; drawLock();
       return call('unlockDevice', { id: d.id, key: d.key }).catch(function (e) { if (API_MODE && isNetErr(e) && S.loaded) { S.offline = true; return { token: '' }; } throw e; });
     })
-    .then(function (r) { LK.bioBusy = false; bioTried = false; lockDone(r.token); })
+    .then(function (r) { if (!r) return; LK.bioBusy = false; bioTried = false; lockDone(r.token); })
     .catch(function (e) {
       LK.busy = false; LK.bioBusy = false;
       if (auto && e && e.name === 'NotAllowedError') { LK.msg = ''; drawLock(); return; }  // 自動跳出時按了取消：安靜地改用密碼
@@ -6812,7 +6825,7 @@ function saveLockInfo(info) { try { localStorage.setItem('ml_lockinfo', JSON.str
 function clearOffline() { try { ['ml_queue', 'ml_lockinfo', 'ml_offpin', 'ml_offfail'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {} kvSet('boot', undefined); }
 function snapshot() {
   return { categories: S.cats, locations: S.locs, materials: S.mats, variants: S.vars, shopping: S.shop, projects: S.projects, projectMaterials: S.pm,
-    sales: S.sales, gifts: S.gifts, templates: S.tpls || [], links: S.links, prefs: P, lastChange: S.lastChange };
+    sales: S.sales, gifts: S.gifts, templates: S.tpls || [], links: S.links, prefs: P, lastChange: S.lastChange, logicVersion: S.logicVer || NEED_LOGIC, house: S.house, fast: S.fast };
 }
 function saveCache() {
   if (!API_MODE || S.offline || !S.loaded || queue().length) return;
@@ -6945,7 +6958,7 @@ window.addEventListener('online', function () { setTimeout(function () { goOnlin
 setInterval(function () { if (API_MODE && S.offline && navigator.onLine !== false && !document.hidden) goOnline(); }, 20000);
 document.addEventListener('visibilitychange', function () { if (!document.hidden && API_MODE && S.offline && navigator.onLine !== false) setTimeout(function () { goOnline(); }, 600); });
 window.addEventListener('offline', function () { if (API_MODE && S.loaded) { S.offline = true; updateNetBar(); } });
-function startOffline() {
+function startOffline(open) {   // open＝剛剛已經解鎖、也顯示了上次的資料，不用再輸入密碼
   return Promise.all([kvGet('boot'), kvGet('bootOff')]).then(function (a) {
     var c = a[0], o = a[1];
     if (o && o.api === apiUrl() && queue().length) { c = o; OFFDB = { tx: o.tx || [], batches: o.batches || [] }; }
@@ -6956,7 +6969,7 @@ function startOffline() {
     var lps = (JSON.stringify(c.data).match(/lp_[a-z0-9]+/g) || []);
     Promise.all(lps.map(function (id) { return kvGet('ph:' + id).then(function (d) { if (d) photoCache[id] = d; }); })).then(function () { if (S.loaded) render(); });
     var go = function () { var g = $('#gate'); if (g) g.remove(); applyBootstrap(c.data); render(); };
-    if (S.lock.enabled && !TOKEN) showLock(go); else go();
+    if (S.lock.enabled && !TOKEN && !open) showLock(go); else go();
   });
 }
 /* 離線解鎖：解鎖成功時，在這台裝置存一份「加鹽、加密運算過」的密碼驗證資料（看不出原本的密碼） */
@@ -7546,15 +7559,85 @@ function renderQueue() {
 /* ================= 啟動 ================= */
 function applyBootstrap(d) {
   fixDates(d);
-  S.lastChange = d.lastChange || '';
+  S.lastChange = d.lastChange || ''; S.fast = d.fast ? 1 : 0; if (d.logicVersion) S.logicVer = Number(d.logicVersion);
   S.loaded = true;
   S.cats = d.categories; S.locs = d.locations; S.mats = d.materials; S.vars = d.variants; S.shop = d.shopping || []; S.projects = d.projects || []; S.pm = d.projectMaterials || []; S.sales = d.sales || []; S.gifts = d.gifts || []; S.tpls = d.templates || []; reindexProjects();
   if (API_MODE && !S.offline) S.logicOld = (Number(d.logicVersion) || 0) < NEED_LOGIC; S.links = d.links || {}; S.house = d.house || null;
   if (d.prefs && Object.keys(d.prefs).length) { P = Object.assign({}, PREF_DEFAULT, d.prefs); applyPrefs(); try { localStorage.setItem('ml_prefs', JSON.stringify(P)); } catch (e) {} }
   reindex();
 }
+/* ---------- 打開 APP 變快 ----------
+   以前：問有沒有密碼 → 輸入密碼 → 等驗證 → 再問一次 → 等全部資料，都好了才看得到。
+   現在：密碼畫面馬上出現；密碼先用這台裝置存的驗證資料核對（和離線解鎖同一種，看不出原本的密碼），對了就先顯示上次的資料，
+   同時在背景請後台驗證、把最新資料一起帶回來。拿到之前按的儲存會先等著，不會漏掉。後台說密碼不對就馬上鎖回去。 */
+var RDY = null, FAST = null;
+function freshPill(on) {
+  var b = $('#fresh');
+  if (!on) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'fresh'; b.setAttribute('role', 'status'); b.innerHTML = '<i class="spinner"></i>正在更新到最新資料…'; document.body.appendChild(b); }
+}
+function fastStart() {
+  kvGet('boot').then(function (c) {
+    FAST = { c: c && c.api === apiUrl() && c.data ? c : null }; var at = 0, d = nopinInfo();
+    try { at = Number(sessionStorage.getItem('ml_tokat')) || 0; } catch (e) {}
+    if (TOKEN && Date.now() - at < 5.5 * 3600000) { fastShow(); fastGo('bootstrap', { __t: TOKEN }); }
+    else if (d) { fastShow(); fastGo('unlockDevice', { id: d.id, key: d.key }); }
+    else { setToken(''); showLock(start); }
+  });
+}
+function fastShow() {   // 拿掉密碼畫面，先顯示上次的資料
+  var l = $('#lock'); if (l) l.remove(); LK.busy = false; LK.onDone = null;
+  if (!FAST || !FAST.c || S.loaded) return;
+  S.cachedAt = FAST.c.at; if (!FAST.c.data.logicVersion) FAST.c.data.logicVersion = NEED_LOGIC; applyBootstrap(FAST.c.data); render(); freshPill(true);
+}
+function fastPin(pin) {
+  var ask = function () { return callRaw('unlock', { pin: pin, boot: 1, since: S.loaded || !FAST.c ? '' : FAST.c.data.lastChange || '' }); };
+  (FAST.c ? checkOffPin(pin) : Promise.reject(new Error('')))
+    .then(function () { FAST.pin = pin; fastShow(); fastGo('unlock', { pin: pin }); }, function () {
+      return ask().then(function (r) { FAST.pin = pin; var had = FAST.c && r.boot && r.boot.same; fastShow(); if (!had) freshPill(false); return fastTake(r); });
+    }).catch(function (e) {
+      if (isNetErr(e)) { var l = $('#lock'); if (l) l.remove(); LK.busy = false; FAST = null; startOffline(); return; }
+      LK.busy = false; LK.pin = ''; LK.msg = errMsg(e); LK.shake = true;
+      if (/錯誤/.test(LK.msg) && !(S.lock && S.lock.pinLen)) { try { localStorage.removeItem('ml_pinlen'); } catch (x) {} }
+      if (navigator.vibrate) try { navigator.vibrate(120); } catch (x) {}
+      drawLock();
+    });
+}
+function fastGo(action, p) {
+  var body = Object.assign({ boot: 1, since: FAST.c ? FAST.c.data.lastChange || '' : '' }, p), pin = FAST.pin;
+  RDY = callRaw(action, body).then(function (r) { return fastTake(action === 'bootstrap' ? { boot: r } : r); }).catch(function (e) {
+    var shown = S.loaded; RDY = null; FAST = null; freshPill(false);
+    if (isNetErr(e)) { OFF.pin = pin || ''; startOffline(shown); return; }
+    var m = errMsg(e); setToken('');
+    if (m === 'NEED_SETUP') { showFirstPin(); return; }
+    if (shown) SYNC.want = 1;
+    if (/失效/.test(m) && action === 'unlockDevice') { if (nopinInfo()) setNopin(null); else setDevInfo(null); m = '這台裝置的自動解鎖失效了（可能改過密碼），請輸入密碼'; }
+    if (action === 'unlock') try { localStorage.removeItem('ml_offpin'); } catch (x) {}
+    if (m !== 'LOCKED' && !/密碼|錯誤|失效/.test(m)) { if (!shown) { showLoadError(e); return; } m = '後台沒有順利回應，請再解鎖一次'; }
+    showLock(shown ? null : start); if ($('#lock')) { LK.msg = m === 'LOCKED' ? '' : m; drawLock(); }
+  });
+}
+function fastTake(r) {
+  if (r.token) setToken(r.token);
+  if (FAST && FAST.pin) { saveOffPin(FAST.pin); try { localStorage.setItem('ml_pinlen', String(FAST.pin.length)); } catch (e) {} }
+  if (r.lock) { S.lock = r.lock; saveLockInfo(r.lock); }
+  else callRaw('lockInfo', {}).then(function (i) { S.lock = i; saveLockInfo(i); }, function () {});
+  return (r.boot ? Promise.resolve(r.boot) : callRaw('bootstrap', { __t: TOKEN })).then(fastDone);
+}
+function fastDone(d) {
+  var g = $('#gate'), was = S.loaded; if (g) g.remove(); fixDates(d);
+  RDY = null; FAST = null; freshPill(false);
+  if (d.same) { S.fast = d.fast ? 1 : 0; S.logicVer = Number(d.logicVersion) || S.logicVer; S.logicOld = (S.logicVer || 0) < NEED_LOGIC; updateNetBar(); }
+  else if (!was) { applyBootstrap(d); render(); }
+  else if (syncBlocked()) SYNC.want = 1;   // 已經開始編輯：先不換，做完這個動作再拿一次最新的
+  else { applyBootstrap(d); syncRender(); }
+  SYNC.at = Date.now(); peCheck();
+  setTimeout(loadBackupStatus, 4000); setTimeout(prefetchPhotos, 25000);
+}
 function start() {
   if (API_MODE && !apiUrl()) { showApiSetup(); return; }
+  var li = API_MODE && !S.loaded && savedLockInfo();
+  if (li && li.enabled && navigator.onLine !== false && !queue().length) { S.lock = li; fastStart(); return; }
   call('lockInfo').then(function (info) {
     S.lock = info; saveLockInfo(info);
     if (info.required && !info.enabled) throw new Error('NEED_SETUP');
@@ -7599,9 +7682,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000026';
-var APP_VERSION = '2.5.0';
-var APP_TIME = '2026-12-25 17:23';
+var APP_BUILD = '30000000000027';
+var APP_VERSION = '2.6.0';
+var APP_TIME = '2026-12-26 00:50';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
