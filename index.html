@@ -4597,16 +4597,18 @@ function projToColorway(t, base) {
 
 /* 送禮 */
 var OCCASIONS = ['生日', '聖誕節', '新年', '情人節', '母親節', '父親節', '畢業', '結婚', '探病', '謝禮', '交換禮物'];
+/* 平常收起來，標題上看得到筆數和件數；開關狀態和「小屋改過的用量」一樣記在 S.hlOpen */
 function giftSection(p, c) {
   var list = (GBY[p.id] || []).slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; });
-  return '<div class="section"><h2>' + ic('gift') + ' 送禮紀錄' + (p.deletedAt ? '' : ' <a class="more" href="javascript:void 0" data-act="newGift">' + ic('plus') + ' 新增送禮</a>') + '</h2><div class="card">' +
+  var key = 'gift:' + p.id;
+  return '<details class="hlog section" data-hl="' + esc(key) + '"' + (S.hlOpen && S.hlOpen[key] ? ' open' : '') + '><summary><h2>' + ic('gift') + ' 送禮紀錄<span class="badge">' + (list.length ? list.length + ' 筆・' + fmt(c.gifted) + ' 件' : '0 筆') + '</span><span class="grow"></span>' + (p.deletedAt ? '' : '<a class="more" href="javascript:void 0" data-act="newGift">' + ic('plus') + ' 新增送禮</a>') + '<span class="hlar">' + ic('down') + '</span></h2></summary><div class="card">' +
     (list.length ? '<div class="list">' + list.map(function (g) {
       return '<div class="li"' + (p.deletedAt ? ' style="cursor:default"' : ' data-act="editGift" data-id="' + g.id + '"') + '><div class="grow"><b>' + esc(g.to || '（未填對象）') + '</b>' + (g.occasion ? ' <span class="tag">' + esc(g.occasion) + '</span>' : '') +
         '<div class="tiny muted">' + esc(g.date) + (g.note ? ' · ' + esc(g.note) : '') + '</div></div><span>' + fmt(g.qty) + ' 件</span>' +
         (p.deletedAt ? '' : '<button class="btn ghost sm" data-act="delGift" data-id="' + g.id + '">' + ic('trash') + '</button>') + '</div>';
     }).join('') + '</div>' +
       '<dl class="kv" style="margin-top:10px">' + kv('送出', fmt(c.gifted) + ' 件') + kv('送禮成本', money(Math.round(c.giftCost * 100) / 100)) + '</dl>'
-      : '<span class="muted small">還沒有送禮紀錄</span>') + '</div></div>';
+      : '<span class="muted small">還沒有送禮紀錄</span>') + '</div></details>';
 }
 var GIFT_EDIT = null;   // 正在修改的送禮紀錄（新增時是 null）
 function renderGiftForm() {
@@ -7463,7 +7465,7 @@ var HELP = {
     ['cw', '同一個作品做很多配色', ['編輯專案，在配色分頁最右邊按「＋」。', '填配色名稱和要做幾件。', '點材料的「換色」，選這個配色要用的顏色。', '按「儲存」。'], '第一個配色的用量是共用的。在其他配色改用量，只會影響那個配色。'],
     ['done', '做好一件，扣掉材料', ['打開專案，找到「配色與數量」。', '做好一件就按那個配色的「＋1 件」，會扣一件的材料。', '這個配色全部做好了，按「全部做完」。'], '按錯了按「－1」，材料會加回庫存。所有配色都做完時，會問要不要改成「已完成」。'],
     ['scrap', '做壞了', '在「配色與數量」按「作廢」，選原因。那一件的材料算用掉，不會加回庫存，已做件數不變。', '只是按錯「＋1 件」、材料還在的話，請按「－1」，不要按「作廢」。'],
-    ['cost', '算成本、記販售和送禮', '打開專案往下看，有總成本和每件成本。編輯專案可以填人工時數、時薪和其他費用。賣掉按「新增販售」，送人按「新增送禮」，會算出利潤和剩幾件。', '材料要有填單價，成本才會準。預設時薪在「設定」裡改。'],
+    ['cost', '算成本、記販售和送禮', '打開專案往下看，有總成本和每件成本。編輯專案可以填人工時數、時薪和其他費用。賣掉按「新增販售」，送人按「新增送禮」，會算出利潤和剩幾件。送禮紀錄平常收起來，點「送禮紀錄」標題可以打開或收起。', '材料要有填單價，成本才會準。預設時薪在「設定」裡改。'],
     ['asmat', '做好的小花用在別的作品', '編輯專案，勾選「做好的作品可以當作材料」，選要放到哪個分類。之後做好一件，材料庫就多一件，可以加進別的專案。'],
     ['cancel', '不做了，把材料退回庫存', ['編輯專案，把「專案狀態」改成「已取消」。', '按「儲存」，這個專案扣過的材料會全部加回庫存。'], '直接按「刪除」<b>不會</b>退回庫存。要退回，請先改成「已取消」再刪除。小屋扣過的作品，請先在小屋按「退回庫存」。']
   ],
@@ -7682,9 +7684,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000027';
-var APP_VERSION = '2.6.0';
-var APP_TIME = '2026-12-26 00:50';
+var APP_BUILD = '30000000000028';
+var APP_VERSION = '2.6.1';
+var APP_TIME = '2026-12-26 02:23';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
