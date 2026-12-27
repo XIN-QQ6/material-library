@@ -357,8 +357,10 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 .dvtools{position:sticky;top:var(--shh,52px);z-index:1;background:var(--bg);padding:4px 0 2px;margin-bottom:6px}
 .dvtools .row{margin-top:0!important;margin-bottom:6px!important}
 .cattabs{margin-top:10px}
-.pktabs{position:sticky;top:calc(var(--shh,52px) - 1px);z-index:1;background:var(--bg)}
-.pktabs,.sheet-head:has(~.pktabs){box-shadow:-16px 0 0 var(--bg),16px 0 0 var(--bg)}
+.pktop{position:sticky;top:calc(var(--shh,52px) - 1px);z-index:1;background:var(--bg);display:flow-root}
+@media(pointer:coarse){.pktabs{scrollbar-width:none}.pktabs::-webkit-scrollbar{display:none}}
+@media(max-height:430px) and (min-width:560px){.pktop:has(.pktabs){display:flex;align-items:center;gap:10px;padding-bottom:8px}.pktop:has(.pktabs) .search{flex:0 0 34%;margin:0!important}.pktop .pktabs{flex:1;min-width:0;margin:0!important;padding:2px 0}}
+.pktop,.sheet-head:has(~.pktop){box-shadow:-16px 0 0 var(--bg),16px 0 0 var(--bg)}
 .cols2>*,.fld{min-width:0}
 .uchips{display:flex;flex-wrap:wrap;gap:6px;max-width:100%;padding:6px 0 2px;-webkit-overflow-scrolling:touch}
 .uchips .chip{flex:none;cursor:pointer}
@@ -2263,7 +2265,7 @@ function loading(on) {
 /* 工具列黏在標題下面：量一下標題實際的高度 */
 function stickTools(root) {
   (root || document).querySelectorAll('.sheet').forEach(function (sh) {
-    var h = sh.querySelector('.sheet-head'), t = sh.querySelector('.dvtools, .pktabs');
+    var h = sh.querySelector('.sheet-head'), t = sh.querySelector('.dvtools, .pktop');
     if (h && t) t.style.setProperty('--shh', h.offsetHeight + 'px');
   });
 }
@@ -3069,7 +3071,7 @@ document.addEventListener('pointerdown', function (e) {
     // 自動捲動的範圍：上面扣掉標題和固定的工具列，下面扣掉固定的按鈕列；越靠邊捲越快
     var r = DR.sheet === document.scrollingElement ? { top: 0, bottom: window.innerHeight } : DR.sheet.getBoundingClientRect();
     var top = r.top, bot = r.bottom;
-    Array.prototype.forEach.call(DR.sheet.querySelectorAll('.sheet-head, .dvtools, .pktabs'), function (x) { var b = x.getBoundingClientRect(); if (b.height && b.bottom > top && b.bottom < r.top + r.height / 2) top = b.bottom; });
+    Array.prototype.forEach.call(DR.sheet.querySelectorAll('.sheet-head, .dvtools, .pktop'), function (x) { var b = x.getBoundingClientRect(); if (b.height && b.bottom > top && b.bottom < r.top + r.height / 2) top = b.bottom; });
     var ab = DR.sheet.querySelector('.actbar'); if (ab) { var b2 = ab.getBoundingClientRect(); if (b2.height && b2.top < bot && b2.top > r.top + r.height / 2) bot = b2.top; }
     var zone = 56, d = 0;
     if (DR.y < top + zone) d = -Math.ceil(12 * Math.min(1, (top + zone - DR.y) / zone));
@@ -5243,8 +5245,9 @@ function renderPicker() {
   var title = PK.purpose === 'color' && m ? ic('palette') + ' 選擇顏色：' + esc(m.name) : m ? esc(m.name) : PK.purpose === 'tpl' ? (PK.kind === 'pack' ? ic('gift') + ' 選擇包裝材料' : ic('yarn') + ' 選擇材料') : PK.purpose === 'proj' ? (PK.kind === 'pack' ? ic('gift') + ' 選擇包裝材料' : ic('yarn') + ' 選擇使用的材料') : PK.purpose === 'shop' ? ic('cart') + ' 選擇要買的材料' : MOVE_META[PK.type][0] + ' 選擇材料';
   return '<div class="sheet-head">' + (m && !PK.lock ? '<button class="icon-btn" data-act="pickBack" aria-label="返回">' + ic('up', 'rot-left') + '</button>' : '') +
       '<h3>' + title + '</h3><button class="icon-btn" data-act="close">' + ic('x') + '</button></div>' +
-    '<div class="search" style="margin-bottom:10px"><span>' + ic('search') + '</span><input id="pk_q" placeholder="' + (m ? '搜尋顏色、編號…' : '搜尋材料') + '" autocomplete="off" value="' + esc(PK.q) + '"></div>' +
-    (m ? '' : pickerCatTabs() + '<div class="row" style="justify-content:flex-end;margin:-2px 0 6px">' + lockBtn() + '</div>') +
+    '<div class="pktop"><div class="search" style="margin-bottom:10px"><span>' + ic('search') + '</span><input id="pk_q" placeholder="' + (m ? '搜尋顏色、編號…' : '搜尋材料') + '" autocomplete="off" value="' + esc(PK.q) + '"></div>' +
+    (m ? '' : pickerCatTabs()) + '</div>' +
+    (m ? '' : '<div class="row" style="justify-content:flex-end;margin:-2px 0 6px">' + lockBtn() + '</div>') +
     '<div class="card list" id="pk_list" data-sl="pkm">' + pickerListHtml() + '</div>' +
     (m && pkMulti() ? '<div class="pkfoot"><button class="btn primary" data-act="pickAddSel"' + (PK.sel.length ? '' : ' disabled') + '>' + ic('plus') + ' 加入' + (PK.sel.length ? '（' + PK.sel.length + '）' : '') + '</button></div>' : '');
 }
@@ -5784,9 +5787,7 @@ var ACT = {
     var sh = el.closest('.sheet');
     PK.cat = el.getAttribute('data-id'); refreshOverlay('picker');
     var t = $('.overlay .pktabs .on'); if (t && t.scrollIntoView) t.scrollIntoView({ inline: 'center', block: 'nearest' });
-    // 已經往下滑時換分類：回到新清單的最上面，分類列留在原位
-    var se = sh.querySelector('.search'), over = sh.getBoundingClientRect().top + sh.querySelector('.sheet-head').offsetHeight - se.getBoundingClientRect().bottom - 10;
-    if (over > 0) sh.scrollTop -= over;
+    sh.scrollTop = 0;   // 已經往下滑時換分類：回到新清單的最上面
   },
   pickBack: function () { PK.mid = null; PK.q = ''; PK.sel = []; refreshOverlay('picker'); renderPickerList(); },
   pick: function (el) {
@@ -6580,7 +6581,7 @@ document.addEventListener('input', function (e) {
   if (t.id === 'dq') {
     S.dq = t.value; filterRows('.overlay .dvrow', varsOf(detailId), S.dq, 'dq_n'); return;
   }
-  if (t.id === 'pk_q' && PK) { PK.q = t.value; renderPickerList(); }
+  if (t.id === 'pk_q' && PK) { PK.q = t.value; renderPickerList(); t.closest('.sheet').scrollTop = 0; }
   if (t.id === 'hp_q') { HP.q = t.value; HP.open = ''; helpDraw(); return; }
   if (t.id === 'pj_q') { S.pj.q = t.value; renderPjList(); }
   if (PF) {
@@ -7699,9 +7700,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000030';
-var APP_VERSION = '2.7.1';
-var APP_TIME = '2026-12-27 18:57';
+var APP_BUILD = '30000000000031';
+var APP_VERSION = '2.7.2';
+var APP_TIME = '2026-12-27 19:35';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
