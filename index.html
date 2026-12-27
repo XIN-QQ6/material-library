@@ -2411,6 +2411,7 @@ function renderNav() {
   }).join('');
 }
 function render() {
+  var pl = PLACE && S.loaded ? placeTake() : null;
   renderNav();
   var main = $('#main');
   main.innerHTML = ({ home: renderHome, library: renderLibrary, projects: renderProjects, logs: renderLogs, settings: renderSettings }[S.page])();
@@ -2418,6 +2419,7 @@ function render() {
   if (S.page === 'projects') renderPjList();
   refreshOverlay();
   updateNetBar(); saveCache();
+  if (pl) placeOpen(pl);
 }
 
 /* ================= 首頁 ================= */
@@ -7700,9 +7702,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000031';
-var APP_VERSION = '2.7.2';
-var APP_TIME = '2026-12-27 19:35';
+var APP_BUILD = '30000000000032';
+var APP_VERSION = '2.7.3';
+var APP_TIME = '2026-12-27 19:50';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
@@ -7773,6 +7775,64 @@ function handleBack() {
     });
   } catch (e) {}
 })();
+/* 更新、重新整理後回到原本的地方：離開畫面前，把在哪一頁、篩選、打開的材料或專案、捲到哪裡記在這個分頁（sessionStorage，整個關掉 APP 就清掉），
+   重新載入、解鎖、資料出來後再打開。編輯中的表單不會重開。 */
+var PLACE = null;
+try { PLACE = JSON.parse(sessionStorage.getItem('ml_place') || 'null'); } catch (e) {}
+var PLACE_OV = {
+  detail: { id: function () { return detailId; }, ok: matById, open: function (o) { detailId = o.id; S.dq = o.q || ''; openOverlay('detail', renderDetail); } },
+  'var': { id: function () { return varTx.id; }, ok: varById, open: function (o) { VC = null; varTx = { id: o.id, items: null, batches: null }; openOverlay('var', renderVar); setTimeout(function () { loadVarTx(o.id); }, 0); } },
+  pdetail: { id: function () { return pdId; }, ok: projById, open: function (o) { pdId = o.id; openOverlay('pdetail', renderProjectDetail); } },
+  tdetail: { id: function () { return tdId; }, ok: tplById, open: function (o) { tdId = o.id; if (o.td) S.td = o.td; openOverlay('tdetail', renderTplDetail); } },
+  shop: { open: function () { openOverlay('shop', renderShop); } },
+  trash: { open: function () { openOverlay('trash', renderTrash); } },
+  stats: { open: function () { openOverlay('stats', renderStats, true); } },
+  backup: { open: function () { openOverlay('backup', renderBackup); setTimeout(loadBackupStatus, 0); } }
+};
+function placeSave() {
+  if (!S.loaded || PLACE) return;   // 資料還沒出來就又重新整理：留著上一次記的
+  var ov = [];
+  for (var i = 0; i < stack.length; i++) {
+    var k = stack[i].key, d = PLACE_OV[k]; if (!d || d.ok && !d.ok(d.id())) break;
+    ov.push({ k: k, id: d.id ? d.id() : '', y: stack[i].el.querySelector('.sheet').scrollTop, q: k === 'detail' ? S.dq : '', td: k === 'tdetail' ? S.td : null });
+  }
+  try { sessionStorage.setItem('ml_place', JSON.stringify({ page: S.page, y: window.scrollY, q: S.q, f: S.f, sort: S.sort, pj: S.pj, tx: { type: S.tx.type, view: S.tx.view || '', shown: S.tx.shown || 100 }, ov: ov })); } catch (e) {}
+}
+window.addEventListener('pagehide', placeSave);
+document.addEventListener('visibilitychange', function () { if (document.hidden) placeSave(); });
+/* 第一次畫畫面之前：換回原本的頁面和篩選（已經刪掉的分類、位置不放回去） */
+function placeTake() {
+  var p = PLACE; PLACE = null;
+  if (!/^(home|library|projects|logs|settings)$/.test(p.page)) return null;
+  S.page = p.page; S.q = p.q || ''; if (SORTS[p.sort]) S.sort = p.sort;
+  S.f = Object.assign(S.f, p.f); S.f.cats = (S.f.cats || []).filter(function (id) { return id === '_none' || catById(id); }); S.f.locs = (S.f.locs || []).filter(locById);
+  Object.assign(S.pj, p.pj); S.tx.type = p.tx.type; S.tx.view = p.tx.view;
+  return p;
+}
+function placeOpen(p) {
+  if (p.page === 'logs') setTimeout(function () { loadTx(true); S.tx.shown = p.tx.shown; }, 0);
+  for (var i = 0; i < p.ov.length; i++) {
+    var o = p.ov[i], d = PLACE_OV[o.k]; if (!d || d.ok && !d.ok(o.id)) break;
+    d.open(o);
+  }
+  // 捲回原本的位置：照片、紀錄晚一點才出來時會再試，手一碰畫面就停
+  var n = 0, stop = false, evs = ['pointerdown', 'wheel', 'touchstart', 'keydown'];
+  function end() { stop = true; clearInterval(t); evs.forEach(function (e) { window.removeEventListener(e, end, true); }); }
+  function go() {
+    if (stop) return;
+    var ok = true;
+    if (Math.abs(window.scrollY - p.y) > 2) { window.scrollTo(0, p.y); ok = Math.abs(window.scrollY - p.y) <= 2; }
+    stack.forEach(function (s, i) {
+      var o = p.ov[i]; if (!o || o.k !== s.key) return;
+      var sh = s.el.querySelector('.sheet'); if (Math.abs(sh.scrollTop - o.y) > 2) { sh.scrollTop = o.y; if (Math.abs(sh.scrollTop - o.y) > 2) ok = false; }
+    });
+    if (++n > 80 || ok && n > 10) end();
+  }
+  var t = setInterval(go, 100);
+  evs.forEach(function (e) { window.addEventListener(e, end, true); });
+  go();
+}
+try { if (PLACE) history.scrollRestoration = 'manual'; } catch (e) {}
 start();
 function showLoadError(e) {
   $('#main').innerHTML = '<div class="card empty" style="margin-top:40px"><div class="big">' + ic('alert', 'bigico') + '</div><b>載入失敗</b><br><span class="small">' + esc(errMsg(e)) + '</span><br><br>' +
