@@ -3340,7 +3340,7 @@ function renderSettings() {
       '<div class="setrow" data-act="manage" data-t="Locations"><span class="tile">' + ic('pin') + '</span><span class="grow">存放位置管理</span><span class="muted">' + S.locs.length + ' ›</span></div>' +
       '<div class="setrow" data-act="openShop"><span class="tile">' + ic('bag') + '</span><span class="grow">待購清單</span><span class="muted">' + S.shop.filter(function (x) { return !x.done; }).length + ' ›</span></div>' +
       (API_MODE ? '<div class="setrow" data-act="openHouse"><span class="tile">' + ic('yarn') + '</span><span class="grow">我的鉤織小屋<div class="tiny muted">連結、確認作品用量</div></span><span class="muted">' + (S.house ? S.house.wait ? S.house.wait + ' 筆待確認' : S.house.linked ? '已連結' : '未連結' : '') + ' ›</span></div>' : '') +
-      '<div class="setrow" data-act="checkUpd"><span class="tile">' + ic('download') + '</span><span class="grow">檢查更新<div class="tiny muted">目前版本 ' + APP_VERSION + '（' + APP_TIME + ' 更新）' + '</div></span><span class="muted">›</span></div>' +
+      '<div class="setrow" data-act="checkUpd"><span class="tile">' + ic('download') + '</span><span class="grow">檢查更新<div class="tiny muted">目前版本 ' + APP_VERSION + '（' + APP_TIME + ' 更新）' + (API_MODE && S.logicVer ? '・後台 ' + S.logicVer : '') + '</div></span><span class="muted">›</span></div>' +
       '<div class="setrow" data-act="openTrash"><span class="tile warn">' + ic('trash') + '</span><span class="grow">回收桶</span><span class="muted">' + trash + ' ›</span></div>' +
     '</div></div>' +
     renderSecurity() +
@@ -3539,6 +3539,11 @@ function renderPjList() {
 
 /* 專案詳細 */
 var pdId = null;
+/* 打開小屋裡連到這個專案的作品：小屋會用專案編號自己找。小屋開過一次就會記下自己的網址（ch_home），沒有的話用同一個網站上的位置 */
+function houseUrl() { var u = ''; try { u = localStorage.getItem('ch_home') || ''; } catch (e) {} return /^https?:\/\//.test(u) ? u : '../crochet-house/'; }
+function houseWorkLink(p) {
+  return API_MODE && S.house && S.house.linked && !p.deletedAt ? '<p style="margin:12px 0 0"><a class="btn sm" style="text-decoration:none" target="_blank" rel="noopener" href="' + esc(houseUrl() + '#p-lib/' + p.id) + '">' + ic('yarn') + ' 打開小屋的作品</a></p>' : '';
+}
 function renderProjectDetail() {
   var p = projById(pdId);
   if (!p) return head('作品專案') + '<div class="empty">這個專案已不存在</div>';
@@ -3553,7 +3558,7 @@ function renderProjectDetail() {
       (p.templateId && tplById(p.templateId) ? '<dt>版型</dt><dd><a href="javascript:void 0" data-act="tplOpen" data-id="' + esc(p.templateId) + '">' + esc(tplById(p.templateId).name) + '</a>' + (p.colorway ? '・' + esc(p.colorway) : '') + (styleText(tplById(p.templateId), jsonObj(p.tplOptions)) && p.tplOptions ? '・' + esc(styleText(tplById(p.templateId), jsonObj(p.tplOptions))) : '') + '</dd>' : '') +
       (p.asMaterial ? '<dt>當作材料</dt><dd>' + (prod ? '在材料庫：<a href="javascript:void 0" data-act="openMat" data-id="' + prod.id + '">' + esc(prod.name) + '</a>' + prodStock(prod) : '是（做好一件，材料庫就多一件）') + '</dd>' : '') +
       kv('備註', p.notes) + '</dl></div>' +
-    (isOldProject(p) ? '<div class="card small row wrap" style="gap:8px;margin-top:12px"><span class="grow">這是舊格式的專案，轉換後可以用配色分頁、記錄已做幾件（用量和庫存不會改變）。</span><button class="btn sm primary" data-act="pjConvert" data-id="' + p.id + '">轉成新格式</button></div>' : '') +
+    houseWorkLink(p) + (isOldProject(p) ? '<div class="card small row wrap" style="gap:8px;margin-top:12px"><span class="grow">這是舊格式的專案，轉換後可以用配色分頁、記錄已做幾件（用量和庫存不會改變）。</span><button class="btn sm primary" data-act="pjConvert" data-id="' + p.id + '">轉成新格式</button></div>' : '') +
     projGroupsHtml(p) + houseLogHtml(p) + projMatsByGroup(p, rows) +
     '<div class="section"><h2>' + ic('tools') + ' 工具紀錄</h2><div class="card">' + (tools.length ? '<dl class="kv">' + tools.map(function (t) { return '<dt>' + esc(t.name || '工具') + '</dt><dd>' + esc([t.spec, t.note].filter(Boolean).join(' · ') || '—') + '</dd>'; }).join('') + '</dl>' : '<span class="muted small">沒有紀錄</span>') + '</div></div>' +
     projCostAndRest(p, c, sales, prod, n);
@@ -3638,7 +3643,7 @@ function openProjectEditor(id, silent) {
   if (id) {
     var p = projById(id), tools = [];
     try { tools = JSON.parse(p.tools || '[]'); } catch (e) {}
-    PF = { id: p.id, base: p.updatedAt, req: uid(),
+    PF = { id: p.id, base: p.updatedAt, ph0: photosOf(p).slice(), req: uid(),
       p: { name: p.name, status: p.status, startDate: p.startDate, endDate: p.endDate, qty: p.qty === '' ? '' : String(p.qty), photos: photosOf(p).slice(), tools: tools,
         packCost: p.packCost === '' ? '' : String(p.packCost), laborCost: p.laborCost === '' ? '' : String(p.laborCost),
         laborMode: p.laborMode || '', laborHours: p.laborHours === '' ? '' : String(p.laborHours), laborRate: p.laborRate === '' ? '' : String(p.laborRate), otherCost: p.otherCost === '' ? '' : String(p.otherCost),
@@ -3675,7 +3680,7 @@ async function convertOldProjects(ids) {
     try {
       openProjectEditor(ids[i], true);
       var b = projPayload();
-      var res = await call('saveProject', { project: Object.assign({}, PF.p, { id: PF.id }), materials: b, baseUpdatedAt: PF.base, requestId: PF.req });
+      var res = await call('saveProject', { project: Object.assign({}, PF.p, { id: PF.id }), materials: b, baseUpdatedAt: PF.base, basePhotos: PF.id ? PF.ph0 : undefined, requestId: PF.req });
       mergeProject(res); ok++;
     } catch (e) { fail++; }
   }
@@ -3819,7 +3824,7 @@ async function saveProjectEditor() {
       oldPj = { project: Object.assign({}, op, { photos: photosOf(op), tools: tl, asMaterial: !!op.asMaterial, groups: jsonArr(op.groups) }),
         rows: (PMBY[op.id] || []).map(function (r) { return { id: r.id, kind: r.kind || '', variantId: r.variantId, qty: r.qty, confirmed: !!r.confirmed, deduct: Number(r.deductedQty) || 0, note: r.note || '', groupId: r.groupId || '', lineId: r.lineId || '' }; }) };
     }
-    var res = await call('saveProject', { project: Object.assign({}, p, { id: PF.id }), materials: mats, baseUpdatedAt: PF.base, requestId: PF.req });
+    var res = await call('saveProject', { project: Object.assign({}, p, { id: PF.id }), materials: mats, baseUpdatedAt: PF.base, basePhotos: PF.id ? PF.ph0 : undefined, requestId: PF.req });
     // 後台沒有存到配色設定（通常是 Code.gs、Logic.gs 還沒更新）：明確提醒，不要讓資料默默不見
     if (p.design && res.project && !res.project.design) toast('後台沒有存到配色和規格設定，請把 Apps Script 的 Code.gs、Logic.gs 換成最新版、執行 setup，再部署新版本', true);
     upUsed([p.photos].concat(PF.design.colorways.map(function (c) { return c.photos || []; })));
@@ -7472,8 +7477,9 @@ var HELP = {
   house: [
     ['link', '第一次連結小屋', ['在材料庫的「設定」按「我的鉤織小屋」，再按「產生連結碼」。', '按「複製連結碼」。', '打開小屋，到「設定」按「連結材料庫」，貼上後按「連結」。'], '每台裝置的小屋都要用同一串連結碼連結一次。連結碼只顯示一次，請不要給別人。重新產生的話，舊的會失效，每台都要重貼。', '打開我的鉤織小屋', 'data-act="openHouse"'],
     ['make', '用專案建立小屋的作品', ['先在材料庫建好作品專案，填好配色、件數和用量。', '在小屋「新增作品」，按「從材料庫專案建立」。', '選專案或配色，名稱、件數、材料和用量會一起帶過去。'], '作品已經在小屋的話，打開作品的「材料」，按「選材料庫的專案」。用量和件數以材料庫的專案為準，要改請在材料庫改。'],
-    ['auto', '在小屋做好，直接扣庫存', ['在小屋的作品打開「材料」，按「確認用量並扣庫存」。', '選這次做好幾件，確認實際用量。', '看清楚會扣什麼，再按「扣庫存」。'], '連到專案的作品不用再按同意，專案的已做件數也會一起增加。在小屋扣過的，<b>不要</b>再到材料庫按「＋1 件」，不然會多算一件。任何一種材料不夠時，全部都不會扣。'],
+    ['auto', '在小屋做好，直接扣庫存', ['在小屋的作品打開「材料」，按「確認用量並扣庫存」。', '選這次做好幾件，確認實際用量。', '看清楚會扣什麼，再按「扣庫存」。'], '連到專案的作品不用再按同意，專案的已做件數也會一起增加。如果先在這裡按「＋1 件」扣了，小屋的作品會顯示「材料庫已經扣了幾件」，在小屋按「這件做好了」就會對上，不會再扣一次。在小屋扣過的，<b>不要</b>再到材料庫按「＋1 件」，不然會多算一件。任何一種材料不夠時，全部都不會扣。'],
     ['per', '在小屋改每件用量', '連到專案的作品，可以在小屋改「每件用量」（小屋要先更新到有這個功能的版本），這裡的專案會一起改。已經做好的件數、扣過的材料和庫存都不變，之後做的才用新用量。', '配色的規則和這裡一樣：第一個配色的用量是共用的，其他沒調整過的配色會一起變；在其他配色改，只會影響那個配色。改錯了，打開專案，點開「小屋改過的用量」，按「復原」。那裡也可以設定幾天後自動刪除紀錄。只刪紀錄，用量和庫存不變，刪掉後就不能復原。'],
+    ['pic', '作品照片和小屋同步', '連到專案的作品，照片會在兩邊互相出現，圖解不會。在其中一邊刪掉時，小屋會先問另一邊要不要一起刪。專案最多 15 張照片，多的只留在小屋。', '在專案頁按「打開小屋的作品」，可以直接看圖解和進度。'],
     ['back', '扣錯了，退回庫存', ['在小屋的作品打開「材料」，點專案那一列。', '按「退回庫存」，這件作品扣掉的材料會全部加回去，已做件數也會減少。'], '從哪邊扣的，就從哪邊退：小屋扣的在小屋退，材料庫按「＋1 件」扣的在材料庫按「－1」。'],
     ['agree', '沒有連到專案的作品', ['小屋按「確認用量並送出」後，材料庫首頁會提醒你。', '打開「設定」的「我的鉤織小屋」，看清楚每種材料會扣多少。', '選「只扣庫存」或「也建立作品專案」，再按「同意」。'], '按「不同意」庫存不會變，小屋可以改好再送一次。', '看等我同意的用量', 'data-act="openHouse"']
   ],
@@ -7684,9 +7690,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000028';
-var APP_VERSION = '2.6.1';
-var APP_TIME = '2026-12-26 02:23';
+var APP_BUILD = '30000000000029';
+var APP_VERSION = '2.7.0';
+var APP_TIME = '2026-12-26 11:26';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
