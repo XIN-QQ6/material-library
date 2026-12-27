@@ -3328,7 +3328,6 @@ function seg(key, opts) {
 function renderSettings() {
   var trash = trashCount();
   return '<div class="topbar"><h1>設定</h1></div>' +
-    '<div class="card"><div class="setrow" data-act="openHelp"><span class="tile">' + ic('book') + '</span><span class="grow">使用教學<div class="tiny muted">庫存、專案、和小屋連動怎麼用</div></span><span class="muted">›</span></div></div>' +
     '<div class="section"><h2>' + ic('palette') + ' 外觀主題<span class="grow"></span><span class="small muted" style="font-weight:400">' + esc((allThemes().filter(function (t) { return t.id === P.theme; })[0] || {}).name || '') + '</span></h2>' +
       '<div class="trow">' + allThemes().map(function (t) {
         return '<button class="tpick' + (P.theme === t.id ? ' on' : '') + '" data-act="pref" data-k="theme" data-v="' + esc(t.id) + '" title="' + esc(t.name) + '">' + themeDot(t.c) + '<span>' + esc(t.name.replace(/風$/, '')) + '</span></button>';
@@ -3348,6 +3347,7 @@ function renderSettings() {
       '<div class="setrow" data-act="manage" data-t="Locations"><span class="tile">' + ic('pin') + '</span><span class="grow">存放位置管理</span><span class="muted">' + S.locs.length + ' ›</span></div>' +
       '<div class="setrow" data-act="openShop"><span class="tile">' + ic('bag') + '</span><span class="grow">待購清單</span><span class="muted">' + S.shop.filter(function (x) { return !x.done; }).length + ' ›</span></div>' +
       (API_MODE ? '<div class="setrow" data-act="openHouse"><span class="tile">' + ic('yarn') + '</span><span class="grow">我的鉤織小屋<div class="tiny muted">連結、確認作品用量</div></span><span class="muted">' + (S.house ? S.house.wait ? S.house.wait + ' 筆待確認' : S.house.linked ? '已連結' : '未連結' : '') + ' ›</span></div>' : '') +
+      '<div class="setrow" data-act="openHelp"><span class="tile">' + ic('book') + '</span><span class="grow">使用教學<div class="tiny muted">庫存、專案、和小屋連動怎麼用</div></span><span class="muted">›</span></div>' +
       '<div class="setrow" data-act="checkUpd"><span class="tile">' + ic('download') + '</span><span class="grow">檢查更新<div class="tiny muted">目前版本 ' + APP_VERSION + '（' + APP_TIME + ' 更新）' + (API_MODE && S.logicVer ? '・後台 ' + S.logicVer : '') + '</div></span><span class="muted">›</span></div>' +
       '<div class="setrow" data-act="openTrash"><span class="tile warn">' + ic('trash') + '</span><span class="grow">回收桶</span><span class="muted">' + trash + ' ›</span></div>' +
     '</div></div>' +
@@ -7712,8 +7712,8 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000033';
-var APP_VERSION = '2.8.0';
+var APP_BUILD = '30000000000034';
+var APP_VERSION = '2.8.1';
 var APP_TIME = '2026-12-27 21:00';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
