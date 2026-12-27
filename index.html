@@ -2353,12 +2353,14 @@ function ask(opts) {
     var key = 'ask' + uid();
     ACT['_ok_' + key] = function () { closeOverlay(key); resolve(true); };
     ACT['_no_' + key] = function () { closeOverlay(key); resolve(false); };
+    if (opts.alt) ACT['_alt_' + key] = function () { closeOverlay(key); resolve('alt'); };
     openOverlay(key, function () {
       return '<div class="sheet-head"><h3>' + esc(opts.title) + '</h3></div>' +
         '<p>' + (opts.html || esc(opts.body || '')) + '</p>' +
+        (opts.alt ? '<div style="display:flex;flex-direction:column;gap:10px;margin-top:16px"><button class="btn ' + (opts.danger ? 'danger' : 'primary') + '" data-act="_ok_' + key + '">' + esc(opts.ok) + '</button><button class="btn" data-act="_alt_' + key + '">' + esc(opts.alt) + '</button><button class="btn" data-act="_no_' + key + '">取消</button></div>' :
         '<div class="row" style="justify-content:flex-end;margin-top:16px">' +
         '<button class="btn" data-act="_no_' + key + '">' + esc(opts.cancel || '取消') + '</button>' +
-        '<button class="btn ' + (opts.danger ? 'danger' : 'primary') + '" data-act="_ok_' + key + '">' + esc(opts.ok || '確定') + '</button></div>';
+        '<button class="btn ' + (opts.danger ? 'danger' : 'primary') + '" data-act="_ok_' + key + '">' + esc(opts.ok || '確定') + '</button></div>');
     });
   });
 }
@@ -3546,6 +3548,12 @@ function renderPjList() {
 /* 專案詳細 */
 var pdId = null;
 /* 打開小屋裡連到這個專案的作品：小屋會用專案編號自己找。小屋開過一次就會記下自己的網址（ch_home），沒有的話用同一個網站上的位置 */
+/* 小屋有沒有作品連到這個專案：同一台裝置的小屋會把名稱記在 ch_links；沒有紀錄時不能確定，傳回空的清單照樣問。沒連小屋、後台還沒更新、確定沒有時傳回 null */
+function houseWorksOf(id) {
+  if (!(API_MODE && S.house && S.house.linked && (Number(S.logicVer) || 0) >= 27)) return null;
+  var o = null; try { o = JSON.parse(localStorage.getItem('ch_links') || 'null'); } catch (e) {}
+  if (!o || typeof o !== 'object') return []; return Array.isArray(o[id]) && o[id].length ? o[id].slice(0, 8).map(String) : null;
+}
 function houseUrl() { var u = ''; try { u = localStorage.getItem('ch_home') || ''; } catch (e) {} return /^https?:\/\//.test(u) ? u : '../crochet-house/'; }
 function houseWorkLink(p) {
   return API_MODE && S.house && S.house.linked && !p.deletedAt ? '<p style="margin:12px 0 0"><a class="btn sm" style="text-decoration:none" target="_blank" rel="noopener" href="' + esc(houseUrl() + '#p-lib/' + p.id) + '">' + ic('yarn') + ' 打開小屋的作品</a></p>' : '';
@@ -6213,12 +6221,14 @@ var ACT = {
   },
   delProject: function (el) {
     var id = el.getAttribute('data-id'), p = projById(id);
-    ask({ title: '移到回收桶？', body: '「' + p.name + '」會移到回收桶，7 天內可以移回。已扣的庫存不會退回；若要退回，請先把狀態改成「已取消」。', ok: '移到回收桶', danger: true }).then(function (ok) {
+    var hw = houseWorksOf(id), base = '「' + p.name + '」會移到回收桶，7 天內可以移回。已扣的庫存不會退回；若要退回，請先把狀態改成「已取消」。';
+    ask(hw ? { title: '小屋的作品要一起刪嗎？', html: esc(base) + '<br><br>' + (hw.length ? '小屋連到這個專案的作品：<b>' + hw.map(esc).join('、') + '</b>。' : '小屋如果有作品連到這個專案，也會照你選的處理。') + '一起刪的作品會放進小屋的垃圾桶，可以復原。', ok: '專案和小屋作品一起刪', alt: '只刪專案，小屋作品留著', danger: true }
+      : { title: '移到回收桶？', body: base, ok: '移到回收桶', danger: true }).then(function (ok) {
       if (!ok) return;
       loading(true);
-      call('deleteProject', { id: id }).then(function (res) {
+      call('deleteProject', hw ? { id: id, house: ok === 'alt' ? 'keep' : 'del' } : { id: id }).then(function (res) {
         mergeProject(res); closeOverlay('pdetail'); render();
-        toastUndo('已移到回收桶', function () { runUndo(call('restoreProject', { id: id }).then(mergeProject), '已移回「' + p.name + '」'); });
+        toastUndo(hw && ok !== 'alt' ? '專案已移到回收桶，小屋的作品會跟著移到垃圾桶' : '已移到回收桶', function () { runUndo(call('restoreProject', { id: id }).then(mergeProject), '已移回「' + p.name + '」'); });
       })
         .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
     });
@@ -7702,9 +7712,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000032';
-var APP_VERSION = '2.7.3';
-var APP_TIME = '2026-12-27 19:50';
+var APP_BUILD = '30000000000033';
+var APP_VERSION = '2.8.0';
+var APP_TIME = '2026-12-27 21:00';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
