@@ -357,6 +357,8 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 .dvtools{position:sticky;top:var(--shh,52px);z-index:1;background:var(--bg);padding:4px 0 2px;margin-bottom:6px}
 .dvtools .row{margin-top:0!important;margin-bottom:6px!important}
 .cattabs{margin-top:10px}
+.pktabs{position:sticky;top:calc(var(--shh,52px) - 1px);z-index:1;background:var(--bg)}
+.pktabs,.sheet-head:has(~.pktabs){box-shadow:-16px 0 0 var(--bg),16px 0 0 var(--bg)}
 .cols2>*,.fld{min-width:0}
 .uchips{display:flex;flex-wrap:wrap;gap:6px;max-width:100%;padding:6px 0 2px;-webkit-overflow-scrolling:touch}
 .uchips .chip{flex:none;cursor:pointer}
@@ -2261,7 +2263,7 @@ function loading(on) {
 /* 工具列黏在標題下面：量一下標題實際的高度 */
 function stickTools(root) {
   (root || document).querySelectorAll('.sheet').forEach(function (sh) {
-    var h = sh.querySelector('.sheet-head'), t = sh.querySelector('.dvtools');
+    var h = sh.querySelector('.sheet-head'), t = sh.querySelector('.dvtools, .pktabs');
     if (h && t) t.style.setProperty('--shh', h.offsetHeight + 'px');
   });
 }
@@ -3067,7 +3069,7 @@ document.addEventListener('pointerdown', function (e) {
     // 自動捲動的範圍：上面扣掉標題和固定的工具列，下面扣掉固定的按鈕列；越靠邊捲越快
     var r = DR.sheet === document.scrollingElement ? { top: 0, bottom: window.innerHeight } : DR.sheet.getBoundingClientRect();
     var top = r.top, bot = r.bottom;
-    Array.prototype.forEach.call(DR.sheet.querySelectorAll('.sheet-head, .dvtools'), function (x) { var b = x.getBoundingClientRect(); if (b.height && b.bottom > top && b.bottom < r.top + r.height / 2) top = b.bottom; });
+    Array.prototype.forEach.call(DR.sheet.querySelectorAll('.sheet-head, .dvtools, .pktabs'), function (x) { var b = x.getBoundingClientRect(); if (b.height && b.bottom > top && b.bottom < r.top + r.height / 2) top = b.bottom; });
     var ab = DR.sheet.querySelector('.actbar'); if (ab) { var b2 = ab.getBoundingClientRect(); if (b2.height && b2.top < bot && b2.top > r.top + r.height / 2) bot = b2.top; }
     var zone = 56, d = 0;
     if (DR.y < top + zone) d = -Math.ceil(12 * Math.min(1, (top + zone - DR.y) / zone));
@@ -5292,7 +5294,7 @@ function pickerCatTabs() {
   var cats = S.cats.filter(function (c) { return cnt[c.id]; });
   if (!cats.length) return '';
   var cur = PK.cat || '';
-  return '<div class="tabs cattabs" style="margin:0 0 8px">' +
+  return '<div class="tabs cattabs pktabs" style="margin:0 0 8px">' +
     '<button class="' + (cur === '' ? 'on' : '') + '" data-act="pkCat" data-id="">全部<span class="tcount">' + mats.length + '</span></button>' +
     cats.map(function (c) { return '<button class="' + (cur === c.id ? 'on' : '') + '" data-act="pkCat" data-id="' + c.id + '">' + esc(c.name) + '<span class="tcount">' + cnt[c.id] + '</span></button>'; }).join('') +
     (none ? '<button class="' + (cur === '_none' ? 'on' : '') + '" data-act="pkCat" data-id="_none">未分類<span class="tcount">' + none + '</span></button>' : '') + '</div>';
@@ -5778,7 +5780,14 @@ var ACT = {
     if (vs.length === 1) { pickVariant(vs[0].id); return; }
     PK.mid = m.id; PK.q = ''; PK.sel = []; refreshOverlay('picker'); renderPickerList();
   },
-  pkCat: function (el) { PK.cat = el.getAttribute('data-id'); refreshOverlay('picker'); var t = $('.overlay .cattabs .on'); if (t && t.scrollIntoView) t.scrollIntoView({ inline: 'center', block: 'nearest' }); },
+  pkCat: function (el) {
+    var sh = el.closest('.sheet');
+    PK.cat = el.getAttribute('data-id'); refreshOverlay('picker');
+    var t = $('.overlay .pktabs .on'); if (t && t.scrollIntoView) t.scrollIntoView({ inline: 'center', block: 'nearest' });
+    // 已經往下滑時換分類：回到新清單的最上面，分類列留在原位
+    var se = sh.querySelector('.search'), over = sh.getBoundingClientRect().top + sh.querySelector('.sheet-head').offsetHeight - se.getBoundingClientRect().bottom - 10;
+    if (over > 0) sh.scrollTop -= over;
+  },
   pickBack: function () { PK.mid = null; PK.q = ''; PK.sel = []; refreshOverlay('picker'); renderPickerList(); },
   pick: function (el) {
     var id = el.getAttribute('data-id');
@@ -7690,9 +7699,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000029';
-var APP_VERSION = '2.7.0';
-var APP_TIME = '2026-12-26 11:26';
+var APP_BUILD = '30000000000030';
+var APP_VERSION = '2.7.1';
+var APP_TIME = '2026-12-27 18:57';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
