@@ -1809,6 +1809,7 @@ return { has: function (a) { return !!ACTIONS[a]; }, run: function (st, pl, acti
 var DEMO = !!window.DEMO_MODE;
 /* ================= 圖示（統一的雙色線條風格，顏色跟著主題） ================= */
 var IC = {
+  acct: '<circle class="f" cx="12" cy="12" r="8.8"/><circle cx="12" cy="12" r="8.8"/><circle cx="12" cy="9.8" r="2.9"/><path d="M6.400 18.600a6.500 6.500 0 0 1 11.200 0"/>',
   search: '<circle class="f" cx="11" cy="11" r="6.5"/><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
@@ -5197,7 +5198,7 @@ function renderSecurity() {
         '<div class="setrow" style="cursor:default"><span class="grow">指紋／臉部解鎖<div class="tiny muted">' + (d ? '這台裝置已啟用' : '只對這台裝置有效') + '</div></span>' +
           (d ? '<button class="btn sm" data-act="bioOff">停用</button>' : '<button class="btn sm" data-act="bioOn">啟用</button>') + '</div>' +
         (nopinInfo() ? '' : '<div class="setrow" data-act="lockNow"><span class="tile">' + ic('lock') + '</span><span class="grow">立即上鎖</span></div>') +
-        (glCan() ? '<div class="setrow" data-act="glOpen"><span class="tile">' + GL.logo + '</span><span class="grow">Google 登入<div class="tiny muted">' + (GL.old() ? '很久沒用了，請打開確認一次' : GL.info().lib ? '已連結' + (GL.info().mail ? '：' + esc(GL.info().mail) : '') : '換裝置、忘記密碼時用') + '</div></span><span class="muted">›</span></div>' : '') +
+        (glCan() ? '<div class="setrow" data-act="glOpen"><span class="tile">' + ic('acct') + '</span><span class="grow">Google 登入' + (GL.old() ? '<div class="tiny muted">很久沒用了，請打開確認一次</div>' : GL.info().lib ? '<div class="tiny muted">已連結' + (GL.info().mail ? '：' + esc(GL.info().mail) : '') + '</div>' : '') + '</span><span class="muted">›</span></div>' : '') +
         '<div class="setrow" data-act="pinChange"><span class="tile">' + ic('key') + '</span><span class="grow">變更密碼</span><span class="muted">›</span></div>' +
         (S.lock.required ? '' : '<div class="setrow" data-act="pinOff"><span class="tile warn">' + ic('block') + '</span><span class="grow">關閉 APP 密碼</span><span class="muted">›</span></div>') +
         (API_MODE ? '<div class="setrow" data-act="gApiChange"><span class="tile">' + ic('link') + '</span><span class="grow">後台網址<div class="tiny muted" style="word-break:break-all">' + esc(apiUrl()) + '</div></span><span class="muted">›</span></div>' : '')
@@ -7918,7 +7919,7 @@ var GL = (function () {
 /* ---------- 用 Google 登入：材料庫的畫面 ---------- */
 var GK = '', GLB = false, GLM = '', GI = null;
 function glCan() { return API_MODE && GL.on; }
-function glBtn(act, t, cls) { return '<button class="btn glb ' + (cls || '') + '" data-act="' + act + '"' + (GLB ? ' disabled' : '') + '>' + GL.logo + '<span>' + (GLB ? '處理中…' : t) + '</span></button>'; }
+function glBtn(act, t, cls) { return '<button class="btn glb ' + (cls || '') + '" data-act="' + act + '"' + (GLB ? ' disabled' : '') + '>' + (act === 'glOn' ? ic('acct') : GL.logo) + '<span>' + (GLB ? '處理中…' : t) + '</span></button>'; }
 function glErr() { return '<p class="small glerr" role="alert" style="color:var(--danger)">' + esc(GLM) + '</p>'; }
 function glDraw() {
   refreshOverlay('glog'); if ($('#lock')) drawLock();
@@ -7970,7 +7971,7 @@ function glNewPin(key) {
 }
 /* 設定裡的「Google 登入」 */
 function renderGlog() {
-  GL.load(); var o = GL.info(), h = GI || {}, top = head(GL.logo + ' Google 登入');
+  GL.load(); var o = GL.info(), h = GI || {}, top = head(ic('acct') + ' Google 登入');
   return top + (GL.old() ? '<div class="card small">這台很久沒用 Google 登入了。Google 會刪掉 6 個月都沒有人用的登入編號，按一次「重新連結」就會繼續保留。</div>' : '') +
     (h.err ? '<div class="card small">' + esc(h.err) + '</div>' : !GI ? '<p class="muted">讀取中…</p>' : h.on
       ? '<div class="card"><b>' + ic('check') + ' 已經可以用 Google 登入</b><div class="tiny muted">' + (o.lib && o.mail ? esc(o.mail) + '・' : '') + '連結於 ' + houseDay(h.at) + '</div></div><p>換手機、平板或電腦時，打開材料庫按「用 Google 登入」就好。忘記密碼時也能用。</p>'
@@ -7992,7 +7993,7 @@ function gate(html) {
 }
 function showApiSetup(err) {
   if (glCan()) GL.load();
-  gate((glCan() ? '<p class="small">在其他裝置用過材料庫？選同一個 Google 帳號就能進去。</p>' + glBtn('glIn', '用 Google 登入', 'primary wide') + glErr() + '<p class="small muted" style="margin:18px 0 6px">或是自己填後台網址</p>' : '') +
+  gate((glCan() ? '<p class="small">在其他裝置用過材料庫？選同一個 Google 帳號就能進去。</p>' + glBtn('glIn', '用 Google 登入', 'wide') + glErr() + '<p class="small muted" style="margin:18px 0 6px">或是自己填後台網址</p>' : '') +
     '<p class="small">第一次使用這台裝置，請貼上 Apps Script 部署後的<b>網頁應用程式網址</b>（結尾是 /exec）。</p>' +
     '<input class="inp" id="g_api" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(apiUrl()) + '">' +
     (err ? '<p class="small" style="color:var(--danger)">' + esc(err) + '</p>' : '') +
@@ -8012,9 +8013,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000039';
-var APP_VERSION = '2.10.2';
-var APP_TIME = '2026-12-27 23:50';
+var APP_BUILD = '30000000000040';
+var APP_VERSION = '2.10.3';
+var APP_TIME = '2026-12-28 23:10';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
