@@ -359,6 +359,10 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 .dvtools .row{margin-top:0!important;margin-bottom:6px!important}
 .cattabs{margin-top:10px}
 .pktop{position:sticky;top:calc(var(--shh,52px) - 1px);z-index:1;background:var(--bg);display:flow-root}
+.sheet:has(>.pktop){height:92vh;display:flex;flex-direction:column;scrollbar-gutter:stable}
+.sheet:has(>.pktop)>*{flex:none}
+.sheet>.pkfoot{margin-top:auto;box-shadow:0 calc(20px + env(safe-area-inset-bottom)) 0 var(--bg)}
+@media(min-width:760px){.sheet:has(>.pktop){height:88vh}}
 @media(pointer:coarse){.pktabs{scrollbar-width:none}.pktabs::-webkit-scrollbar{display:none}}
 @media(max-height:430px) and (min-width:560px){.pktop:has(.pktabs){display:flex;align-items:center;gap:10px;padding-bottom:8px}.pktop:has(.pktabs) .search{flex:0 0 34%;margin:0!important}.pktop .pktabs{flex:1;min-width:0;margin:0!important;padding:2px 0}}
 .pktop,.sheet-head:has(~.pktop){box-shadow:-16px 0 0 var(--bg),16px 0 0 var(--bg)}
@@ -2365,8 +2369,10 @@ function refreshOverlay(key) {
       fsel = ae.id ? '#' + ae.id : Array.prototype.filter.call(ae.attributes, function (a) { return /^data-/.test(a.name); }).map(function (a) { return '[' + a.name + '="' + String(a.value).replace(/"/g, '\\"') + '"]'; }).join('');
       try { caret = [ae.selectionStart, ae.selectionEnd]; } catch (x) {}
     }
+    var ptab = o.key === 'picker' && sheet.querySelector('.pktabs'); if (ptab) PK.tabX = ptab.scrollLeft;   // 選材料的分類列：重畫後留在原本滑到的位置
     sheet.innerHTML = o.render();
     sheet.scrollTop = top;
+    ptab = o.key === 'picker' && sheet.querySelector('.pktabs'); if (ptab && PK.tabX) ptab.scrollLeft = PK.tabX;
     if (fsel) { try { var ne = sheet.querySelector(ae.tagName.toLowerCase() + fsel); if (ne) { ne.focus({ preventScroll: true }); if (caret && caret[0] != null) ne.setSelectionRange(caret[0], caret[1]); } } catch (x) {} }
     sheet.querySelectorAll('.vcar').forEach(function (c, i) {
       if (o.key === 'var' && VC && VC.slideTo === 'last') { var n = c.querySelectorAll('.vslide:not(.add)').length; c.scrollLeft = Math.max(0, n - 1) * c.clientWidth; }
@@ -5856,7 +5862,12 @@ var ACT = {
   pkCat: function (el) {
     var sh = el.closest('.sheet');
     PK.cat = el.getAttribute('data-id'); refreshOverlay('picker');
-    var t = $('.overlay .pktabs .on'); if (t && t.scrollIntoView) t.scrollIntoView({ inline: 'center', block: 'nearest' });
+    // 分類列不跳動；只有點到的分類被切到一半時，才移到剛好看得到（旁邊多露一點）
+    var bar = sh.querySelector('.pktabs'), t = bar && bar.querySelector('.on');
+    if (t) {
+      var a = bar.getBoundingClientRect(), b = t.getBoundingClientRect();
+      if (b.left < a.left) bar.scrollLeft -= a.left - b.left + 40; else if (b.right > a.right) bar.scrollLeft += b.right - a.right + 40;
+    }
     sh.scrollTop = 0;   // 已經往下滑時換分類：回到新清單的最上面
   },
   pickBack: function () { PK.mid = null; PK.q = ''; PK.sel = []; refreshOverlay('picker'); renderPickerList(); },
@@ -8013,9 +8024,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000040';
-var APP_VERSION = '2.10.3';
-var APP_TIME = '2026-12-28 23:10';
+var APP_BUILD = '30000000000041';
+var APP_VERSION = '2.10.4';
+var APP_TIME = '2026-12-29 14:27';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
