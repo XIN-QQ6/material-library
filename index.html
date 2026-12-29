@@ -52,6 +52,7 @@ a{color:var(--primary)}
 .btn.sm{padding:5px 12px;font-size:.85rem}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .icon-btn{border:none;background:var(--surface2);width:40px;height:40px;border-radius:50%;cursor:pointer;font-size:1.1rem;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.lftg{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));grid-auto-flow:row dense;gap:10px}.lft{display:flex;gap:10px;align-items:center;min-width:0;padding:8px;border:1.5px solid var(--line);border-radius:16px;background:var(--surface);color:var(--text);font:inherit;text-align:left;cursor:pointer}.lft.on{border-color:var(--primary)}.lfti{width:46px;height:46px;border-radius:11px;background:var(--surface2);overflow:hidden;display:flex;align-items:center;justify-content:center;flex:none;color:var(--primary)}.lfti img{width:100%;height:100%;object-fit:cover}.lftn{min-width:0;flex:1}.lftn .nm{font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.lftg.wide{grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));align-items:start}.lftb{border:1.5px solid var(--line);border-radius:16px;background:var(--surface);min-width:0}.lftb.on{border-color:var(--primary)}.lftb>.lft{width:100%;border:0;background:none}.lftl{padding:0 12px 12px}.lftl .lfto{border-top:1px solid var(--line)}.lftd{flex:none;min-width:40px;color:var(--muted)}.lftar{flex:none;color:var(--muted);display:flex}.txday{margin-bottom:14px}.txdh{display:flex;gap:10px;align-items:center;width:100%;min-height:40px;padding:4px 2px;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}.lftq>*{white-space:nowrap;display:inline-block}.txday .lft .nm{font-size:.94rem}.txday .lftq b{font-size:.98rem}@media(min-width:700px){.txday .lftg{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}}.txv{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lftq{display:block;font-size:.85rem;margin-top:2px}.lftq b{font-size:1.05rem}.lftm{grid-column:1/-1;border:1.5px solid var(--primary);border-radius:16px;background:var(--surface);padding:12px 14px}.lftm2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 28px;align-items:start}.lftt{width:100%;border-collapse:collapse;font-size:.92rem}.lftt td,.lftt th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:left}.lftt th{font-size:.8rem;font-weight:400;color:var(--muted)}.lftt .num{text-align:right;white-space:nowrap}.lftc{display:flex;gap:8px;align-items:center}.lftc img{width:36px;height:36px;border-radius:8px;object-fit:cover;flex:none}.lfto{display:flex;gap:10px;align-items:flex-start;padding:7px 0;font-size:.92rem}.lfto>span:last-child{flex:none}.lfto .badge{flex:none;margin-top:2px}
 .chip{display:inline-flex;align-items:center;gap:4px;padding:4px 12px;border-radius:999px;background:var(--surface2);border:1px solid transparent;font-size:.85rem;cursor:pointer;white-space:nowrap}
 .chip.on{background:var(--primary);color:var(--primary-ink)}
 .badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.72rem;background:var(--surface2);color:var(--muted)}
@@ -3339,7 +3340,7 @@ function leftRows() {
     batchesOf(head).slice().reverse().forEach(function (p) {
       var gs = jsonArr(p.groups), rows = PMBY[p.id] || [], t = projDesignT(p), map = jsonObj(p.produced), m = p.producedMaterialId ? matById(p.producedMaterialId) : null;
       var mat = p.asMaterial && !map.legacy && m && !m.deletedAt, off = p.status === '已取消' && !mat, k0 = {}, loose = { gift: 0, sold: 0 };
-      var l = gs.length ? gs.map(function (g) { return { k: g.id, name: grpLabel(t, g), made: off ? 0 : savedMade(p, g, rows), gift: 0, sold: 0 }; }) : [{ k: '_', name: '', made: p.status === '已完成' ? Number(p.qty) || 0 : 0, gift: 0, sold: 0 }];
+      var l = gs.length ? gs.map(function (g) { return { k: g.id, ph: (photosOf(cwOf(p, g))[0] || ''), name: grpLabel(t, g), made: off ? 0 : savedMade(p, g, rows), gift: 0, sold: 0 }; }) : [{ k: '_', name: '', made: p.status === '已完成' ? Number(p.qty) || 0 : 0, gift: 0, sold: 0 }];
       l.forEach(function (x) { k0[x.k] = x; });
       [['gift', GBY], ['sold', SBY]].forEach(function (z) { (z[1][p.id] || []).forEach(function (x) { var q = Number(x.qty) || 0; if (k0[x.groupId]) k0[x.groupId][z[0]] += q; else loose[z[0]] += q; }); });
       ['gift', 'sold'].forEach(function (z) {   // 沒指定配色的：從前面還有剩的扣，和後台一樣
@@ -3351,6 +3352,7 @@ function leftRows() {
         if (!x.made && !x.gift && !x.sold) return;
         var r = by[x.name]; if (!r) { r = by[x.name] = { name: x.name, made: 0, gift: 0, sold: 0, free: 0, exp: 0, over: 0, vs: {} }; ls.push(r); }
         var d = x.made - x.gift - x.sold, v = mat && map[x.k] ? varById(map[x.k].v) : null;
+        if (x.ph) r.ph = x.ph;   // 配色自己的照片，用最新一批的
         r.made += x.made; r.gift += x.gift; r.sold += x.sold;
         if (v && !v.deletedAt) { r.vs[v.id] = Number(v.quantity) || 0; r.exp += Math.max(0, d); r.over += Math.max(0, -d); } else r.free += d;
       });
@@ -3371,24 +3373,39 @@ function leftRows() {
   out.forEach(function (x) { ['made', 'gift', 'sold', 'used', 'over', 'left'].forEach(function (k) { x[k] = r4(x.ls.reduce(function (s, r) { return s + r[k]; }, 0)); }); });
   return out.sort(function (a, b) { return (b.over > 0) - (a.over > 0) || a.name.localeCompare(b.name, 'zh-Hant'); });
 }
-function leftText(r) {   // 做好 6・送出 2・賣出 1
-  return ['做好 ' + fmt(r.made), r.gift ? '送出 ' + fmt(r.gift) : '', r.sold ? '賣出 ' + fmt(r.sold) : '', r.used > 0 ? '用掉 ' + fmt(r.used) : r.used < 0 ? '另外加回 ' + fmt(-r.used) : ''].filter(Boolean).join('・');
-}
 function leftHtml() {
   var all = leftRows(), has = all.filter(function (x) { return x.left > 0; }), none = all.filter(function (x) { return !(x.left > 0); }), bad = all.filter(function (x) { return x.over > 0; }), tab = S.leftTab || 'has';
   if (tab === 'bad' && !bad.length) tab = 'has';
   var l = { has: has, none: none, bad: bad }[tab], sum = r4(all.reduce(function (s, x) { return s + x.left; }, 0));
   var chip = function (k, t, n) { return '<span class="chip' + (tab === k ? ' on' : '') + '" data-act="leftTab" data-v="' + k + '">' + t + ' ' + n + '</span>'; };
   return (all.length ? '<div class="row wrap" style="margin-bottom:12px">' + chip('has', '還有剩', has.length) + chip('none', '已經沒有', none.length) + (bad.length ? chip('bad', '要檢查', bad.length) : '') + '<span class="grow"></span><span class="small">一共剩 <b>' + fmt(sum) + '</b> 件</span></div>' : '') +
-    (l.length ? '<div class="card list">' + l.map(function (x) {
-      var one = x.ls.length === 1, r0 = x.ls[0], ph = x.p ? batchCover(x.p) : photosOf(x.m)[0];
-      return '<div class="li lft" data-act="' + (x.p ? 'openProject' : 'openMat') + '" data-id="' + (x.p || x.m).id + '"><div class="mini">' + (ph ? img(ph, 120) : ic('frame')) + '</div><div class="grow"><div><b>' + esc(x.name) + '</b>' + (one && r0.name ? ' <span class="muted">· ' + esc(r0.name) + '</span>' : '') + '</div>' +
-        (x.p ? '<div class="tiny muted">' + leftText(x) + '</div>' : '') +
-        (one ? '' : x.ls.map(function (r) { return '<div class="small" style="display:flex;gap:8px;margin-top:4px"><span class="grow">' + esc(r.name || '沒有配色名稱') + (x.p ? '<span class="tiny muted" style="display:block">' + leftText(r) + '</span>' : '') + '</span><span style="flex:none">' + (r.left > 0 ? '剩 ' + fmt(r.left) : '<span class="muted">沒有了</span>') + '</span></div>'; }).join('')) +
-        (x.over > 0 ? '<div class="tiny" style="color:var(--danger);margin-top:4px">送出和賣出比做好的多 ' + fmt(x.over) + ' 件，可能是「＋1 件」還沒按。點進去看看。</div>' : '') +
-        (x.note ? '<div class="tiny muted" style="margin-top:4px">' + x.note + '</div>' : '') + '</div>' +
-        '<div style="text-align:right;flex:none"><div class="tiny muted">剩</div><b style="font-size:1.15rem">' + fmt(x.left) + '</b> <span class="small">件</span></div></div>';
+    (l.length ? '<div class="lftg">' + l.map(function (x) {
+      var id = x.p && x.p.series || (x.p || x.m).id, on = S.lftOpen === id, ph = x.p ? batchCover(x.p) || (x.ls.filter(function (r) { return r.ph; })[0] || {}).ph : photosOf(x.m)[0];
+      return '<button class="lft' + (on ? ' on' : '') + '" aria-expanded="' + on + '" data-act="leftOpen" data-id="' + esc(id) + '"><span class="lfti">' + (ph ? img(ph, 120) : ic('frame')) + '</span><span class="lftn"><span class="nm">' + esc(x.name) + '</span>' +
+        '<span class="lftq"><span class="muted">剩</span> <b>' + fmt(x.left) + '</b> 件' + (x.over > 0 ? ' <span class="badge low">要檢查</span>' : '') + '</span></span></button>' + (on ? leftMore(x) : '');
     }).join('') + '</div>' : '<div class="card muted small">' + (!all.length ? '還沒有做好的作品。在專案按「＋1 件」後，就會出現在這裡。' : tab === 'has' ? '做好的都送出、賣掉或用掉了。' : '目前每件作品都還有剩。') + '</div>');
+}
+/* 展開後：每個配色的數量、送給誰和賣了幾件、打開專案 */
+function leftMore(x) {
+  var h = '<div class="row" style="margin-bottom:6px"><b class="grow">' + esc(x.name) + '</b><button class="btn sm primary" data-act="' + (x.p ? 'openProject' : 'openMat') + '" data-id="' + (x.p || x.m).id + '">' + (x.p ? '打開專案' : '打開材料') + '</button></div><div class="lftm2"><div>';
+  h += x.p ? '<table class="lftt"><thead><tr><th>配色</th><th class="num">做好</th><th class="num">送出</th><th class="num">賣出</th><th class="num">剩</th></tr></thead><tbody>' + x.ls.map(function (r) {
+    var u = r.used > 0 ? '用掉 ' + fmt(r.used) + ' 件' : r.used < 0 ? '另外加回 ' + fmt(-r.used) + ' 件' : '';
+    return '<tr><td><div class="lftc">' + (r.ph ? img(r.ph, 120) : '') + '<div>' + esc(r.name || '沒有分配色') + (u ? '<div class="tiny muted">' + u + '</div>' : '') + '</div></div></td><td class="num">' + fmt(r.made) + '</td><td class="num">' + fmt(r.gift) + '</td><td class="num">' + fmt(r.sold) + '</td><td class="num"><b>' + fmt(r.left) + '</b></td></tr>';
+  }).join('') + '</tbody></table>' : x.ls.map(function (r) { return '<div class="small row"><span class="grow">' + esc(r.name || '沒有分配色') + '</span><span>剩 ' + fmt(r.left) + ' 件</span></div>'; }).join('');
+  if (x.over > 0) h += '<p class="small" style="color:var(--danger);margin:10px 0 0">送出和賣出比做好的多 ' + fmt(x.over) + ' 件，可能是「＋1 件」還沒按。打開專案檢查已做件數。</p>';
+  if (x.note) h += '<p class="tiny muted" style="margin:10px 0 0">' + x.note + '</p>';
+  if (x.p) {
+    var outs = []; batchesOf(x.p).forEach(function (p) {
+      var gs = jsonArr(p.groups), t = projDesignT(p), cw = function (g) { var c = gs.length > 1 && gs.filter(function (y) { return y.id === g.groupId; })[0]; return c ? grpLabel(t, c) : ''; };
+      (GBY[p.id] || []).forEach(function (g) { outs.push({ t: '送人', g: g, d: [g.to ? '送給' + g.to : '沒填送給誰', g.occasion, cw(g), g.note] }); });
+      (SBY[p.id] || []).forEach(function (g) { outs.push({ t: '賣出', g: g, d: [cw(g), g.note] }); });
+    });
+    outs.sort(function (a, b) { return a.g.date === b.g.date ? (a.g.createdAt < b.g.createdAt ? 1 : -1) : a.g.date < b.g.date ? 1 : -1; });
+    h += '</div><div>' + (outs.length ? '<div class="small muted" style="margin:9px 0 4px">送人和賣出</div>' + outs.slice(0, 20).map(function (o) {
+      return '<div class="lfto"><span class="badge">' + o.t + '</span><span class="grow">' + esc(o.d.filter(Boolean).join('・')) + '<span class="tiny muted" style="display:block">' + esc(o.g.date) + '</span></span><span>' + fmt(o.g.qty) + ' 件</span></div>';
+    }).join('') + (outs.length > 20 ? '<p class="tiny muted" style="margin:6px 0 0">還有 ' + (outs.length - 20) + ' 筆，打開專案可以看全部。</p>' : '') : '<p class="small muted" style="margin:12px 0 0">還沒有送人或賣出。</p>');
+  }
+  return '<div class="lftm">' + h + '</div></div></div>';
 }
 /* 沒有扣材料庫的送禮、販售（專案沒放進材料庫，或那時候還沒放）：照原本的日期放進「作品」的紀錄裡。已經有庫存紀錄的不重複 */
 function workOuts(items, complete) {
@@ -3404,7 +3421,7 @@ function workOuts(items, complete) {
       if ((byM[p.producedMaterialId] || []).some(function (x) { return x - at > -2000 && x - at < 20000; })) return;   // 同一個動作扣過庫存
       if (!complete && m && g.createdAt >= m.createdAt && g.createdAt < oldest) return;   // 可能有更早的紀錄還沒載入，先不放，免得重複
       var gr = jsonArr(p.groups), c = gr.filter(function (x) { return x.id === g.groupId; })[0] || (gr.length === 1 ? gr[0] : null);
-      out.push({ out: z[0], date: g.date, createdAt: g.createdAt, qty: Number(g.qty) || 0, name: p.name, title: projTitle(p), pid: p.id, cw: c ? grpLabel(projDesignT(p), c) : '', d: [z[0] === '賣出' ? '賣出 ' + fmt(g.qty) + ' 件' : (g.to ? '送給' + g.to : '送人') + ' ' + fmt(g.qty) + ' 件', g.occasion, g.note].filter(Boolean).join('・') });
+      out.push({ out: z[0], date: g.date, createdAt: g.createdAt, qty: Number(g.qty) || 0, name: p.name, title: projTitle(p), pid: p.id, cw: c ? grpLabel(projDesignT(p), c) : '', to: String(g.to || '').trim(), more: [g.occasion, g.note] });
     });
   });
   return out.sort(function (a, b) { return a.date === b.date ? (a.createdAt < b.createdAt ? 1 : -1) : a.date < b.date ? 1 : -1; });
@@ -3423,13 +3440,102 @@ function workTabs() {
   return '<div class="tabs wktabs">' + b('left', '剩餘', !log) + b('log', '紀錄', log) + '</div>' +
     (log ? '<div class="row wrap" style="margin-bottom:12px">' + [''].concat(WORK_TYPES).map(function (t) { return '<span class="chip' + ((S.workType || '') === t ? ' on' : '') + '" data-act="workType" data-v="' + t + '">' + (t || '全部') + '</span>'; }).join('') + '</div>' : '');
 }
-function outRow(t) {
-  return '<div class="li" data-act="openProject" data-id="' + t.pid + '"><div class="grow"><div><span class="badge">' + t.out + '</span> <b>' + esc(t.name) + '</b>' + (t.cw ? ' <span class="muted">· ' + esc(t.cw) + '</span>' : '') + '</div>' +
-    '<div class="small txsrc">來源：作品專案「' + esc(t.title) + '」</div><div class="tiny muted">' + esc(t.date) + ' · ' + esc(t.d) + '</div></div>' +
-    '<div style="text-align:right"><div class="delta-n">-' + fmt(t.qty) + ' 件</div><div class="tiny muted">記在專案</div></div></div>';
+/* 「紀錄」：同一件作品（每一批合在一起）收成一張卡片，點一下看每一筆 */
+function workGroups(items) {
+  var byM = {}, byP = {}, by = {}, out = [];
+  batchHeads(activeProjects()).forEach(function (h) { batchesOf(h).forEach(function (p) { byP[p.id] = h; if (p.producedMaterialId) byM[p.producedMaterialId] = h; }); });
+  items.forEach(function (t) {
+    var p = t.out ? byP[t.pid] : byM[t.materialId], k = p ? p.series || p.id : 'm:' + t.materialId, g = by[k];
+    if (!g) { g = by[k] = { k: k, p: p, m: p ? null : matById(t.materialId), name: p ? p.name : t.materialName, l: [], last: '' }; out.push(g); }
+    g.l.push(t); if (t.date > g.last) g.last = t.date;
+  });
+  return out;
+}
+function workLine(t) {   // { a 做了什麼, b 小字, n 加減幾件 }
+  if (t.out) return { a: t.out === '賣出' ? '賣出' : t.to ? '送給' + t.to : '送人', b: [t.cw].concat(t.more), n: -t.qty };
+  var s = txSource(t), ty = workType(t), r = { a: '', b: [t.variantName], n: Number(t.delta) }, m;
+  if (ty === '送人') { m = s.d.split('・'); r.a = m[0].replace(/ \S+ 件$/, ''); r.b = r.b.concat(m.slice(1)); }
+  else if ((m = /^(做好|少了|加回|減少) \S+ 件(?:（([\s\S]*)）)?$/.exec(s.d))) { r.a = ty === '賣出' ? '賣出' : m[1] === '少了' ? '減少' : m[1]; r.b.push((m[2] || '').replace(ty === '賣出' ? /^賣掉，?/ : /^$/, '')); }
+  else if (/^(作品使用|包裝使用)：/.test(t.reason || '')) { r.a = '用在' + s.s; r.b.push(s.d); }
+  else { r.a = s.s || t.type; r.b.push(s.d); }
+  r.b.push(t.note, '結餘 ' + fmt(t.qtyAfter));
+  return r;
+}
+function logCards(groups, line) {
+  return '<div class="lftg wide">' + groups.map(function (g) {
+    var on = !!(S.workOpen && S.workOpen[g.k]), ph = g.p ? batchCover(g.p) : g.ph || photosOf(g.m)[0];
+    return '<div class="lftb' + (on ? ' on' : '') + '"><button class="lft" aria-expanded="' + on + '" data-act="workOpen" data-id="' + esc(g.k) + '"><span class="lfti">' + (ph ? img(ph, 120) : ic(line === matLine ? 'yarn' : 'frame')) + '</span><span class="lftn"><span class="nm">' + esc(g.name) + '</span>' +
+      '<span class="lftq muted">' + g.l.length + ' 筆・最近 ' + esc(shortDay(g.last)) + '</span></span><span class="lftar">' + ic(on ? 'up' : 'down') + '</span></button>' +
+      (on ? '<div class="lftl">' + g.l.map(function (t) {
+        var x = line(t); return '<div class="lfto"><span class="lftd">' + esc(shortDay(t.date)) + '</span><span class="grow">' + esc(x.a) + '<span class="tiny muted" style="display:block">' + esc(x.b.filter(Boolean).join('・')) + '</span></span><b class="' + (x.n > 0 ? 'delta-p' : x.n < 0 ? 'delta-n' : 'muted') + '">' + (x.n > 0 ? '+' : x.n < 0 ? '−' : '') + fmt(Math.abs(x.n)) + (x.u ? ' ' + esc(x.u) : '') + '</b></div>';
+      }).join('') + (g.p || g.m && !g.m.deletedAt ? '<div style="text-align:right;margin-top:8px"><button class="btn sm primary" data-act="' + (g.p ? 'openProject' : 'openMat') + '" data-id="' + (g.p || g.m).id + '">' + (g.p ? '打開專案' : '打開材料') + '</button></div>' : '') + '</div>' : '') + '</div>';
+  }).join('') + '</div>';
+}
+function shortDay(d) { var m = /^(\d{4})-0?(\d+)-0?(\d+)/.exec(d || ''); return !m ? d || '' : (m[1] === localDay().slice(0, 4) ? '' : m[1] + '/') + m[2] + '/' + m[3]; }
+/* 重畫後把游標放回剛剛點的卡片，畫面不跳 */
+function cardFocus(sel, attr, k, y) {
+  var b = Array.prototype.filter.call(document.querySelectorAll(sel), function (x) { return x.getAttribute(attr) === k; })[0]; if (!b) return;
+  if (y !== undefined) window.scrollBy(0, b.getBoundingClientRect().top - y);
+  b.focus({ preventScroll: true });
+}
+/* 「材料」：依日期（同一天收在一起、小格並排）或依材料（一種材料一張卡片） */
+function matTabs() {
+  var b = function (v, t, on) { return '<button class="' + (on ? 'on' : '') + '" data-act="matView" data-v="' + v + '">' + t + '</button>'; };
+  return '<div class="tabs wktabs">' + b('', '依日期', S.matView !== 'mat') + b('mat', '依材料', S.matView === 'mat') + '</div>';
+}
+function txPhoto(t) { return photosOf(varById(t.variantId))[0] || photosOf(matById(t.materialId))[0] || ''; }
+function txQty(t) { var d = Number(t.delta); return '<b class="' + (d >= 0 ? 'delta-p' : 'delta-n') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + fmt(Math.abs(d)) + ' ' + esc(t.unit) + '</b>'; }
+function txDays(list) {   // 照日期分組，新的在前；同一天照登記的先後
+  var by = {}, out = [];
+  list.forEach(function (t) { var g = by[t.date]; if (!g) { g = by[t.date] = { d: t.date, l: [] }; out.push(g); } g.l.push(t); });
+  return out.sort(function (a, b) { return a.d < b.d ? 1 : -1; });
+}
+function dayName(d) { var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? shortDay(d) + '（' + '日一二三四五六'[new Date(+m[1], m[2] - 1, +m[3]).getDay()] + '）' : d || '沒有日期'; }
+function matDayHtml(items) {
+  return txDays(items).map(function (g, i) {
+    var o = S.dayOpen && S.dayOpen[g.d], on = o === undefined ? i < 3 : o;   // 平常打開最近三天
+    return '<div class="txday"><button class="txdh" aria-expanded="' + on + '" data-act="dayOpen" data-d="' + esc(g.d) + '" data-on="' + (on ? 1 : '') + '"><b>' + esc(dayName(g.d)) + '</b><span class="small muted grow">' + g.l.length + ' 筆</span><span class="lftar">' + ic(on ? 'up' : 'down') + '</span></button>' +
+      (on ? '<div class="lftg">' + g.l.map(function (t) {
+        var op = S.txOpen === t.id, ph = txPhoto(t);
+        return '<button class="lft' + (op ? ' on' : '') + '" aria-expanded="' + op + '" data-act="txOpen" data-id="' + esc(t.id) + '"><span class="lfti">' + (ph ? img(ph, 120) : ic('yarn')) + '</span><span class="lftn"><span class="nm">' + esc(t.materialName) + '</span>' + (t.variantName ? '<span class="tiny muted txv">' + esc(t.variantName) + '</span>' : '') +
+          '<span class="lftq">' + txQty(t) + ' <span class="tiny muted">剩 ' + fmt(t.qtyAfter) + '</span></span></span></button>' + (op ? txMoreHtml(t) : '');
+      }).join('') + '</div>' : '') + '</div>';
+  }).join('');
+}
+function txMoreHtml(t) {
+  var s = txSource(t), m = matById(t.materialId);
+  return '<div class="lftm small"><div class="row"><span class="grow"><b>' + esc(t.materialName) + '</b>' + (t.variantName ? '<span class="muted">・' + esc(t.variantName) + '</span>' : '') + '</span>' + (m && !m.deletedAt ? '<button class="btn sm primary" data-act="openMat" data-id="' + esc(m.id) + '">打開材料</button>' : '') + '</div>' +
+    '<div style="line-height:1.7;margin-top:4px">' + (s.s ? '來源：' + esc(s.s) + '<br>' : '') + '<span class="muted">' + esc([t.type, s.d, t.note].filter(Boolean).join('・')) + '</span><br>' + txQty(t) + '，結餘 ' + fmt(t.qtyAfter) + ' ' + esc(t.unit) + '</div></div>';
+}
+function matGroups(items) {
+  var by = {}, out = [];
+  items.forEach(function (t) {
+    var g = by[t.materialId], m;
+    if (!g) { m = matById(t.materialId); g = by[t.materialId] = { k: 'm:' + t.materialId, m: m, name: m ? m.name : t.materialName, ph: photosOf(m)[0] || '', l: [], last: '' }; out.push(g); }
+    g.ph = g.ph || txPhoto(t); g.l.push(t); if (t.date > g.last) g.last = t.date;
+  });
+  return out;
+}
+function matLine(t) { var s = txSource(t); return { a: s.s || t.type, b: [t.variantName, s.d, t.note, '結餘 ' + fmt(t.qtyAfter)], n: Number(t.delta), u: t.unit }; }
+/* 紀錄很多時一次只拿一部分：說清楚現在算到哪裡，可以一次載入全部 */
+function txPartHtml() {
+  var a = TXC.all; if (!a || !(a.items.length < a.total)) return '';
+  return '<div class="card small row wrap" style="gap:8px;margin:0 0 12px"><span class="grow">現在只算最近 ' + fmt(a.items.length) + ' 筆，全部有 ' + fmt(a.total) + ' 筆。更早的還沒有算進來。</span><button class="btn sm primary" data-act="txAll">載入全部</button></div>';
+}
+async function txAll() {
+  loading(true);
+  try {
+    for (var i = 0; i < 60; i++) {
+      var a = TXC.all; if (!a || a.items.length >= a.total) break;
+      var r = await call('listTransactions', { offset: a.items.length, limit: 500 }), have = {};
+      if (!r.items.length) break;
+      a.items.forEach(function (x) { have[x.id] = 1; }); a.items = a.items.concat(r.items.filter(function (x) { return !have[x.id]; })); a.total = r.total;
+    }
+    txFromCache(); render(); txNeedHouse(TXC.all.items, render);
+  } catch (e) { txFromCache(); render(); toast(errMsg(e), true); }
+  finally { loading(false); }
 }
 function txRow(t) {
-  if (t.out) return outRow(t);
   var src = txSource(t);
   var d = Number(t.delta);
   var bt = /^(作品)?做好 /.test(t.reason || '') ? '做好' : txGift(t) ? '送人' : txSold(t) ? '賣出' : /^(少了|作品數量減少) /.test(t.reason || '') ? '減少' : /^加回 /.test(t.reason || '') ? '加回' : t.type;   // 作品的紀錄：用好懂的字
@@ -3444,28 +3550,28 @@ function renderTxHelp() {
   var row = function (a, b, c) { return '<tr><td>' + a + '</td><td>' + b + '</td><td style="text-align:center"><b class="' + (c === '＋' ? 'delta-p' : 'delta-n') + '">' + c + '</b></td></tr>'; };
   var sec = function (k, t) { k = 'txh:' + k; var on = S.hlOpen && S.hlOpen[k] !== undefined ? S.hlOpen[k] : k === (S.tx.view === 'work' ? 'txh:work' : 'txh:src'); return '<details class="hlog section" data-hl="' + k + '"' + (on ? ' open' : '') + '><summary><h2>' + t + '<span class="grow"></span><span class="hlar">' + ic('down') + '</span></h2></summary><div class="card">'; };
   return head(ic('info') + ' 庫存紀錄怎麼看') +
-    '<div class="card small" style="line-height:1.7"><b class="delta-p">＋</b> 庫存變多　<b class="delta-n">−</b> 庫存變少<br><span class="muted">右邊的「結餘」是這筆之後還剩多少。</span></div>' +
+    '<div class="card small" style="line-height:1.7"><b class="delta-p">＋</b> 庫存變多　<b class="delta-n">−</b> 庫存變少<br><span class="muted">「剩」和「結餘」是這筆之後還有多少。</span></div>' +
     sec('src', '「來源」是從哪裡加減的') + '<table class="helptab"><tr><th>來源寫的</th><th>意思</th></tr>' +
       [['小屋作品「…」', '在小屋扣材料或退回'], ['作品專案「…」', '在材料庫的專案按「＋1 件」、「－1」或改用量'], ['手動補貨、手動登記使用、手動登記報廢、手動盤點', '在材料上按按鈕登記'], ['編輯材料、手動改數量', '直接改了數量'], ['按了「復原」', '取消剛剛那一步']].map(function (x) { return '<tr><td><b>' + x[0] + '</b></td><td>' + x[1] + '</td></tr>'; }).join('') + '</table>' +
       '<p class="tiny muted" style="margin:8px 0 0">比較早的紀錄當時沒有記下配色、件數或原因，所以只會寫專案；能確定是小屋哪件作品的才會補上。</p></div></details>' +
-    sec('mat', '材料（毛線、配件…）') + '<table class="helptab"><tr><th>你做了什麼</th><th>紀錄寫的</th><th></th></tr>' +
+    sec('mat', '材料（毛線、配件…）') + '<p class="small" style="margin:0 0 8px">「依日期」把同一天的收在一起，點一格看來源。「依材料」把同一種材料收成一張卡片，點開看每一次用去哪裡。</p><table class="helptab"><tr><th>你做了什麼</th><th>紀錄寫的</th><th></th></tr>' +
       row('補貨買進來', '購買補貨', '＋') + row('作品按「＋1 件」', '作品專案使用', '−') + row('按「−1」（按錯了）', '用量減少，加回庫存', '＋') +
       row('按「作廢」', '報廢：作廢 1 件', '−') + row('手動用掉', '手動使用', '−') + row('盤點', '盤點調整', '＋／−') + '</table></div></details>' +
-    sec('work', '作品') + '<p class="small" style="margin:0 0 8px">「剩餘」會算每件作品做好、送出、賣出和還剩幾件，全部專案都算。「用掉」是用在別的作品，或手動扣掉的。</p><p class="small" style="margin:0 0 8px">「紀錄」可以只看做好、送人、賣出或其他。寫著「記在專案」的，是沒有放進材料庫的作品，只記送出和賣出。勾了「做好的作品可以當作材料」的專案，做好時也會有紀錄和結餘。</p><table class="helptab"><tr><th>你做了什麼</th><th>紀錄寫的</th><th></th></tr>' +
-      row('按「＋1 件」', '做好', '＋') + row('按「新增送禮」', '送人，會寫送給誰', '−') + row('按「新增販售」', '賣出', '−') + row('按「−1」', '減少', '−') + row('刪掉送禮或販售紀錄', '加回', '＋') + row('用在別的作品', '作品專案使用', '−') + '</table></div></details>';
+    sec('work', '作品') + '<p class="small" style="margin:0 0 8px">「剩餘」會列出每件作品還剩幾件，全部專案都算。點一下會展開，看得到每個配色做好、送出、賣出幾件，還有送給誰。「用掉」是用在別的作品，或手動扣掉的。</p><p class="small" style="margin:0 0 8px">「紀錄」把同一件作品收成一張卡片，點一下看每一次的增減。上面可以只看做好、送人、賣出或其他。勾了「做好的作品可以當作材料」的專案，做好時也會有紀錄和結餘；沒勾的只有送人和賣出。</p><table class="helptab"><tr><th>你做了什麼</th><th>紀錄寫的</th><th></th></tr>' +
+      row('按「＋1 件」', '做好', '＋') + row('按「新增送禮」', '送人，會寫送給誰', '−') + row('按「新增販售」', '賣出', '−') + row('按「−1」', '減少', '−') + row('刪掉送禮或販售紀錄', '加回', '＋') + row('用在別的作品', '用在作品專案「…」', '−') + '</table></div></details>';
 }
 function renderLogs() {
-  var tx = S.tx, work = tx.view === 'work';
+  var tx = S.tx, work = tx.view === 'work', part = work || S.matView === 'mat';
   return '<div class="topbar"><h1>庫存紀錄</h1><span class="grow"></span><button class="icon-btn" data-act="txHelp" aria-label="說明">' + ic('info') + '</button></div>' +
     // 材料（毛線、配件…）和做好的作品分開看
     '<div class="seg" style="margin-bottom:10px"><button class="' + (work ? '' : 'on') + '" data-act="txView" data-v="">材料</button><button class="' + (work ? 'on' : '') + '" data-act="txView" data-v="work">作品</button></div>' +
     (work ? workTabs()
-      : '<div class="row wrap" style="margin-bottom:12px">' + [''].concat(TX_TYPES).map(function (t) {
+      : matTabs() + '<div class="row wrap" style="margin-bottom:12px">' + [''].concat(TX_TYPES).map(function (t) {
       return '<span class="chip' + (tx.type === t ? ' on' : '') + '" data-act="txType" data-t="' + esc(t) + '">' + (t || '全部') + '</span>';
     }).join('') + '</div>') +
     (work && S.workView !== 'log' ? leftHtml() : tx.loading && !tx.items.length ? '<div class="card muted">載入中…</div>' :
-      tx.items.length ? '<div class="card list">' + tx.items.map(txRow).join('') + '</div>' +
-        (tx.items.length < tx.total || tx.partial ? '<div style="text-align:center;margin:12px"><button class="btn" data-act="txMore">載入更多</button></div>' : '')
+      tx.items.length ? (part ? txPartHtml() : '') + (work ? logCards(workGroups(tx.items), workLine) : S.matView === 'mat' ? logCards(matGroups(tx.items), matLine) : matDayHtml(tx.items)) +
+        (!part && (tx.items.length < tx.total || tx.partial) ? '<div style="text-align:center;margin:12px"><button class="btn" data-act="txMore">載入更多</button></div>' : '')
       : '<div class="card empty"><div class="big">' + ic('clipboard', 'bigico') + '</div>' + (work ? (S.workType ? '沒有「' + S.workType + '」的紀錄' : '還沒有作品的紀錄') : '還沒有庫存紀錄') + '</div>') +
     ''
 }
@@ -3485,7 +3591,12 @@ function txFromCache() {
   var list = a.items.filter(function (t) { return !!wk[t.materialId] === work && (!tx.type || work || t.type === tx.type); });
   var complete = a.items.length >= a.total;   // 全部紀錄都在手機裡，篩選結果一定完整
   if (work) list = workMerge(list, a.items, complete).filter(function (t) { return !S.workType || workType(t) === S.workType; });
-  tx.items = list.slice(0, Math.max(100, tx.shown || 100)); tx.total = list.length; tx.partial = !complete;
+  var end = list.length;
+  if (!work && S.matView !== 'mat') {   // 依日期：一次顯示一百筆左右，同一天的一定放在一起
+    list = [].concat.apply([], txDays(list).map(function (g) { return g.l; })); end = Math.min(end, Math.max(100, tx.shown || 100));
+    while (end < list.length && list[end].date === list[end - 1].date) end++;
+  }
+  tx.items = list.slice(0, end); tx.total = list.length; tx.partial = !complete;
   return true;
 }
 function loadTx(reset) {
@@ -5893,13 +6004,19 @@ var ACT = {
     });
   },
   txType: function (el) { S.tx.type = el.getAttribute('data-t'); loadTx(true); render(); },
+  matView: function (el) { S.matView = el.getAttribute('data-v'); loadTx(true); render(); },
+  txAll: function () { txAll(); },
+  dayOpen: function (el) { var d = el.getAttribute('data-d'); S.dayOpen = S.dayOpen || {}; S.dayOpen[d] = !el.getAttribute('data-on'); render(); cardFocus('.txdh', 'data-d', d); },
+  txOpen: function (el) { var k = el.getAttribute('data-id'), y = el.getBoundingClientRect().top; S.txOpen = S.txOpen === k ? '' : k; render(); cardFocus('.lft', 'data-id', k, y); },
+  workOpen: function (el) { var k = el.getAttribute('data-id'); S.workOpen = S.workOpen || {}; S.workOpen[k] = !S.workOpen[k]; render(); cardFocus('.lft', 'data-id', k); },
+  leftOpen: function (el) { var k = el.getAttribute('data-id'); S.lftOpen = S.lftOpen === k ? '' : k; var y = el.getBoundingClientRect().top; render(); cardFocus('.lft', 'data-id', k, y); },
   leftTab: function (el) { S.leftTab = el.getAttribute('data-v'); render(); },
   workView: function (el) { S.workView = el.getAttribute('data-v'); loadTx(true); render(); },
   workType: function (el) { S.workType = el.getAttribute('data-v'); S.tx.shown = 100; txFromCache(); render(); },
   txHelp: function () { openOverlay('txhelp', renderTxHelp); },
   txView: function (el) { S.tx.view = el.getAttribute('data-v'); S.tx.type = ''; loadTx(true); render(); },
   txMore: function () {
-    var tx = S.tx; tx.shown = (tx.shown || 100) + 100; txFromCache();
+    var tx = S.tx; tx.shown = Math.max(tx.shown || 100, tx.items.length) + 100; txFromCache();
     if (tx.items.length < (tx.shown) && TXC.all && TXC.all.items.length < TXC.all.total) return txMoreServer();
     render();
   },
@@ -7822,7 +7939,7 @@ var HELP = {
     ['fast', '一次改很多顏色的數量', ['打開材料，按「快速填數量」。', '上方選「盤點」、「補貨」、「使用」或「報廢」。', '只填有變動的顏色，其他留著不動。', '按「全部儲存」。']],
     ['low', '快用完時提醒我', ['編輯材料，在「低庫存提醒門檻」填數字，例如 2。有很多顏色時，每個顏色各有一格「低庫存門檻」。', '數量小於或等於這個數字時，首頁就會提醒。']],
     ['shop', '用待購清單買材料', ['打開「待購清單」，輸入要買的東西，或按「從材料庫選擇」。', '有低庫存的材料時，可以按「加入所有低庫存」一次加進來。', '買回來後按那一項的「補貨」，填數量並確認，庫存會增加，那一項也會打勾。'], '', '打開待購清單', 'data-act="openShop"'],
-    ['logs', '查庫存為什麼變了', '到下方「庫存紀錄」，每次增加、減少都會寫「來源」，看得出是小屋的作品、材料庫的作品專案，還是自己手動改的。做好的作品在「作品」分頁，送人的會寫送給誰。綠色「＋」是變多，紅色「−」是變少，「結餘」是那次之後剩多少。', '', '看紀錄怎麼看', 'data-act="txHelp"']
+    ['logs', '查庫存為什麼變了', ['到下方「庫存紀錄」，同一天的會收在一起，點日期可以收起或打開。', '點一格會展開，看得到「來源」：是小屋的作品、材料庫的作品專案，還是自己手動改的。', '想查某一種線用去哪裡，按「依材料」，點那個材料的卡片。'], '綠色「＋」是變多，紅色「−」是變少，「剩」和「結餘」是那次之後還有多少。做好的作品在「作品」分頁。', '看紀錄怎麼看', 'data-act="txHelp"']
   ],
   proj: [
     ['new', '建立作品專案', ['到「作品專案」，按「新增專案」，填專案名稱。', '在「使用材料」按「新增部位」，選材料和顏色。', '填<b>每 1 件</b>的用量，再填這個配色要做幾件。', '有包裝的話按「加入包裝材料」。', '按「儲存」。'], '剛建立時不會扣庫存，已做件數增加時才會扣。', '新增專案', 'data-act="newProject"'],
@@ -7831,7 +7948,7 @@ var HELP = {
     ['again', '做完後，隔一段時間再做', ['打開已完成的專案，按「再做一批」。', '填這次每個配色要做幾件，按「開始第 2 批」。', '材料、配色和用量會帶過來，件數從 0 開始，做好才扣庫存。'], '專案清單還是只有一個作品。每一批的件數、日期、成本、販售和送禮分開記，打開專案，點「每一批的紀錄」就能看以前的。小屋以前的作品留在原本那一批，新的一批請在那件作品的「材料」按「做新的一批」。「複製」是做另一個不同的作品時用的。'],
     ['scrap', '做壞了', '在「配色與數量」按「作廢」，選原因。那一件的材料算用掉，不會加回庫存，已做件數不變。', '只是按錯「＋1 件」、材料還在的話，請按「－1」，不要按「作廢」。'],
     ['cost', '算成本、記販售', '打開專案往下看，有總成本和每件成本。編輯專案可以填人工時數、時薪和其他費用。賣掉按「新增販售」，會算出利潤和剩幾件。', '材料要有填單價，成本才會準。預設時薪在「設定」裡改。'],
-    ['left', '看現在還剩哪些成品', ['到下方「庫存紀錄」，按上面的「作品」。', '「剩餘」會列出每件作品、每個配色還剩幾件，還有做好、送出、賣出幾件。', '已經送完或賣完的，按「已經沒有」就看得到。', '想看每一次的增減，按「紀錄」，再選「做好」、「送人」或「賣出」。'], '以前記過的送禮和販售都會算進去。數量是照專案的已做件數算的，做好後要記得按「＋1 件」。出現「要檢查」時，代表有作品送出和賣出比做好的多，點進去檢查已做件數。', '去庫存紀錄', 'data-act="helpPage" data-page="logs"'],
+    ['left', '看現在還剩哪些成品', ['到下方「庫存紀錄」，按上面的「作品」。', '「剩餘」會列出每件作品還剩幾件。', '點一下作品會展開，看得到每個配色做好、送出、賣出幾件，還有送給誰。再點一下就收起來，按「打開專案」可以看整個專案。', '已經送完或賣完的，按「已經沒有」就看得到。', '想看每一次的增減，按「紀錄」。同一件作品收成一張卡片，點一下就會展開。上面可以只看「做好」、「送人」或「賣出」。'], '以前記過的送禮和販售都會算進去。數量是照專案的已做件數算的，做好後要記得按「＋1 件」。出現「要檢查」時，代表有作品送出和賣出比做好的多，點開後按「打開專案」檢查已做件數。', '去庫存紀錄', 'data-act="helpPage" data-page="logs"'],
     ['gift', '作品送人，庫存一起扣', ['打開專案，在「送禮紀錄」按「新增送禮」。', '填數量和送給誰。下面會寫現在有幾件、送出後剩幾件。', '按「加入」，剩下的件數就會變少。'], '到「庫存紀錄」的「作品」看得到還剩幾件，按「紀錄」看得到送給誰。數量不夠時會先問你。改了或刪掉送禮紀錄，庫存會跟著加回或補扣，不用自己改。專案沒有勾選「做好的作品可以當作材料」也可以記，一樣會算還剩幾件，只是材料庫裡不會有這件成品。'],
     ['asmat', '做好的小花用在別的作品', '編輯專案，勾選「做好的作品可以當作材料」，選要放到哪個分類。之後做好一件，材料庫就多一件，可以加進別的專案。賣掉或送人時會自動扣掉。'],
     ['cancel', '不做了，把材料退回庫存', ['編輯專案，把「專案狀態」改成「已取消」。', '按「儲存」，這個專案扣過的材料會全部加回庫存。'], '直接按「刪除」<b>不會</b>退回庫存。要退回，請先改成「已取消」再刪除。小屋扣過的作品，請先在小屋按「退回庫存」。刪除時如果小屋有連著的作品，會問要不要一起刪。做過好幾批的，只會刪掉正在看的那一批。']
@@ -8207,9 +8324,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000043';
-var APP_VERSION = '2.12.0';
-var APP_TIME = '2026-12-29 18:00';
+var APP_BUILD = '30000000000044';
+var APP_VERSION = '2.13.0';
+var APP_TIME = '2026-12-29 21:30';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
@@ -8301,7 +8418,7 @@ function placeSave() {
     var k = stack[i].key, d = PLACE_OV[k]; if (!d || d.ok && !d.ok(d.id())) break;
     ov.push({ k: k, id: d.id ? d.id() : '', y: stack[i].el.querySelector('.sheet').scrollTop, q: k === 'detail' ? S.dq : '', td: k === 'tdetail' ? S.td : null });
   }
-  try { sessionStorage.setItem('ml_place', JSON.stringify({ page: S.page, y: window.scrollY, q: S.q, f: S.f, sort: S.sort, pj: S.pj, tx: { type: S.tx.type, view: S.tx.view || '', shown: S.tx.shown || 100 }, ov: ov })); } catch (e) {}
+  try { sessionStorage.setItem('ml_place', JSON.stringify({ page: S.page, y: window.scrollY, q: S.q, f: S.f, sort: S.sort, pj: S.pj, tx: { type: S.tx.type, view: S.tx.view || '', wv: S.workView || '', mv: S.matView || '', shown: S.tx.shown || 100 }, ov: ov })); } catch (e) {}
 }
 window.addEventListener('pagehide', placeSave);
 document.addEventListener('visibilitychange', function () { if (document.hidden) placeSave(); });
@@ -8311,7 +8428,7 @@ function placeTake() {
   if (!/^(home|library|projects|logs|settings)$/.test(p.page)) return null;
   S.page = p.page; S.q = p.q || ''; if (SORTS[p.sort]) S.sort = p.sort;
   S.f = Object.assign(S.f, p.f); S.f.cats = (S.f.cats || []).filter(function (id) { return id === '_none' || catById(id); }); S.f.locs = (S.f.locs || []).filter(locById);
-  Object.assign(S.pj, p.pj); S.tx.type = p.tx.type; S.tx.view = p.tx.view;
+  Object.assign(S.pj, p.pj); S.tx.type = p.tx.type; S.tx.view = p.tx.view; S.workView = p.tx.wv || ''; S.matView = p.tx.mv || '';
   return p;
 }
 function placeOpen(p) {
