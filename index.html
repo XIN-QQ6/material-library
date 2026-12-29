@@ -3329,10 +3329,110 @@ function txNeedHouse(items, redraw) {
   HSRC.busy = true;
   call('houseList').then(function (r) { HSRC = { rows: r.list || [], upTo: last, busy: false }; redraw(); }).catch(function () { HSRC.busy = false; });
 }
+/* ===== 現在剩下的成品：用已做件數、送禮、販售算出來，不管專案有沒有放進材料庫；只看不改，不會動到庫存 =====
+   有放進材料庫的，以材料庫的數量為準（用在別的作品也算進去）。同一個作品的每一批、同名的配色合在一起。 */
+function leftRows() {
+  var own = {}, out = [];
+  activeProjects().forEach(function (p) { if (p.producedMaterialId) own[p.producedMaterialId] = 1; });
+  batchHeads(activeProjects()).forEach(function (head) {
+    var by = {}, ls = [], note = '';
+    batchesOf(head).slice().reverse().forEach(function (p) {
+      var gs = jsonArr(p.groups), rows = PMBY[p.id] || [], t = projDesignT(p), map = jsonObj(p.produced), m = p.producedMaterialId ? matById(p.producedMaterialId) : null;
+      var mat = p.asMaterial && !map.legacy && m && !m.deletedAt, off = p.status === '已取消' && !mat, k0 = {}, loose = { gift: 0, sold: 0 };
+      var l = gs.length ? gs.map(function (g) { return { k: g.id, name: grpLabel(t, g), made: off ? 0 : savedMade(p, g, rows), gift: 0, sold: 0 }; }) : [{ k: '_', name: '', made: p.status === '已完成' ? Number(p.qty) || 0 : 0, gift: 0, sold: 0 }];
+      l.forEach(function (x) { k0[x.k] = x; });
+      [['gift', GBY], ['sold', SBY]].forEach(function (z) { (z[1][p.id] || []).forEach(function (x) { var q = Number(x.qty) || 0; if (k0[x.groupId]) k0[x.groupId][z[0]] += q; else loose[z[0]] += q; }); });
+      ['gift', 'sold'].forEach(function (z) {   // 沒指定配色的：從前面還有剩的扣，和後台一樣
+        l.forEach(function (x) { var n = Math.min(loose[z], Math.max(0, x.made - x.gift - x.sold)); x[z] += n; loose[z] -= n; });
+        l[0][z] += loose[z];
+      });
+      if (map.legacy && m && !m.deletedAt) note = '以前整批放進材料庫的，那邊的數量要自己扣';
+      l.forEach(function (x) {
+        if (!x.made && !x.gift && !x.sold) return;
+        var r = by[x.name]; if (!r) { r = by[x.name] = { name: x.name, made: 0, gift: 0, sold: 0, free: 0, exp: 0, over: 0, vs: {} }; ls.push(r); }
+        var d = x.made - x.gift - x.sold, v = mat && map[x.k] ? varById(map[x.k].v) : null;
+        r.made += x.made; r.gift += x.gift; r.sold += x.sold;
+        if (v && !v.deletedAt) { r.vs[v.id] = Number(v.quantity) || 0; r.exp += Math.max(0, d); r.over += Math.max(0, -d); } else r.free += d;
+      });
+    });
+    if (!ls.length) return;
+    ls.forEach(function (r) {
+      var st = Object.keys(r.vs).reduce(function (s, k) { return s + r.vs[k]; }, 0);
+      r.over = r4(r.over + Math.max(0, -r.free)); r.left = r4(st + Math.max(0, r.free)); r.used = r4(r.exp - st);
+    });
+    out.push({ p: head, name: head.name, ls: ls, note: note });
+  });
+  // 專案已經刪掉、材料庫還有的成品
+  S.mats.forEach(function (m) {
+    if (m.deletedAt || own[m.id] || splitTags(m.tags).indexOf('自製') < 0) return;
+    var ls = S.vars.filter(function (v) { return v.materialId === m.id && !v.deletedAt && Number(v.quantity) > 0; }).map(function (v) { return { name: v.name || '', made: 0, gift: 0, sold: 0, used: 0, over: 0, left: r4(v.quantity) }; });
+    if (ls.length) out.push({ m: m, name: m.name, ls: ls, note: '沒有連到專案，數量是材料庫寫的' });
+  });
+  out.forEach(function (x) { ['made', 'gift', 'sold', 'used', 'over', 'left'].forEach(function (k) { x[k] = r4(x.ls.reduce(function (s, r) { return s + r[k]; }, 0)); }); });
+  return out.sort(function (a, b) { return (b.over > 0) - (a.over > 0) || a.name.localeCompare(b.name, 'zh-Hant'); });
+}
+function leftText(r) {   // 做好 6・送出 2・賣出 1
+  return ['做好 ' + fmt(r.made), r.gift ? '送出 ' + fmt(r.gift) : '', r.sold ? '賣出 ' + fmt(r.sold) : '', r.used > 0 ? '用掉 ' + fmt(r.used) : r.used < 0 ? '另外加回 ' + fmt(-r.used) : ''].filter(Boolean).join('・');
+}
+function leftHtml() {
+  var all = leftRows(), has = all.filter(function (x) { return x.left > 0; }), none = all.filter(function (x) { return !(x.left > 0); }), bad = all.filter(function (x) { return x.over > 0; }), tab = S.leftTab || 'has';
+  if (tab === 'bad' && !bad.length) tab = 'has';
+  var l = { has: has, none: none, bad: bad }[tab], sum = r4(all.reduce(function (s, x) { return s + x.left; }, 0));
+  var chip = function (k, t, n) { return '<span class="chip' + (tab === k ? ' on' : '') + '" data-act="leftTab" data-v="' + k + '">' + t + ' ' + n + '</span>'; };
+  return (all.length ? '<div class="row wrap" style="margin-bottom:12px">' + chip('has', '還有剩', has.length) + chip('none', '已經沒有', none.length) + (bad.length ? chip('bad', '要檢查', bad.length) : '') + '<span class="grow"></span><span class="small">一共剩 <b>' + fmt(sum) + '</b> 件</span></div>' : '') +
+    (l.length ? '<div class="card list">' + l.map(function (x) {
+      var one = x.ls.length === 1, r0 = x.ls[0], ph = x.p ? batchCover(x.p) : photosOf(x.m)[0];
+      return '<div class="li lft" data-act="' + (x.p ? 'openProject' : 'openMat') + '" data-id="' + (x.p || x.m).id + '"><div class="mini">' + (ph ? img(ph, 120) : ic('frame')) + '</div><div class="grow"><div><b>' + esc(x.name) + '</b>' + (one && r0.name ? ' <span class="muted">· ' + esc(r0.name) + '</span>' : '') + '</div>' +
+        (x.p ? '<div class="tiny muted">' + leftText(x) + '</div>' : '') +
+        (one ? '' : x.ls.map(function (r) { return '<div class="small" style="display:flex;gap:8px;margin-top:4px"><span class="grow">' + esc(r.name || '沒有配色名稱') + (x.p ? '<span class="tiny muted" style="display:block">' + leftText(r) + '</span>' : '') + '</span><span style="flex:none">' + (r.left > 0 ? '剩 ' + fmt(r.left) : '<span class="muted">沒有了</span>') + '</span></div>'; }).join('')) +
+        (x.over > 0 ? '<div class="tiny" style="color:var(--danger);margin-top:4px">送出和賣出比做好的多 ' + fmt(x.over) + ' 件，可能是「＋1 件」還沒按。點進去看看。</div>' : '') +
+        (x.note ? '<div class="tiny muted" style="margin-top:4px">' + x.note + '</div>' : '') + '</div>' +
+        '<div style="text-align:right;flex:none"><div class="tiny muted">剩</div><b style="font-size:1.15rem">' + fmt(x.left) + '</b> <span class="small">件</span></div></div>';
+    }).join('') + '</div>' : '<div class="card muted small">' + (!all.length ? '還沒有做好的作品。在專案按「＋1 件」後，就會出現在這裡。' : tab === 'has' ? '做好的都送出、賣掉或用掉了。' : '目前每件作品都還有剩。') + '</div>');
+}
+/* 沒有扣材料庫的送禮、販售（專案沒放進材料庫，或那時候還沒放）：照原本的日期放進「作品」的紀錄裡。已經有庫存紀錄的不重複 */
+function workOuts(items, complete) {
+  var byG = {}, byM = {}, oldest = items.length ? items[items.length - 1].createdAt : '', out = [];
+  items.forEach(function (t) {
+    var r = String(t.requestId || ''); if (r.indexOf('gift:') === 0) { byG[r.slice(5)] = 1; return; }
+    if (Number(t.delta) <= 0 && /^(少了 |作品數量減少 )/.test(t.reason || '')) (byM[t.materialId] = byM[t.materialId] || []).push(Date.parse(t.createdAt));
+  });
+  [['送人', S.gifts], ['賣出', S.sales]].forEach(function (z) {
+    z[1].forEach(function (g) {
+      var p = projById(g.projectId); if (!p || p.deletedAt || byG[g.id]) return;
+      var at = Date.parse(g.createdAt), m = p.producedMaterialId && matById(p.producedMaterialId);
+      if ((byM[p.producedMaterialId] || []).some(function (x) { return x - at > -2000 && x - at < 20000; })) return;   // 同一個動作扣過庫存
+      if (!complete && m && g.createdAt >= m.createdAt && g.createdAt < oldest) return;   // 可能有更早的紀錄還沒載入，先不放，免得重複
+      var gr = jsonArr(p.groups), c = gr.filter(function (x) { return x.id === g.groupId; })[0] || (gr.length === 1 ? gr[0] : null);
+      out.push({ out: z[0], date: g.date, createdAt: g.createdAt, qty: Number(g.qty) || 0, name: p.name, title: projTitle(p), pid: p.id, cw: c ? grpLabel(projDesignT(p), c) : '', d: [z[0] === '賣出' ? '賣出 ' + fmt(g.qty) + ' 件' : (g.to ? '送給' + g.to : '送人') + ' ' + fmt(g.qty) + ' 件', g.occasion, g.note].filter(Boolean).join('・') });
+    });
+  });
+  return out.sort(function (a, b) { return a.date === b.date ? (a.createdAt < b.createdAt ? 1 : -1) : a.date < b.date ? 1 : -1; });
+}
+function workMerge(list, items, complete) {   // 庫存紀錄的順序不動（結餘才接得起來），送禮和販售照日期插進去
+  var v = workOuts(items, complete), out = [], i = 0;
+  list.forEach(function (t) { while (i < v.length && (v[i].date > t.date || v[i].date === t.date && v[i].createdAt > t.createdAt)) out.push(v[i++]); out.push(t); });
+  return out.concat(v.slice(i));
+}
+/* 「作品」分成剩餘和紀錄兩頁；紀錄可以只看一種 */
+var WORK_TYPES = ['做好', '送人', '賣出', '其他'];
+function workType(t) { var r = t.reason || ''; return t.out || (/^(作品)?做好 /.test(r) ? '做好' : txGift(t) ? '送人' : txSold(t) ? '賣出' : '其他'); }
+function txSold(t) { return /^少了 \S+ 件（賣掉(，|）)/.test(t.reason || ''); }
+function workTabs() {
+  var log = S.workView === 'log', b = function (v, t, on) { return '<button class="' + (on ? 'on' : '') + '" data-act="workView" data-v="' + v + '">' + t + '</button>'; };
+  return '<div class="tabs wktabs">' + b('left', '剩餘', !log) + b('log', '紀錄', log) + '</div>' +
+    (log ? '<div class="row wrap" style="margin-bottom:12px">' + [''].concat(WORK_TYPES).map(function (t) { return '<span class="chip' + ((S.workType || '') === t ? ' on' : '') + '" data-act="workType" data-v="' + t + '">' + (t || '全部') + '</span>'; }).join('') + '</div>' : '');
+}
+function outRow(t) {
+  return '<div class="li" data-act="openProject" data-id="' + t.pid + '"><div class="grow"><div><span class="badge">' + t.out + '</span> <b>' + esc(t.name) + '</b>' + (t.cw ? ' <span class="muted">· ' + esc(t.cw) + '</span>' : '') + '</div>' +
+    '<div class="small txsrc">來源：作品專案「' + esc(t.title) + '」</div><div class="tiny muted">' + esc(t.date) + ' · ' + esc(t.d) + '</div></div>' +
+    '<div style="text-align:right"><div class="delta-n">-' + fmt(t.qty) + ' 件</div><div class="tiny muted">記在專案</div></div></div>';
+}
 function txRow(t) {
+  if (t.out) return outRow(t);
   var src = txSource(t);
   var d = Number(t.delta);
-  var bt = /^(作品)?做好 /.test(t.reason || '') ? '做好' : txGift(t) ? '送人' : /^(少了|作品數量減少) /.test(t.reason || '') ? '減少' : /^加回 /.test(t.reason || '') ? '加回' : t.type;   // 作品的紀錄：用好懂的字
+  var bt = /^(作品)?做好 /.test(t.reason || '') ? '做好' : txGift(t) ? '送人' : txSold(t) ? '賣出' : /^(少了|作品數量減少) /.test(t.reason || '') ? '減少' : /^加回 /.test(t.reason || '') ? '加回' : t.type;   // 作品的紀錄：用好懂的字
   return '<div class="li" style="cursor:default"><div class="grow"><div><span class="badge">' + esc(bt) + '</span> <b>' + esc(t.materialName) + '</b>' +
     (t.variantName ? ' <span class="muted">· ' + esc(t.variantName) + '</span>' : '') + '</div>' +
     (src.s ? '<div class="small txsrc">來源：' + esc(src.s) + '</div>' : '') +
@@ -3351,22 +3451,22 @@ function renderTxHelp() {
     sec('mat', '材料（毛線、配件…）') + '<table class="helptab"><tr><th>你做了什麼</th><th>紀錄寫的</th><th></th></tr>' +
       row('補貨買進來', '購買補貨', '＋') + row('作品按「＋1 件」', '作品專案使用', '−') + row('按「−1」（按錯了）', '用量減少，加回庫存', '＋') +
       row('按「作廢」', '報廢：作廢 1 件', '−') + row('手動用掉', '手動使用', '−') + row('盤點', '盤點調整', '＋／−') + '</table></div></details>' +
-    sec('work', '作品') + '<p class="small" style="margin:0 0 8px">勾了「可以當作材料」的專案，做好的作品會放在「作品」這一頁，不會跟材料混在一起。</p><table class="helptab"><tr><th>你做了什麼</th><th>紀錄寫的</th><th></th></tr>' +
-      row('按「＋1 件」', '做好', '＋') + row('按「新增送禮」', '送人，會寫送給誰', '−') + row('賣掉、按「−1」', '減少', '−') + row('刪掉送禮或販售紀錄', '加回', '＋') + row('用在別的作品', '作品專案使用', '−') + '</table></div></details>';
+    sec('work', '作品') + '<p class="small" style="margin:0 0 8px">「剩餘」會算每件作品做好、送出、賣出和還剩幾件，全部專案都算。「用掉」是用在別的作品，或手動扣掉的。</p><p class="small" style="margin:0 0 8px">「紀錄」可以只看做好、送人、賣出或其他。寫著「記在專案」的，是沒有放進材料庫的作品，只記送出和賣出。勾了「做好的作品可以當作材料」的專案，做好時也會有紀錄和結餘。</p><table class="helptab"><tr><th>你做了什麼</th><th>紀錄寫的</th><th></th></tr>' +
+      row('按「＋1 件」', '做好', '＋') + row('按「新增送禮」', '送人，會寫送給誰', '−') + row('按「新增販售」', '賣出', '−') + row('按「−1」', '減少', '−') + row('刪掉送禮或販售紀錄', '加回', '＋') + row('用在別的作品', '作品專案使用', '−') + '</table></div></details>';
 }
 function renderLogs() {
   var tx = S.tx, work = tx.view === 'work';
   return '<div class="topbar"><h1>庫存紀錄</h1><span class="grow"></span><button class="icon-btn" data-act="txHelp" aria-label="說明">' + ic('info') + '</button></div>' +
     // 材料（毛線、配件…）和做好的作品分開看
     '<div class="seg" style="margin-bottom:10px"><button class="' + (work ? '' : 'on') + '" data-act="txView" data-v="">材料</button><button class="' + (work ? 'on' : '') + '" data-act="txView" data-v="work">作品</button></div>' +
-    (work ? ''
+    (work ? workTabs()
       : '<div class="row wrap" style="margin-bottom:12px">' + [''].concat(TX_TYPES).map(function (t) {
       return '<span class="chip' + (tx.type === t ? ' on' : '') + '" data-act="txType" data-t="' + esc(t) + '">' + (t || '全部') + '</span>';
     }).join('') + '</div>') +
-    (tx.loading && !tx.items.length ? '<div class="card muted">載入中…</div>' :
+    (work && S.workView !== 'log' ? leftHtml() : tx.loading && !tx.items.length ? '<div class="card muted">載入中…</div>' :
       tx.items.length ? '<div class="card list">' + tx.items.map(txRow).join('') + '</div>' +
         (tx.items.length < tx.total || tx.partial ? '<div style="text-align:center;margin:12px"><button class="btn" data-act="txMore">載入更多</button></div>' : '')
-      : '<div class="card empty"><div class="big">' + ic('clipboard', 'bigico') + '</div>' + (work ? '還沒有作品的紀錄' : '還沒有庫存紀錄') + '</div>') +
+      : '<div class="card empty"><div class="big">' + ic('clipboard', 'bigico') + '</div>' + (work ? (S.workType ? '沒有「' + S.workType + '」的紀錄' : '還沒有作品的紀錄') : '還沒有庫存紀錄') + '</div>') +
     ''
 }
 /* 庫存紀錄：一次抓最近 500 筆存在手機裡，切換類型直接在手機篩選，不用每次等後台；
@@ -3384,6 +3484,7 @@ function txFromCache() {
   var wk = workMatIds(), work = tx.view === 'work';
   var list = a.items.filter(function (t) { return !!wk[t.materialId] === work && (!tx.type || work || t.type === tx.type); });
   var complete = a.items.length >= a.total;   // 全部紀錄都在手機裡，篩選結果一定完整
+  if (work) list = workMerge(list, a.items, complete).filter(function (t) { return !S.workType || workType(t) === S.workType; });
   tx.items = list.slice(0, Math.max(100, tx.shown || 100)); tx.total = list.length; tx.partial = !complete;
   return true;
 }
@@ -4751,7 +4852,7 @@ function giftShort(q, h) {   // 不夠時要說的話；夠就是空的
 }
 function giftHint(q, h) {
   var bad = giftShort(q, h); if (bad) return '<span style="color:var(--danger)">' + bad + '</span>';
-  if (h.mode === 'none') return '這個專案的成品沒有放進材料庫，所以只會記在專案，材料庫的數量不變。想一起扣的話，編輯專案，勾選「做好的作品可以當作材料」。';
+  if (h.mode === 'none') return (h.known ? '做好的還有 ' + fmt(h.made) + ' 件' + (q > 0 ? '，送 ' + fmt(q) + ' 件後剩 ' + fmt(r4(h.made - q)) + ' 件。' : '。') : '') + '剩幾件可以到「庫存紀錄」的「作品」看。';
   if (h.mode === 'old') return '這個作品是以前整批放進材料庫的，送人不會自動扣。記好後，請到材料庫打開它，按「使用」扣掉。';
   if (h.mode === 'bin') return '這個作品在材料庫已經刪除，所以只會記在專案，庫存不變。';
   return '材料庫' + (GIFT_EDIT ? '不算這筆' : '現在') + '有 ' + fmt(h.stock || 0) + ' 件，' + (q > 0 ? '送 ' + fmt(q) + ' 件後剩 ' + fmt(r4((h.stock || 0) - q)) + ' 件。' : '送出的會自動扣掉。');
@@ -4764,7 +4865,7 @@ function giftHintDraw(e) {
 function giftRead() { return { date: $('#gf_date').value, qty: $('#gf_qty').value, to: $('#gf_to').value.trim(), occasion: $('#gf_occ').value.trim(), note: $('#gf_note').value.trim(), groupId: $('#gf_grp') ? $('#gf_grp').value : '' }; }
 function giftNote(p, g) {   // 存好後的提示：庫存到底有沒有扣
   var h = giftHave(p, g.groupId, null), a = g._prod ? Number(g._prod.added) || 0 : 0;
-  return a ? prodNote(g) : h.mode === 'mat' ? '，庫存沒有扣' : h.mode === 'old' ? '，庫存請自己扣' : '，只記在專案';
+  return a ? prodNote(g) : h.mode === 'mat' ? '，庫存沒有扣' : h.mode === 'old' ? '，材料庫的數量請自己扣' : h.known ? '，還剩 ' + fmt(h.made) + ' 件' : '';
 }
 function renderGiftForm() {
   var g = GIFT_D || GIFT_EDIT || {};
@@ -5792,6 +5893,9 @@ var ACT = {
     });
   },
   txType: function (el) { S.tx.type = el.getAttribute('data-t'); loadTx(true); render(); },
+  leftTab: function (el) { S.leftTab = el.getAttribute('data-v'); render(); },
+  workView: function (el) { S.workView = el.getAttribute('data-v'); loadTx(true); render(); },
+  workType: function (el) { S.workType = el.getAttribute('data-v'); S.tx.shown = 100; txFromCache(); render(); },
   txHelp: function () { openOverlay('txhelp', renderTxHelp); },
   txView: function (el) { S.tx.view = el.getAttribute('data-v'); S.tx.type = ''; loadTx(true); render(); },
   txMore: function () {
@@ -7727,7 +7831,8 @@ var HELP = {
     ['again', '做完後，隔一段時間再做', ['打開已完成的專案，按「再做一批」。', '填這次每個配色要做幾件，按「開始第 2 批」。', '材料、配色和用量會帶過來，件數從 0 開始，做好才扣庫存。'], '專案清單還是只有一個作品。每一批的件數、日期、成本、販售和送禮分開記，打開專案，點「每一批的紀錄」就能看以前的。小屋以前的作品留在原本那一批，新的一批請在那件作品的「材料」按「做新的一批」。「複製」是做另一個不同的作品時用的。'],
     ['scrap', '做壞了', '在「配色與數量」按「作廢」，選原因。那一件的材料算用掉，不會加回庫存，已做件數不變。', '只是按錯「＋1 件」、材料還在的話，請按「－1」，不要按「作廢」。'],
     ['cost', '算成本、記販售', '打開專案往下看，有總成本和每件成本。編輯專案可以填人工時數、時薪和其他費用。賣掉按「新增販售」，會算出利潤和剩幾件。', '材料要有填單價，成本才會準。預設時薪在「設定」裡改。'],
-    ['gift', '作品送人，庫存一起扣', ['打開專案，在「送禮紀錄」按「新增送禮」。', '填數量和送給誰。下面會寫材料庫有幾件、送出後剩幾件。', '按「加入」，庫存就會扣掉。'], '到「庫存紀錄」的「作品」看得到「送人」和送給誰。數量不夠時會先問你。改了或刪掉送禮紀錄，庫存會跟著加回或補扣，不用自己改。專案要勾選「做好的作品可以當作材料」，成品才有庫存可以扣；沒勾的只會記在專案裡。'],
+    ['left', '看現在還剩哪些成品', ['到下方「庫存紀錄」，按上面的「作品」。', '「剩餘」會列出每件作品、每個配色還剩幾件，還有做好、送出、賣出幾件。', '已經送完或賣完的，按「已經沒有」就看得到。', '想看每一次的增減，按「紀錄」，再選「做好」、「送人」或「賣出」。'], '以前記過的送禮和販售都會算進去。數量是照專案的已做件數算的，做好後要記得按「＋1 件」。出現「要檢查」時，代表有作品送出和賣出比做好的多，點進去檢查已做件數。', '去庫存紀錄', 'data-act="helpPage" data-page="logs"'],
+    ['gift', '作品送人，庫存一起扣', ['打開專案，在「送禮紀錄」按「新增送禮」。', '填數量和送給誰。下面會寫現在有幾件、送出後剩幾件。', '按「加入」，剩下的件數就會變少。'], '到「庫存紀錄」的「作品」看得到還剩幾件，按「紀錄」看得到送給誰。數量不夠時會先問你。改了或刪掉送禮紀錄，庫存會跟著加回或補扣，不用自己改。專案沒有勾選「做好的作品可以當作材料」也可以記，一樣會算還剩幾件，只是材料庫裡不會有這件成品。'],
     ['asmat', '做好的小花用在別的作品', '編輯專案，勾選「做好的作品可以當作材料」，選要放到哪個分類。之後做好一件，材料庫就多一件，可以加進別的專案。賣掉或送人時會自動扣掉。'],
     ['cancel', '不做了，把材料退回庫存', ['編輯專案，把「專案狀態」改成「已取消」。', '按「儲存」，這個專案扣過的材料會全部加回庫存。'], '直接按「刪除」<b>不會</b>退回庫存。要退回，請先改成「已取消」再刪除。小屋扣過的作品，請先在小屋按「退回庫存」。刪除時如果小屋有連著的作品，會問要不要一起刪。做過好幾批的，只會刪掉正在看的那一批。']
   ],
@@ -8102,9 +8207,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000042';
-var APP_VERSION = '2.11.0';
-var APP_TIME = '2026-12-29 17:30';
+var APP_BUILD = '30000000000043';
+var APP_VERSION = '2.12.0';
+var APP_TIME = '2026-12-29 18:00';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
