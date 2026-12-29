@@ -2280,9 +2280,10 @@ function resizeImage(file) {
 /* ================= 介面小元件 ================= */
 /* 提示框放在下方按鈕列（儲存、取消）上面，不會擋到、也不會被誤按 */
 function placeToast(t) {
-  var top = stack.length ? stack[stack.length - 1].el : null, bar = top ? top.querySelector('.actbar') : null, nav = $('#nav');
+  var top = stack.length ? stack[stack.length - 1].el : null, bar = top ? top.querySelector('.actbar, [data-tbar]') : null, nav = $('#nav');
   var y = window.innerHeight - 96;
   if (bar && bar.offsetParent) y = Math.min(y, bar.getBoundingClientRect().top - 10);
+  else if (top && /^(form|ask)/.test(stack[stack.length - 1].key) && top.querySelector('.sheet').getBoundingClientRect().top > 80) y = top.querySelector('.sheet').getBoundingClientRect().top - 10;
   else if (top) { var sh = top.querySelector('.sheet'); y = window.innerHeight - 24; if (sh && nav && nav.offsetParent && !sh.contains(nav)) y = window.innerHeight - 24; }
   else if (nav && nav.offsetParent) y = Math.min(y, nav.getBoundingClientRect().top - 10);
   t.style.bottom = Math.max(12, window.innerHeight - y) + 'px';
@@ -3209,6 +3210,7 @@ function dragEnd(e) {
     slots.forEach(function (pos, k) { full[pos] = moved[k]; });
     setPref('morder', full); renderPickerList(); return;
   }
+  if (kind === 'tl') { var at = allTools(); setTools(order.map(function (i) { return at[i]; })); return; }
   if (kind === 'un') { var au = allUnits(); setPref('uorder', order.map(function (i) { return au[i]; })); refreshOverlay('units'); return; }
   F.vs = order.map(function (i) { return F.vs[i]; });
   renumber(); refreshOverlay('editor');
@@ -3742,6 +3744,7 @@ function renderSettings() {
     '<div class="section"><h2>' + ic('folder') + ' 管理</h2><div class="card">' +
       '<div class="setrow" data-act="manage" data-t="Categories"><span class="tile">' + ic('tag') + '</span><span class="grow">分類管理</span><span class="muted">' + S.cats.length + ' ›</span></div>' +
       '<div class="setrow" data-act="openUnits"><span class="tile">' + ic('scale') + '</span><span class="grow">單位管理</span><span class="muted">' + allUnits().length + ' ›</span></div>' +
+      '<div class="setrow" data-act="openTools"><span class="tile">' + ic('tools') + '</span><span class="grow">工具管理</span><span class="muted">' + allTools().length + ' ›</span></div>' +
       '<div class="setrow" data-act="manage" data-t="Locations"><span class="tile">' + ic('pin') + '</span><span class="grow">存放位置管理</span><span class="muted">' + S.locs.length + ' ›</span></div>' +
       '<div class="setrow" data-act="openShop"><span class="tile">' + ic('bag') + '</span><span class="grow">待購清單</span><span class="muted">' + S.shop.filter(function (x) { return !x.done; }).length + ' ›</span></div>' +
       (API_MODE ? '<div class="setrow" data-act="openHouse"><span class="tile">' + ic('yarn') + '</span><span class="grow">我的鉤織小屋<div class="tiny muted">連結、確認作品用量</div></span><span class="muted">' + (S.house ? S.house.wait ? S.house.wait + ' 筆待確認' : S.house.linked ? '已連結' : '未連結' : '') + ' ›</span></div>' : '') +
@@ -3860,7 +3863,62 @@ function renderTrash() {
 /* ================= 作品專案（第 3 階段） ================= */
 var PSTATUS = ['尚未開始', '製作中', '已完成', '已取消'];
 var PCOLOR = { '尚未開始': 'var(--surface2)', '製作中': 'var(--accent)', '已完成': 'var(--primary)', '已取消': '#9a9a9a' };
-var TOOLS = ['鉤針', '棒針', '剪刀', '熱熔膠槍', '尖嘴鉗', '縫針', '記號扣', '捲尺', '錐子', '鑷子'];
+var TOOLS = ['鉤針', '棒針', '剪刀', '熱熔膠槍', '尖嘴鉗', '縫針', '記號扣', '捲尺', '錐子', '鑷子'];   // 還沒改過清單時的預設
+/* 工具清單：沒改過就是上面的預設，改過之後整份存在 P.tools（所有裝置同步）。專案的工具紀錄存的是文字，改清單不會動到。
+   後台的偏好設定最多存 8000 字，超過會整份讀不回來，所以限制每個名稱的字數和總長度。 */
+function allTools() { return Array.isArray(P.tools) ? P.tools.slice() : TOOLS.slice(); }
+function setTools(l) {
+  if (l.length > allTools().length && JSON.stringify(Object.assign({}, P, { tools: l })).length > 7500) { toast('工具清單放不下了，請先刪掉用不到的', true); return false; }
+  setPref('tools', l); refreshOverlay('tools'); if (PF) refreshOverlay('peditor'); return true;
+}
+function toolUndo(msg, before) { toastUndo(msg, function () { setTools(before); }); }
+function cleanTool(x) { return String(x || '').replace(/\s+/g, ' ').trim().slice(0, 20); }
+function toolSelect(i, cur) {
+  var l = allTools(); if (cur && l.indexOf(cur) < 0) l.unshift(cur);
+  return '<select class="inp" data-tsel="1" data-pt="' + i + '" data-f="name" aria-label="工具名稱"><option value=""' + (cur ? '' : ' selected') + '>選擇工具</option>' +
+    l.map(function (t) { return '<option value="' + esc(t) + '"' + (t === cur ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') +
+    '<option value="__add">＋ 新增工具…</option><option value="__edit">編輯工具清單…</option></select>';
+}
+/* 問名稱，加進清單；已經有的就直接用那一個。回傳名稱，取消是空白 */
+function askTool() {
+  return formDialog({ title: '新增工具', ok: '新增', fields: [{ key: 't', label: '工具名稱', value: '', placeholder: '例如：珠針', hint: '會記在清單裡，下次可以直接選' }] }).then(function (r) {
+    var t = cleanTool(r && r.t); if (!t) return '';
+    if (allTools().indexOf(t) >= 0) toast('「' + t + '」已經在清單裡'); else if (setTools([t].concat(allTools()))) toast('已加入工具「' + t + '」');
+    return t;
+  });
+}
+/* 可以加回清單的：刪掉的預設工具，和以前專案用過的 */
+function toolsMore() {
+  var have = allTools(), out = [];
+  TOOLS.concat.apply(TOOLS, S.projects.filter(function (p) { return !p.deletedAt; }).map(function (p) { return jsonArr(p.tools).map(function (t) { return cleanTool(t.name); }); }))
+    .forEach(function (t) { if (t && have.indexOf(t) < 0 && out.indexOf(t) < 0) out.push(t); });
+  return out;
+}
+function renderTools() {
+  var l = allTools(), more = toolsMore();
+  return head(ic('tools') + ' 工具管理') +
+    '<p class="small muted">專案的工具選單會照這裡排列，所有裝置共用。按住 ⠿ 上下拖曳可以換順序。改名或刪除，都不會動到以前專案的工具紀錄。</p>' +
+    (l.length ? '<div class="card list" data-sl="tl">' + l.map(function (t, i) {
+      return '<div class="li dri" data-i="' + i + '" style="cursor:default;gap:8px"><span class="handle" data-drag="tl" title="按住上下拖曳">⠿</span><span class="grow" style="min-width:0;overflow-wrap:anywhere">' + esc(t) + '</span>' +
+        '<button class="icon-btn" data-act="toolRename" data-t="' + esc(t) + '" aria-label="修改 ' + esc(t) + '">' + ic('edit') + '</button>' +
+        '<button class="icon-btn" data-act="toolDel" data-t="' + esc(t) + '" aria-label="刪除 ' + esc(t) + '">' + ic('trash') + '</button></div>';
+    }).join('') + '</div>' : '<div class="card muted small">清單是空的，按「新增工具」加一個。</div>') +
+    (more.length ? '<h3 class="small muted" style="margin:16px 0 6px">可以加回清單的（預設的，或以前專案用過的）</h3><div class="row wrap" style="gap:8px">' + more.map(function (t) {
+      return '<button class="chip add" style="min-height:36px;color:var(--text);max-width:100%;white-space:normal" data-act="toolBack" data-t="' + esc(t) + '">' + ic('plus') + ' ' + esc(t) + '</button>';
+    }).join('') + '</div>' : '') +
+    '<div class="row actbar" style="justify-content:space-between"><button class="btn" data-act="toolAdd">' + ic('plus') + ' 新增工具</button><button class="btn primary" data-act="close">完成</button></div>';
+}
+/* 專案裡選到「＋ 新增工具…」或「編輯工具清單…」：這兩個不是工具，不能存進專案 */
+['input', 'change'].forEach(function (ev) {
+  document.addEventListener(ev, function (e) {
+    var t = e.target; if (!t.hasAttribute || !t.hasAttribute('data-tsel') || !/^__(add|edit)$/.test(t.value)) return;
+    e.stopImmediatePropagation(); if (ev === 'input') return;
+    var row = PF && PF.p.tools[Number(t.getAttribute('data-pt'))], v = t.value; if (!row) return;
+    t.value = row.name || '';
+    if (v === '__edit') { ACT.openTools(); return; }
+    askTool().then(function (n) { if (n && PF && PF.p.tools.indexOf(row) >= 0) { row.name = n; refreshOverlay('peditor'); } });
+  }, true);
+});
 var PMBY = {}, SBY = {}, GBY = {};
 S.projects = []; S.pm = []; S.sales = []; S.gifts = [];
 S.pj = { tab: 'list', status: '', q: '', albumSort: 'date' };
@@ -4149,7 +4207,6 @@ function renderProjectEditor() {
   var total = est + packAll + labor + (Number(p.otherCost) || 0);
   PF._est = est; PF._pack = packAll;
   return head(PF.id ? '編輯專案' : '新增專案') +
-    '<datalist id="toolList">' + TOOLS.map(function (t) { return '<option value="' + t + '">'; }).join('') + '</datalist>' +
     fld('專案名稱', '<input class="inp" data-pb="name" value="' + esc(p.name) + '">' + (PF.id && projById(PF.id) && batchesOf(projById(PF.id)).length > 1 ? '<div class="tiny muted">改名稱時，其他批次會一起改。</div>' : ''), true) +
     (p.templateId && tplById(p.templateId) ? '<div class="card small row" style="margin:-4px 0 12px">' + ic('palette') + '<span class="grow">版型：' + esc(tplById(p.templateId).name) + '</span>' +
       '</div>' : '') +
@@ -4177,7 +4234,7 @@ function renderProjectEditor() {
       '<a href="javascript:void 0" class="small" data-act="pfAddPack" style="display:inline-block;margin-top:8px">' + ic('plus') + ' 加入不分配色的包裝</a></div>' +
     '<div class="section"><h2>' + ic('tools') + ' 工具紀錄' + (p.tools.length > 1 && !(PF._many[0] || PF._many[1]) ? '<span class="more">' + lockBtn() + '</span>' : '') + '</h2><div data-sl="pftools">' + p.tools.map(function (t, i) {
       var hd = p.tools.length > 1 && !DRAGLOCK;
-      return '<div class="toolrow dri' + (hd ? ' h' : '') + '" data-i="' + i + '">' + (hd ? dh('pf') : '') + '<input class="inp" list="toolList" data-pt="' + i + '" data-f="name" value="' + esc(t.name) + '" placeholder="工具名稱">' +
+      return '<div class="toolrow dri' + (hd ? ' h' : '') + '" data-i="' + i + '">' + (hd ? dh('pf') : '') + toolSelect(i, t.name) +
         '<input class="inp" data-pt="' + i + '" data-f="spec" value="' + esc(t.spec) + '" placeholder="尺寸／規格">' +
         '<button class="icon-btn" data-act="pfRmTool" data-i="' + i + '" aria-label="刪除">' + ic('trash') + '</button>' +
         (t.note || t.showNote ? '<input class="inp toolnote" data-pt="' + i + '" data-f="note" value="' + esc(t.note) + '" placeholder="備註">'
@@ -4198,7 +4255,7 @@ function renderProjectEditor() {
       fld('其他費用', '<input class="inp" type="number" step="any" min="0" data-pb="otherCost" value="' + esc(p.otherCost) + '">') + '</div>' +
       '<div class="card small" id="pf_total">材料 ' + money(Math.round(est * 100) / 100) + ' ＋ 包裝 ' + money(Math.round(packAll * 100) / 100) + ' ＋ 人工 ' + money(Math.round(labor * 100) / 100) + ' ＋ 其他 ' + money(p.otherCost || 0) + ' ＝ <b>預估總成本 ' + money(Math.round(total * 100) / 100) + '</b></div></div>' +
     fld('備註', '<textarea class="inp" data-pb="notes">' + esc(p.notes) + '</textarea>') +
-    '<div style="position:sticky;bottom:0;background:var(--bg);padding:10px 0"><div id="pe_new">' + peNewHtml() + '</div><div class="row" style="justify-content:flex-end;gap:10px"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="saveProject">' + ic('save') + ' 儲存</button></div></div>';
+    '<div data-tbar="1" style="position:sticky;bottom:0;background:var(--bg);padding:10px 0"><div id="pe_new">' + peNewHtml() + '</div><div class="row" style="justify-content:flex-end;gap:10px"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="saveProject">' + ic('save') + ' 儲存</button></div></div>';
 }
 function projPayload() {
   designSync();   // 打完用量直接按儲存時，材料列要先照新的用量算
@@ -5866,6 +5923,21 @@ var ACT = {
         }).join('') + '</div>' : '') +
         '<div class="row actbar" style="justify-content:space-between"><button class="btn" data-act="addUnitPreset">' + ic('plus') + ' 新增自訂單位</button><button class="btn primary" data-act="close">完成</button></div>';
     });
+  },
+  openTools: function () { openOverlay('tools', renderTools); },
+  toolAdd: function () { askTool(); },
+  toolBack: function (el) { setTools(allTools().concat([el.getAttribute('data-t')])); },
+  toolRename: function (el) {
+    var a = el.getAttribute('data-t');
+    formDialog({ title: '修改工具名稱', ok: '儲存', fields: [{ key: 't', label: '工具名稱', value: a, hint: '以前專案的紀錄會留著原本的名稱' }] }).then(function (r) {
+      var b = cleanTool(r && r.t), l = allTools(); if (!b || b === a) return;
+      if (l.indexOf(b) >= 0) { toast('「' + b + '」已經在清單裡', true); return; }
+      if (setTools(l.map(function (x) { return x === a ? b : x; }))) toolUndo('已改成「' + b + '」', l);
+    });
+  },
+  toolDel: function (el) {
+    var t = el.getAttribute('data-t'), l = allTools();
+    if (setTools(l.filter(function (x) { return x !== t; }))) toolUndo('已從清單刪除「' + t + '」', l);
   },
   hideUnit: function (el) {
     var u = el.getAttribute('data-u');
@@ -8043,6 +8115,7 @@ var HELP = {
     ['done', '做好一件，扣掉材料', ['打開專案，找到「配色與數量」。', '做好一件就按那個配色的「＋1 件」，會扣一件的材料。', '這個配色全部做好了，按「全部做完」。'], '按錯了按「－1」，材料會加回庫存。所有配色都做完時，會問要不要改成「已完成」。'],
     ['again', '做完後，隔一段時間再做', ['打開已完成的專案，按「再做一批」。', '填這次每個配色要做幾件，按「開始第 2 批」。', '材料、配色和用量會帶過來，件數從 0 開始，做好才扣庫存。'], '專案清單還是只有一個作品。每一批的件數、日期、成本、販售和送禮分開記，打開專案，點「每一批的紀錄」就能看以前的。小屋以前的作品留在原本那一批，新的一批請在那件作品的「材料」按「做新的一批」。「複製」是做另一個不同的作品時用的。'],
     ['scrap', '做壞了', '在「配色與數量」按「作廢」，選原因。那一件的材料算用掉，不會加回庫存，已做件數不變。', '只是按錯「＋1 件」、材料還在的話，請按「－1」，不要按「作廢」。'],
+    ['tools', '記下用了哪些工具，自己編輯工具清單', ['編輯專案，在「工具紀錄」按「新增工具」，再點「選擇工具」選一個，旁邊可以填尺寸。', '清單裡沒有的，選「＋ 新增工具…」打名稱，會記在清單裡，下次直接選。', '想改名、刪除或換順序，選「編輯工具清單…」，或到「設定」的「管理」按「工具管理」。'], '預設的工具也可以改名和刪除，刪掉的在「工具管理」下面可以加回來。改清單不會動到以前專案的工具紀錄。', '打開工具管理', 'data-act="openTools"'],
     ['cost', '算成本、記販售', '打開專案往下看，有總成本和每件成本。編輯專案可以填人工時數、時薪和其他費用。賣掉按「新增販售」，會算出利潤和剩幾件。', '材料要有填單價，成本才會準。預設時薪在「設定」裡改。'],
     ['left', '看現在還剩哪些成品', ['到下方「庫存紀錄」，按上面的「作品」。', '「剩餘」會列出每件作品還剩幾件。', '點一下作品會展開，看得到每個配色做好、送出、賣出幾件，還有送給誰。再點一下就收起來，按「打開專案」可以看整個專案。', '已經送完或賣完的，按「還有剩」，再選「已經沒有」就看得到。', '想看每一次的增減，按「紀錄」。同一件作品收成一張卡片，點一下就會展開。按「全部」可以只看「做好」、「送人」、「賣出」或「調整/用掉」。', '「做好」只有勾了「做好的作品可以當作材料」的專案才有。每件作品一共做了幾件，看「剩餘」。', '想換排法，按右上方的小圖示：橫線是一行一個，方格是一排多個。'], '以前記過的送禮和販售都會算進去。數量是照專案的已做件數算的，做好後要記得按「＋1 件」。出現「要檢查」時，代表有作品送出和賣出比做好的多，點開後按「打開專案」檢查已做件數。', '去庫存紀錄', 'data-act="helpPage" data-page="logs"'],
     ['gift', '作品送人，庫存一起扣', ['打開專案，在「送禮紀錄」按「新增送禮」。', '填數量和送給誰。下面會寫現在有幾件、送出後剩幾件。', '按「加入」，剩下的件數就會變少。'], '到「庫存紀錄」的「作品」看得到還剩幾件，按「紀錄」看得到送給誰。數量不夠時會先問你。改了或刪掉送禮紀錄，庫存會跟著加回或補扣，不用自己改。專案沒有勾選「做好的作品可以當作材料」也可以記，一樣會算還剩幾件，只是材料庫裡不會有這件成品。'],
@@ -8420,9 +8493,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000047';
-var APP_VERSION = '2.15.0';
-var APP_TIME = '2026-12-29 22:31';
+var APP_BUILD = '30000000000048';
+var APP_VERSION = '2.16.0';
+var APP_TIME = '2026-12-30 01:00';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
@@ -8502,6 +8575,7 @@ var PLACE_OV = {
   'var': { id: function () { return varTx.id; }, ok: varById, open: function (o) { VC = null; varTx = { id: o.id, items: null, batches: null }; openOverlay('var', renderVar); setTimeout(function () { loadVarTx(o.id); }, 0); } },
   pdetail: { id: function () { return pdId; }, ok: projById, open: function (o) { pdId = o.id; openOverlay('pdetail', renderProjectDetail); } },
   tdetail: { id: function () { return tdId; }, ok: tplById, open: function (o) { tdId = o.id; if (o.td) S.td = o.td; openOverlay('tdetail', renderTplDetail); } },
+  tools: { open: function () { openOverlay('tools', renderTools); } },
   shop: { open: function () { openOverlay('shop', renderShop); } },
   trash: { open: function () { openOverlay('trash', renderTrash); } },
   stats: { open: function () { openOverlay('stats', renderStats, true); } },
