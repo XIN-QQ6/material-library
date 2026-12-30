@@ -205,6 +205,7 @@ a.toolnote{color:var(--muted);display:inline-flex;align-items:center;gap:4px;tex
 @media (prefers-reduced-motion:reduce){.pindots.shake{animation:none}.keypad button{transition:none}}
 .slist{display:flex;flex-direction:column;gap:6px}
 .srow{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 10px;user-select:none;-webkit-user-select:none}
+.handle .ico{display:block;width:20px;height:20px}.trchk .ico{width:15px;height:15px;stroke-width:3}
 .srow .handle{touch-action:none;cursor:grab;font-size:1.3rem;color:var(--muted);padding:4px 6px;line-height:1}
 .srow .scode{min-width:2.2em;color:var(--primary)}
 .srow.dragging{box-shadow:0 8px 22px rgba(0,0,0,.18);border-color:var(--primary);opacity:.95}
@@ -1968,6 +1969,10 @@ var IC = {
   x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   caldate: '<rect class="f" x="4" y="5.5" width="16" height="14.5" rx="3"/><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10.2h16M8.5 3.5v3.6M15.5 3.5v3.6"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  grip: '<path d="M9 6h.1M9 12h.1M9 18h.1M15 6h.1M15 12h.1M15 18h.1" stroke-width="3"/>',
+  swap: '<path d="M4 8.5h15M15.500 5l3.500 3.500-3.500 3.500M20 15.500H5M8.500 12 5 15.500 8.500 19"/>',
+  goL: '<path d="M14.500 6 8.500 12l6 6"/>',
+  goR: '<path d="m9.500 6 6 6-6 6"/>',
   up: '<path d="M6.5 14.5 12 9l5.5 5.5"/>',
   down: '<path d="M6.5 9.5 12 15l5.5-5.5"/>',
   external: '<path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
@@ -2530,7 +2535,7 @@ function openOverlay(key, renderFn, full) {
     if (ae && el.contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) { ae.blur(); return; }
     if (Date.now() - (el.blurAt || 0) < 400) return;
     // 有改過：點旁邊不做任何事，避免不小心關掉
-    if (qfHas(el) || ovDirty(key, el)) { if (!el.fromBack) toast('還沒儲存：要關掉請按右上角 ✕'); else leaveAsk(key, el); el.fromBack = false; return; }
+    if (qfHas(el) || ovDirty(key, el)) { if (!el.fromBack) toast('還沒儲存：要關掉請按右上角的叉叉'); else leaveAsk(key, el); el.fromBack = false; return; }
     closeOverlay(key); if (key === 'filter') render();
   });
   document.body.appendChild(el);
@@ -3131,7 +3136,7 @@ function photoSlides(scope, list) {
   }).join('') + (list.length < 5
     ? '<label class="vslide add">' + ic('camera', 'bigico') + '<span>' + (pc ? '新增照片（可以拖曳進來）' : '新增照片') + '</span><span class="tiny muted">最多 5 張</span>' +
       '<input type="file" accept="image/*" multiple hidden data-photo="' + scope + '"></label>' : '') + '</div>' +
-    (n > 1 ? '<button class="vnav prev" data-act="vcarNav" data-d="-1" aria-label="上一張">‹</button><button class="vnav next" data-act="vcarNav" data-d="1" aria-label="下一張">›</button>' : '') +
+    (n > 1 ? '<button class="vnav prev" data-act="vcarNav" data-d="-1" aria-label="上一張">' + ic('goL') + '</button><button class="vnav next" data-act="vcarNav" data-d="1" aria-label="下一張">' + ic('goR') + '</button>' : '') +
     (n > 1 ? '<div class="vdots">' + Array.apply(null, Array(n)).map(function (_, i) { return '<i' + (i === 0 ? ' class="on"' : '') + '></i>'; }).join('') + '</div>' : '') + '</div>';
 }
 document.addEventListener('scroll', function (e) {
@@ -3157,11 +3162,11 @@ function renderEditor() {
             su = esc(m.unit || '庫存單位');
           return '<div class="unitrow' + (u.rev ? ' rev' : '') + '">' + (u.rev ? '<span class="small">1</span>' + ui + '<span class="small">＝</span>' + fi + '<span class="small">' + su + '</span>'
               : '<span class="small">1 ' + su + ' ＝</span>' + fi + ui) +
-            '<button class="icon-btn" data-act="unitRev" data-k="' + k + '" title="換方向（例如 1 包 ＝ 100 根）" aria-label="換方向">⇄</button>' +
+            '<button class="icon-btn" data-act="unitRev" data-k="' + k + '" title="換方向（例如 1 包 ＝ 100 根）" aria-label="換方向">' + ic('swap') + '</button>' +
             '<button class="icon-btn" data-act="rmUnit" data-k="' + k + '" aria-label="刪除">' + ic('trash') + '</button></div>';
         }).join('') +
         '<button class="btn sm" data-act="addUnit">' + ic('plus') + ' 新增使用單位</button>' +
-        '<div class="tiny muted" style="margin-top:4px">比' + esc(m.unit || '庫存單位') + '大的單位（例如 1 包 ＝ 100 根），按 ⇄ 換方向來填。</div></div>' +
+        '<div class="tiny muted" style="margin-top:4px">比' + esc(m.unit || '庫存單位') + '大的單位（例如 1 包 ＝ 100 根），按 ' + ic('swap') + ' 換方向來填。</div></div>' +
       (F.multi ? '' : fld('顏色', inp('m.color', m.color))) +
     '</div>' +
     fld('照片', photoEditor('m', m.photos)) +
@@ -3178,10 +3183,10 @@ function renderEditor() {
       fld('低庫存提醒門檻', lowInput(0, '數量 ≤ 此值時提醒')) +
     '</div><button class="btn sm" data-act="batchVar">' + ic('clipboard') + ' 一次加入多個顏色／規格</button>';
   } else if (F.sortMode) {
-    html += '<div class="card small" style="margin-bottom:10px">按住左邊的 <b>⠿</b> 上下拖動來調整順序' + (F.autoCode ? '，編號會自動依順序重新排列' : '') + '。</div>' +
+    html += '<div class="card small" style="margin-bottom:10px">按住左邊的 ' + ic('grip') + ' 上下拖動來調整順序' + (F.autoCode ? '，編號會自動依順序重新排列' : '') + '。</div>' +
       '<div class="slist" id="slist">' + F.vs.map(function (v, i) {
         var sp = photosOf(v)[0];
-        return '<div class="srow dri" data-i="' + i + '"><span class="handle" data-drag="1">⠿</span><span class="sthumb">' + (sp ? img(sp, 120) : '') + '</span><b class="scode">' + esc(v.code || '—') + '</b><span class="grow">' + esc(v.name || v.color || '（未命名）') + '</span>' +
+        return '<div class="srow dri" data-i="' + i + '"><span class="handle" data-drag="1">' + ic('grip') + '</span><span class="sthumb">' + (sp ? img(sp, 120) : '') + '</span><b class="scode">' + esc(v.code || '—') + '</b><span class="grow">' + esc(v.name || v.color || '（未命名）') + '</span>' +
           '<span class="muted small">' + (v.quantity !== '' ? fmt(v.quantity) + ' ' + esc(v.unit || F.m.unit || '') : '') + '</span></div>';
       }).join('') + '</div>' +
       '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn primary sm" data-act="sortDone">' + ic('check') + ' 完成排序</button></div>';
@@ -3293,9 +3298,9 @@ function dvApplyOrder(sl, order) {
     reindex(); render();
   }).catch(function (e) { toast(errMsg(e), true); reloadAll(); });
 }
-/* 排序鎖定：鎖上時不顯示 ⠿，就不會不小心拖到 */
+/* 排序鎖定：鎖上時不顯示把手，就不會不小心拖到 */
 var DRAGLOCK = (function () { try { return localStorage.getItem('ml_draglock') === '1'; } catch (e) { return false; } })();
-function dh(kind) { return DRAGLOCK ? '' : '<span class="handle" data-drag="' + kind + '" title="按住上下拖曳">⠿</span>'; }
+function dh(kind) { return DRAGLOCK ? '' : '<span class="handle" data-drag="' + kind + '" title="按住上下拖曳">' + ic('grip') + '</span>'; }
 function lockBtn(mini) { return '<button class="btn ghost sm" data-act="dragLock" title="' + (DRAGLOCK ? '解除鎖定，可以拖曳排序' : '鎖定排序，避免不小心拖到') + '" aria-label="' + (DRAGLOCK ? '排序已鎖定' : '鎖定排序') + '">' + ic(DRAGLOCK ? 'lock' : 'unlock') + (mini ? (DRAGLOCK ? ' 已鎖' : ' 鎖定') : (DRAGLOCK ? ' 排序已鎖定' : ' 鎖定排序')) + '</button>'; }
 document.addEventListener('pointerdown', function (e) {
   var h = e.target.closest('[data-drag]'); if (!h) return;
@@ -3952,7 +3957,7 @@ function renderManage() {
   if (!isCat) S.vars.forEach(function (v) { if (!v.deletedAt && v.locationId) used[v.locationId] = (used[v.locationId] || 0) + 1; });
   return head(isCat ? '分類管理' : '存放位置管理') +
     '<div class="card list" data-sl="mg">' + (list.length ? list.map(function (x, i) {
-      return '<div class="li dri" data-i="' + i + '" style="cursor:default">' + (list.length > 1 ? '<span class="handle" data-drag="mg" title="按住上下拖曳">⠿</span>' : '') + (isCat ? '<div class="mini" style="font-size:1.4rem">' + catVisual(x, 120) + '</div>' : '<span>' + ic('pin') + '</span>') +
+      return '<div class="li dri" data-i="' + i + '" style="cursor:default">' + (list.length > 1 ? '<span class="handle" data-drag="mg" title="按住上下拖曳">' + ic('grip') + '</span>' : '') + (isCat ? '<div class="mini" style="font-size:1.4rem">' + catVisual(x, 120) + '</div>' : '<span>' + ic('pin') + '</span>') +
         '<div class="grow">' + esc(x.name) + '<div class="tiny muted">' + (used[x.id] || 0) + ' 筆使用中</div></div>' +
         '<button class="btn ghost sm" data-act="editItem" data-id="' + x.id + '">' + ic('edit') + '</button>' +
         '<button class="btn ghost sm" data-act="delItem" data-id="' + x.id + '">' + ic('trash') + '</button></div>';
@@ -4017,7 +4022,7 @@ function renderTrash() {
   var tpls = (S.tpls || []).filter(function (t) { return t.deletedAt; }).sort(by);
   function row(thumb, title, sub, at, rAct, pAct, id) {
     var k = rAct + ':' + id, on = !!TSEL[k]; all.push(k);
-    return '<div class="li trrow' + (on ? ' on' : '') + '" data-act="trSel" data-k="' + k + '"><span class="trchk">' + (on ? '✓' : '') + '</span><div class="mini">' + thumb + '</div><div class="grow"><b>' + title + '</b>' + (sub ? '<div class="tiny muted">' + sub + '</div>' : '') +
+    return '<div class="li trrow' + (on ? ' on' : '') + '" data-act="trSel" data-k="' + k + '"><span class="trchk">' + (on ? ic('check') : '') + '</span><div class="mini">' + thumb + '</div><div class="grow"><b>' + title + '</b>' + (sub ? '<div class="tiny muted">' + sub + '</div>' : '') +
       '<div class="tiny" style="color:var(--danger)">' + trashLeft(at) + '</div></div>' +
       '<button class="btn sm primary" data-act="' + rAct + '" data-id="' + id + '">' + ic('undo') + ' 移回</button>' +
       '<button class="btn ghost sm" data-act="' + pAct + '" data-id="' + id + '" title="永久刪除">' + ic('trash') + '</button></div>';
@@ -4074,9 +4079,9 @@ function toolsMore() {
 function renderTools() {
   var l = allTools(), more = toolsMore();
   return head(ic('tools') + ' 工具管理') +
-    '<p class="small muted">專案的工具選單會照這裡排列，所有裝置共用。按住 ⠿ 上下拖曳可以換順序。改名或刪除，都不會動到以前專案的工具紀錄。</p>' +
+    '<p class="small muted">專案的工具選單會照這裡排列，所有裝置共用。按住 ' + ic('grip') + ' 上下拖曳可以換順序。改名或刪除，都不會動到以前專案的工具紀錄。</p>' +
     (l.length ? '<div class="card list" data-sl="tl">' + l.map(function (t, i) {
-      return '<div class="li dri" data-i="' + i + '" style="cursor:default;gap:8px"><span class="handle" data-drag="tl" title="按住上下拖曳">⠿</span><span class="grow" style="min-width:0;overflow-wrap:anywhere">' + esc(t) + '</span>' +
+      return '<div class="li dri" data-i="' + i + '" style="cursor:default;gap:8px"><span class="handle" data-drag="tl" title="按住上下拖曳">' + ic('grip') + '</span><span class="grow" style="min-width:0;overflow-wrap:anywhere">' + esc(t) + '</span>' +
         '<button class="icon-btn" data-act="toolRename" data-t="' + esc(t) + '" aria-label="修改 ' + esc(t) + '">' + ic('edit') + '</button>' +
         '<button class="icon-btn" data-act="toolDel" data-t="' + esc(t) + '" aria-label="刪除 ' + esc(t) + '">' + ic('trash') + '</button></div>';
     }).join('') + '</div>' : '<div class="card muted small">清單是空的，按「新增工具」加一個。</div>') +
@@ -6227,10 +6232,10 @@ var ACT = {
   openUnits: function () {
     openOverlay('units', function () {
       return head(ic('scale') + ' 單位管理') +
-        '<p class="small muted">按住 ⠿ 上下拖曳調整順序，按垃圾桶刪除（內建的是隱藏，隨時可以恢復）。單位選單會照這裡排列，所有裝置共用。</p>' +
+        '<p class="small muted">按住 ' + ic('grip') + ' 上下拖曳調整順序，按垃圾桶刪除（內建的是隱藏，隨時可以恢復）。單位選單會照這裡排列，所有裝置共用。</p>' +
         '<div class="card list" data-sl="un">' + allUnits().map(function (u, i) {
           var mine = (P.units || []).indexOf(u) >= 0;
-          return '<div class="li dri" data-i="' + i + '" style="cursor:default;gap:8px"><span class="handle" data-drag="un" title="按住上下拖曳">⠿</span><span class="grow">' + esc(u) + (mine ? '' : ' <span class="tiny muted">內建</span>') + '</span>' +
+          return '<div class="li dri" data-i="' + i + '" style="cursor:default;gap:8px"><span class="handle" data-drag="un" title="按住上下拖曳">' + ic('grip') + '</span><span class="grow">' + esc(u) + (mine ? '' : ' <span class="tiny muted">內建</span>') + '</span>' +
             (mine ? '<button class="icon-btn" data-act="rmUnitPreset" data-u="' + esc(u) + '" aria-label="刪除">' + ic('trash') + '</button>'
                   : '<button class="icon-btn" data-act="hideUnit" data-u="' + esc(u) + '" aria-label="隱藏">' + ic('trash') + '</button>') + '</div>';
         }).join('') + '</div>' +
@@ -6833,7 +6838,7 @@ var ACT = {
         .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
     });
   },
-  dragLock: function () { DRAGLOCK = !DRAGLOCK; try { localStorage.setItem('ml_draglock', DRAGLOCK ? '1' : ''); } catch (e) {} refreshOverlay(); render(); toast(DRAGLOCK ? '已鎖定排序' : '可以按住 ⠿ 拖曳排序'); },
+  dragLock: function () { DRAGLOCK = !DRAGLOCK; try { localStorage.setItem('ml_draglock', DRAGLOCK ? '1' : ''); } catch (e) {} refreshOverlay(); render(); toast(DRAGLOCK ? '已鎖定排序' : '可以按住左邊的六個點拖曳排序'); },
   teMade: function (el) {
     var cw = TF.t.colorways[Number(el.getAttribute('data-i'))] || dzCw(), n = Number(cw.count) || 0, d = el.getAttribute('data-d');
     var m = d === 'all' ? n : Math.max(0, Math.min(n, cwMade(cw) + Number(d)));
@@ -8092,10 +8097,12 @@ ACT.houseNo = function (el) {
    缺的字會自動用原本的字體；讀不到字型檔時整個退回原本的字體。 */
 var UF = (function () {
   var H = null, st = {}, faces = [], fam = '', files = [], locals = null, bad = '', busy = '', seq = 0, tn = 0, input = null, q = '';
-  var MAX = 40 * 1048576, KEEP = 30, IV = 2;   // IV：檢查方式的版本，改了檢查方式就加 1，舊的字體會重新檢查一次
+  var MAX = 40 * 1048576, KEEP = 30, IV = 3;   // IV：檢查方式的版本，改了檢查方式就加 1，舊的字體會重新檢查一次
   var CJK = '材料庫鉤織小屋作品專案顏色數量儲存編輯刪除設定備份還原連結復製確認取消搜尋位置單價補貨報廢盤點圈針短長鬆緊勾環毛線開始結束體齊關閉選擇繼續離線網路歷史紀錄個張顆隻雙麼這裡與為';
   var SIGN = '0123456789+-×÷=%.,:/()＋－−✓✕›‹▲▼⋮⠿⇄→←・…「」，。！？～：；（）$＄';
   var NUMS = '0123456789.,+-−×÷=%:/$';
+  /* 當圖示用的符號一律用原本的字體：× ÷ ‹ › 箭頭 數學符號 圖形 勾叉 點字 ＋ － 和表情符號。有些匯入的字體把它們畫成愛心等圖案 */
+  var ICONS = [[0xD7, 0xD7], [0xF7, 0xF7], [0x2039, 0x203A], [0x2190, 0x23FF], [0x2500, 0x2BFF], [0xFE0E, 0xFE0F], [0xFF0B, 0xFF0B], [0xFF0D, 0xFF0D], [0x1F000, 0x1FAFF]];
   function read() { try { st = JSON.parse(localStorage.getItem(H.key) || '{}') || {}; } catch (e) { st = {}; } if (!Array.isArray(st.locals)) st.locals = st.local ? [st.local] : []; delete st.local; }
   function write() { try { localStorage.setItem(H.key, JSON.stringify(st)); } catch (e) {} }
   function tries(n) { try { if (n) localStorage.setItem(H.key + '_try', n); else localStorage.removeItem(H.key + '_try'); return 0; } catch (e) { return 0; } }
@@ -8134,11 +8141,11 @@ var UF = (function () {
     if (o.weight) d.weight = o.weight;
     if (o.w > 1.04) d.sizeAdjust = Math.round(100 / o.w) + '%';
     var skip = (o.skip || []).concat(o.num ? [] : NUMS.split('').map(function (c) { return c.charCodeAt(0); }));   // 小數點、千分位要和數字用同一種字，不然 48.5 會看成 485
-    if (skip.length) d.unicodeRange = range(skip);
+    d.unicodeRange = range(skip);
     return new FontFace(name, src, d);
   }
   function range(skip) {
-    var a = [], from = 0; skip.slice().sort(function (x, y) { return x - y; }).forEach(function (c) { if (c > from) a.push([from, c - 1]); if (c >= from) from = c + 1; }); a.push([from, 0x10FFFF]);
+    var a = [], from = 0; skip.map(function (c) { return [c, c]; }).concat(ICONS).sort(function (x, y) { return x[0] - y[0]; }).forEach(function (c) { if (c[0] > from) a.push([from, c[0] - 1]); if (c[1] >= from) from = c[1] + 1; }); a.push([from, 0x10FFFF]);
     return a.map(function (r) { return 'U+' + r[0].toString(16) + '-' + r[1].toString(16); }).join(',');
   }
   /* 把字畫出來比對：和只用後備字體畫的一樣＝缺字；畫出來是空白＝那個字不要用這個字型 */
@@ -8167,7 +8174,7 @@ var UF = (function () {
     NUMS.slice(10).split('').forEach(function (ch) {
       var k = ch.charCodeAt(0); if (skip.indexOf(k) >= 0) return;
       var a = ink(ch, q1 + 'sans-serif'), b = ink(ch, 'sans-serif'), dot = ch === '.' || ch === ',';
-      if (a.n < b.n * (dot || ch === ':' ? .4 : .25) || (dot && (a.w < 12 || a.x < 0 || a.x > a.w || a.y < -30 || a.y > 20))) skip.push(k);
+      if (a.n < b.n * (dot || ch === ':' ? .4 : .25) || (dot && (a.w < 12 || a.x < 0 || a.x > a.w || a.y < -30 || a.y > 20)) || a.w > 125) skip.push(k);   // 比一個國字還寬＝被畫成圖案
     });
     x.font = '100px ' + q1 + 'serif';
     var ds = '0123456789'.split('').map(function (n) { return x.measureText(n).width; }), hi = Math.max.apply(null, ds), lo = Math.min.apply(null, ds);
@@ -8532,7 +8539,7 @@ var HELP = {
     ['icon', '把材料庫放到手機主畫面', null, '之後從主畫面的圖示打開，就像一般 APP。'],
     ['add', '新增第一個材料', ['到下方「材料庫」，按右上角的「新增」。', '填材料名稱，選分類和存放位置。', '填數量和購買單價，也可以放照片。', '按「儲存」。'], '趕時間可以按「快速新增」，只填名稱和數量，之後再補。', '打開完整新增', 'data-act="newFull"'],
     ['colors', '一個材料有很多顏色', ['新增或編輯材料時，勾選「這個材料有多個顏色／規格」。', '按「批次新增」，一行寫一個顏色，例如「01 白色」。', '每個顏色可以有自己的數量、單價和照片。', '按「儲存」。'], '同一種毛線的不同顏色放在同一個材料裡，做專案時換色會比較快。'],
-    ['unit', '用「克」記用量，庫存算「球」', ['編輯材料，庫存單位選「球」。', '在「使用單位」按「新增使用單位」，填 1 球 ＝ 50 克。', '按「儲存」。之後填用量時就能選「克」，會自動換算。'], '一包有很多根的材料，按 ⇄ 換方向，改填 1 包 ＝ 100 根。'],
+    ['unit', '用「克」記用量，庫存算「球」', ['編輯材料，庫存單位選「球」。', '在「使用單位」按「新增使用單位」，填 1 球 ＝ 50 克。', '按「儲存」。之後填用量時就能選「克」，會自動換算。'], '一包有很多根的材料，按換方向的圖示（兩個箭頭），改填 1 包 ＝ 100 根。'],
     ['find', '快速找到材料', '「材料庫」上方可以搜尋名稱、顏色、品牌、標籤和位置。按「篩選」可以只看某個位置或低庫存，旁邊可以換排序。', '常用的材料打開後按「釘選」，會排在最前面。', '去材料庫', 'data-act="helpPage" data-page="library"']
   ],
   stock: [
@@ -8565,7 +8572,7 @@ var HELP = {
     ['again', '再做一批時，小屋怎麼做', ['先在材料庫打開已完成的專案，按「再做一批」。', '在小屋打開原本那件作品，到「材料」按「做新的一批」。', '確認後會多一件作品，連到最新的一批，做法和圖解都帶過去，圈數和時間從 0 開始。'], '以前的作品、進度和扣過的庫存都留在原本那一批，不會變。看不到「做新的一批」的話，請先把小屋更新到 1.29.0。小屋還沒有這件作品時，在「新增作品」按「從材料庫專案建立」，選寫著新批次的那一個。'],
     ['auto', '在小屋做好，直接扣庫存', ['在小屋的作品打開「材料」，按「確認用量並扣庫存」。', '選這次做好幾件，確認實際用量。', '看清楚會扣什麼，再按「扣庫存」。'], '連到專案的作品不用再按同意，專案的已做件數也會一起增加。如果先在這裡按「＋1 件」扣了，小屋的作品會顯示「材料庫已經扣了幾件」，在小屋按「這件做好了」就會對上，不會再扣一次。小屋開始鉤，專案會從「尚未開始」變成「製作中」；件數全部做滿，專案會變成「已完成」。你自己改過狀態，不會又被改回去。在小屋扣過的，<b>不要</b>再到材料庫按「＋1 件」，不然會多算一件。任何一種材料不夠時，全部都不會扣。'],
     ['per', '在小屋改每件用量', '連到專案的作品，可以在小屋改「每件用量」（小屋要先更新到有這個功能的版本），這裡的專案會一起改。已經做好的件數、扣過的材料和庫存都不變，之後做的才用新用量。', '配色的規則和這裡一樣：第一個配色的用量是共用的，其他沒調整過的配色會一起變；在其他配色改，只會影響那個配色。改錯了，打開專案，點開「小屋改過的用量」，按「復原」。那裡也可以設定幾天後自動刪除紀錄。只刪紀錄，用量和庫存不變，刪掉後就不能復原。'],
-    ['qty', '在小屋改專案的件數', ['在小屋打開連到專案的作品，按作品上面的件數，再按右上角的鉛筆。', '用「＋」「−」改成要做的件數，按「儲存」。'], '這裡的專案會一起改，庫存不會動。不能少於已經做好的件數。已經再做一批的專案，舊的那一批不能再加件數，請加在最新的一批。'],
+    ['qty', '在小屋改專案的件數', ['在小屋打開連到專案的作品，按作品上面的件數，再按右上角的鉛筆。', '用「＋」「−」改成要做的件數，按「儲存」。'], '這裡的專案會一起改，庫存不會動。不能少於已經做好的件數。有「部分換色」的配色，多的件會用主色，換了顏色的件數不變；要增減換色的件，請在這裡的專案改。已經再做一批的專案，舊的那一批不能再加件數，請加在最新的一批。'],
     ['time', '小屋計時的時間，自動帶進專案', '連到專案的作品，在小屋計時的時間會自動填進專案的人工「時數」，成本跟著算。打開專案往下看「成本」，點「明細」，會寫小屋計時多久。', '時數自己改過，就會用你填的，不會被蓋掉；想恢復自動，把時數清空再儲存。選「填金額」並填了金額的專案，只顯示時間，不改成本。用做好的作品當材料時，那個材料的單價已經算過它的人工，所以只帶這次做的時間。'],
     ['pic', '作品照片和小屋同步', '連到專案的作品，照片會在兩邊互相出現，圖解不會。在其中一邊刪掉時，小屋會先問另一邊要不要一起刪。專案最多 15 張照片，多的只留在小屋。', '在專案頁按「打開小屋的作品」，可以直接看圖解和進度。'],
     ['del', '刪掉專案時，小屋的作品怎麼辦', '在專案按「刪除」時會問你。選「專案和小屋作品一起刪」，小屋的作品會移到小屋的垃圾桶；選「只刪專案，小屋作品留著」，作品和進度都不變。', '兩種都可以反悔：專案在材料庫的「回收桶」移回，作品在小屋的垃圾桶復原。已扣的庫存不會自動退回。'],
@@ -9120,9 +9127,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000059';
-var APP_VERSION = '2.24.0';
-var APP_TIME = '2026-12-30 15:52';
+var APP_BUILD = '30000000000060';
+var APP_VERSION = '2.25.0';
+var APP_TIME = '2026-12-31 00:30';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
