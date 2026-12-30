@@ -384,6 +384,9 @@ body.is-dragging img{-webkit-user-drag:none;pointer-events:none}
 .trow{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 6px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .trow::-webkit-scrollbar{display:none}
 .tpick{flex:none;display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:0;padding:2px;cursor:pointer;color:var(--muted);font:inherit;font-size:.72rem;width:62px}
+#themes .trow{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:10px;overflow:visible}#themes .tpick{width:auto;min-width:0;max-width:100%}#themes .tpick.off{display:none}
+@media(min-width:900px){#themes .trow{grid-template-columns:repeat(auto-fill,62px)}}
+.thft{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px;margin-top:2px}.thmore{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 4px 0 12px;border:0;background:none;color:var(--muted);font:inherit;font-size:.82rem;white-space:nowrap;cursor:pointer}.thmore[hidden]{display:none}.thmore svg{transition:transform .2s}.thmore[aria-expanded=true] svg{transform:rotate(180deg)}
 .tpick span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60px}
 .tdot{display:flex;align-items:center;justify-content:center;gap:4px;width:58px;height:30px;border-radius:15px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);outline:2px solid transparent;outline-offset:2px}
 .tdot b{display:block;width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px #0002}
@@ -1578,7 +1581,7 @@ function copyProject_(p) {
   rec.startDate = ''; rec.endDate = ''; rec.photos = '[]'; rec.producedMaterialId = ''; rec.produced = ''; rec.series = ''; rec.batch = ''; rec.houseTime = '';
   var past = {}, gn = {};
   try { var gl = JSON.parse(rec.groups || '[]'); gl.forEach(function (g) { gn[g.id] = { c: g.cwId || g.id, n: Number(g.qty) || 0 }; g.made = 0; }); rec.groups = rec.groups ? JSON.stringify(gl) : ''; } catch (e) {}
-  try { var dz = JSON.parse(rec.design || ''); if (dz && dz.colorways) { dz.colorways.forEach(function (c) { delete c.scrap; delete c.scrapCost; if (c.past) past[c.id] = { past: c.past }; delete c.past; c.made = '0'; }); delete dz.log; rec.design = JSON.stringify(dz); } } catch (e) {}
+  try { var dz = JSON.parse(rec.design || ''); if (dz && dz.colorways) { dz.colorways.forEach(function (c) { delete c.scrap; delete c.scrapCost; if (c.past) past[c.id] = { past: c.past }; delete c.past; delete c.pk; c.made = '0'; }); delete dz.log; rec.design = JSON.stringify(dz); } } catch (e) {}
   if (rec.laborMode === 'hours') { rec.laborHours = ''; rec.laborCost = ''; }
   rec.matCostSnapshot = ''; rec.completedAt = ''; rec.createdAt = now; rec.updatedAt = now; rec.deletedAt = '';
   Store.insert('Projects', rec);
@@ -1734,8 +1737,72 @@ function syncProduced_(projectId, requestId, why) {   // why = { plus, minus }�
    所以離線時按的、或別的裝置剛改過專案，都能直接合併，不會同步失敗。 */
 /* 小屋改過每件用量：改之前做好的件數照原本的量。cw.past[設計列] = { v 顏色, s [[件數, 每件扣多少（庫存單位）], …] }，之後做的用剩下的平均 */
 function pastOf_(cw, r) { var h = cw && cw.past && cw.past[r.lineId]; return h && h.v === r.variantId && Array.isArray(h.s) ? h.s : null; }
+/* ---------- 部分換色：做好的每一件各用哪個顏色 ----------
+   cw.split[設計列] = [{ vid, n 幾件 }]，主色做剩下的。cw.pk = 做好的每一件選的顏色（從第 1 件排起，pkEnc_ 的格式）。
+   沒選的照材料庫的順序：先扣主色，再依序扣換的顏色。選的顏色和順序完全一樣時就不記 pk。 */
+function pkEnc_(o) {   // { 設計列: [顏色編號或空白] } → 縮短的寫法，顏色編號只存一次
+  var v = [], l = {}, any = false; Object.keys(o || {}).forEach(function (L) { any = true; l[L] = o[L].map(function (x) { if (!x) return '-'; var i = v.indexOf(x); if (i < 0) i = v.push(x) - 1; return i; }).join(' '); }); return any ? { v: v, l: l } : null;
+}
+function pkDec_(p) { var o = {}; if (p && p.l && Array.isArray(p.v)) Object.keys(p.l).forEach(function (L) { var s = String(p.l[L]); o[L] = s ? s.split(' ').map(function (x) { return p.v[x] || ''; }) : []; }); return o; }
+/** 這一列可以用的顏色 [{ v 顏色, c 幾件, ks [[第幾個換色（主色是 -1）, 幾件]] }]；沒有部分換色時是 null */
+function pkParts_(cw, L, n) {
+  var sp = cw && cw.split && cw.split[L], main = cw && cw.colors && cw.colors[L], left = n, out = [], hit = false; if (!Array.isArray(sp) || !sp.length || !main) return null;
+  out.push({ v: main, c: 0, ks: [[-1, 0]] });
+  sp.filter(function (x) { return x && x.vid; }).forEach(function (x, k) {
+    var c = Math.max(0, Math.min(left, Number(x.n) || 0)), o; if (!c || x.vid === main) return; hit = true; left -= c;
+    o = out.filter(function (y) { return y.v === x.vid; })[0]; if (!o) out.push(o = { v: x.vid, c: 0, ks: [] }); o.c += c; o.ks.push([k, c]);
+  });
+  out[0].c = left; out[0].ks[0][1] = left; return hit ? out : null;
+}
+function pkIx_(l, v) { for (var i = 0; i < l.length; i++) if (l[i].v === v) return i; return -1; }
+/** 做好 made 件時，每一件用的顏色 */
+function pkSeq_(cw, L, l, made, list) {
+  var pk = list || pkDec_(cw.pk)[L] || [], u = l.map(function () { return 0; }), out = [], i, k;
+  for (i = 0; i < made; i++) { k = pk[i] ? pkIx_(l, pk[i]) : -1; if (k >= 0 && u[k] < l[k].c) { u[k]++; out.push(l[k].v); } else out.push(''); }
+  for (i = 0, k = 0; i < made; i++) if (!out[i]) { while (k < l.length && u[k] >= l[k].c) k++; if (k >= l.length) break; u[k]++; out[i] = l[k].v; }
+  return out;
+}
+/** 材料列在做好 made 件時用了幾件 { c 一共幾件, d 用掉幾件 }；不是部分換色的列是 null */
+function pkRow_(cw, r, n, made) {
+  var a = String(r.lineId || '').split('#'), l = a[0] && pkParts_(cw, a[0], n), k = a[1] === undefined ? -1 : Number(a[1]), x, i, d; if (!l) return null;
+  for (i = 0; i < l.length; i++) for (x = 0, d = -1; x < l[i].ks.length; x++) if (l[i].ks[x][0] === k) {
+    if (d < 0) d = pkSeq_(cw, a[0], l, Math.min(made, n)).filter(function (v) { return v === l[i].v; }).length;
+    l[i].ks.slice(0, x).forEach(function (y) { d -= Math.min(d, y[1]); }); return { c: l[i].ks[x][1], d: Math.min(d, l[i].ks[x][1]) };
+  }
+  return null;
+}
+/** 件數從 a 變成 b：留下前面的，多的照 want（{ 設計列: 每一件的顏色 }），沒指定就照順序 */
+function pkMove_(cw, n, a, b, want) {
+  var o = {}, was = pkDec_(cw.pk); Object.keys(cw.split || {}).forEach(function (L) {
+    var l = pkParts_(cw, L, n), q, z; if (!l) return; q = want && Array.isArray(want[L]) ? want[L] : pkSeq_(cw, L, l, a, was[L] || []).slice(0, b);
+    q = pkSeq_(cw, L, l, b, q); z = pkSeq_(cw, L, l, b, []); if (q.join() !== z.join()) o[L] = q;
+  });
+  o = pkEnc_(o); if (o) cw.pk = o; else delete cw.pk; return cw;
+}
+/* 小屋的一件作品從 cur 件變成 w 件（專案變 dp 件，其中 x 件是認領的）：算出專案和這件作品之後的顏色。
+   mine＝這件作品原本每件的顏色，want＝小屋送來的（整串）。只看多了或少了哪幾件，已經扣好的不會換顏色。 */
+function pkPlan_(cw, n, made, dp, cur, w, x, mine, want) {
+  var o = { all: {}, was: {}, mine: {}, cw: null, over: '' }, any = false;
+  Object.keys(cw.split || {}).forEach(function (L) {
+    var l = pkParts_(cw, L, n), P, W, N, i, k, add, u; if (!l) return; any = true;
+    P = pkSeq_(cw, L, l, made); o.was[L] = P.slice(); W = (mine[L] || []).slice(0, cur); while (W.length < cur) W.push('');
+    N = want && Array.isArray(want[L]) ? want[L].slice(0, w).map(function (v) { return typeof v === 'string' ? v : ''; }) : W.slice(0, w); while (N.length < w) N.push('');
+    if (dp > 0) {
+      add = N.slice(); W.forEach(function (v) { i = add.indexOf(v); if (i < 0) i = add.indexOf(''); if (i < 0) i = 0; add.splice(i, 1); }); add = add.slice(add.length - dp);
+      for (i = 0; i < x; i++) W.push('');
+      u = P.concat(); add.forEach(function (v) { k = v ? pkIx_(l, v) : -1; if (v && k >= 0 && u.filter(function (y) { return y === v; }).length >= l[k].c) o.over = v; u.push(k < 0 ? '' : v); });
+      P = pkSeq_(cw, L, l, made + dp, u); W = W.concat(P.slice(made));
+    } else if (w < cur) {
+      var left = W.slice(); N.forEach(function (v) { i = left.indexOf(v); if (i < 0) i = left.indexOf(''); if (i < 0) i = 0; left.splice(i, 1); });
+      left.forEach(function (v, j) { i = W.lastIndexOf(v); W.splice(i, 1); if (j >= -dp) return; i = v ? P.lastIndexOf(v) : -1; P.splice(i < 0 ? P.length - 1 : i, 1); });
+    } else for (i = 0; i < x; i++) W.push('');
+    o.all[L] = P; o.mine[L] = W;
+  });
+  if (!any) return null; o.cw = pkMove_(JSON.parse(JSON.stringify(cw)), n, made, made + dp, o.all); return o;
+}
 /** 這一列做到第 made 件時，一共要扣多少 */
 function rowAt_(cw, r, n, made) {
+  var pp = pkRow_(cw, r, n, made); if (pp) return !pp.c ? 0 : pp.d >= pp.c ? num_(Number(r.qty) || 0) : num_((Number(r.qty) || 0) * pp.d / pp.c);
   var q = Number(r.qty) || 0, h = pastOf_(cw, r), k = 0, P = 0, left; made = Math.min(made, n); if (!n) return 0;
   if (!h) return num_(q * made / n);
   left = made; h.forEach(function (x) { k += x[0]; P += x[0] * x[1]; }); if (n > k && made > k) return made === n ? num_(q) : num_(P + (q - P) * (made - k) / (n - k));
@@ -1773,6 +1840,7 @@ function projectQuick_(p) {
       c.scrapCost = num_(Math.max(0, (Number(c.scrapCost) || 0) + (Number(p.scrapCost) || 0)));
     }
   });
+  if (design && Array.isArray(design.colorways)) design.colorways.forEach(function (c) { if (c.id === (g.cwId || g.id)) pkMove_(c, n, before, made, p.pk); });
   var mats = rows.sort(function (a, b) { return (Number(a.sort) || 0) - (Number(b.sort) || 0); }).map(function (r) {
     var o = { id: r.id, kind: r.kind || '', variantId: r.variantId, qty: r.qty, confirmed: !!r.confirmed, note: r.note || '', groupId: r.groupId || '', lineId: r.lineId || '' };
     var gx = groups.filter(function (y) { return y.id === r.groupId; })[0];
@@ -2595,6 +2663,7 @@ function render() {
   main.innerHTML = ({ home: renderHome, library: renderLibrary, projects: renderProjects, logs: renderLogs, settings: renderSettings }[S.page])();
   if (S.page === 'library') renderResults();
   if (S.page === 'projects') renderPjList();
+  if (S.page === 'settings') themeFit();
   refreshOverlay();
   updateNetBar(); saveCache();
   if (pl) placeOpen(pl);
@@ -3814,14 +3883,28 @@ function seg(key, opts) {
     return '<button class="' + (String(cur) === String(o[0]) ? 'on' : '') + '" data-act="pref" data-k="' + key + '" data-v="' + o[0] + '">' + o[1] + '</button>';
   }).join('') + '</div>';
 }
+/* 外觀主題超過一排時只留一排，正在用的一定看得到。一排幾個照畫面寬度算，開關記在這台裝置。 */
+var THOPEN = 0; try { THOPEN = localStorage.getItem('ml_thopen') === '1' ? 1 : 0; } catch (e) {}
+function themeFit() {
+  var box = $('#themes .trow'), b = $('#themes .thmore'); if (!box || !b) return;
+  var L = [].slice.call(box.children); L.forEach(function (x) { x.classList.remove('off'); });
+  var n = getComputedStyle(box).gridTemplateColumns.split(' ').length, more = L.length > n;
+  b.hidden = !more; if (!more) return;
+  b.setAttribute('aria-expanded', THOPEN ? 'true' : 'false');
+  b.innerHTML = (THOPEN ? '收起' : '看全部 ' + (L.length - 1) + ' 個') + ic('down');
+  if (THOPEN) return;
+  var on = L.findIndex(function (x) { return x.classList.contains('on'); });
+  L.forEach(function (x, i) { x.classList.toggle('off', on >= n ? i >= n - 1 && i !== on : i >= n); });
+}
+window.addEventListener('resize', function () { if (S.page === 'settings') themeFit(); });
 function renderSettings() {
   var trash = trashCount();
   return '<div class="topbar"><h1>設定</h1></div>' +
-    '<div class="section"><h2>' + ic('palette') + ' 外觀主題<span class="grow"></span><span class="small muted" style="font-weight:400">' + esc((allThemes().filter(function (t) { return t.id === LOOK.theme; })[0] || {}).name || '') + '</span></h2>' +
+    '<div class="section" id="themes"><h2>' + ic('palette') + ' 外觀主題<span class="grow"></span><span class="small muted" style="font-weight:400">' + esc((allThemes().filter(function (t) { return t.id === LOOK.theme; })[0] || {}).name || '') + '</span></h2>' +
       '<div class="trow">' + allThemes().map(function (t) {
         return '<button class="tpick' + (LOOK.theme === t.id ? ' on' : '') + '" data-act="pref" data-k="theme" data-v="' + esc(t.id) + '" title="' + esc(t.name) + '">' + themeDot(t.c) + '<span>' + esc(t.name.replace(/風$/, '')) + '</span></button>';
       }).join('') + '<button class="tpick" data-act="themeEd" title="自訂主題"><i class="tdot add">' + ic('plus') + '</i><span>自訂</span></button></div>' +
-      '<p class="tiny muted" style="margin:6px 0 0">只套用在這台裝置</p>' +
+      '<div class="thft"><p class="tiny muted" style="margin:0">只套用在這台裝置</p><button type="button" class="thmore" data-act="thTog" hidden></button></div>' +
       ((LOOK.themes || []).length ? '<div style="text-align:right;margin-top:2px"><a href="javascript:void 0" class="small" data-act="themeEd" data-id="' + (/^c:/.test(LOOK.theme) ? esc(LOOK.theme.slice(2)) : '') + '">' + ic('edit') + ' ' + (/^c:/.test(LOOK.theme) ? '編輯這個自訂主題' : '管理自訂主題') + '</a></div>' : '') + '</div>' +
     '<div class="section"><h2>' + ic('adjust') + ' 個人化</h2><div class="card">' +
       '<div class="setrow" style="cursor:default"><span class="grow">深色模式<div class="tiny muted">只套用在這台裝置</div></span>' + seg('dark', [[false, '關'], [true, '開']]) + '</div>' +
@@ -4438,6 +4521,7 @@ function projPayload() {
   });
   designSync();
   p.groups = (PF.groups || []).map(function (g) { return { id: g.id, cwId: g.cwId, cwName: g.cwName, opts: g.opts || {}, qty: g.qty, made: g.made || 0 }; });
+  PF.design.colorways.forEach(function (c) { if (c.pk) pkMove_(c, Number(c.count) || 0, cwMade(c), cwMade(c)); });   // 件數改少了，後面幾件選過的顏色不留
   PF.design.colorways.forEach(function (c) {   // 換了顏色、改成部分換色或刪掉的材料，不用再記原本的用量
     Object.keys(c.past || {}).forEach(function (id) {
       var row = PF.rows.filter(function (r) { return r.groupId === c.id && r.lineId === id && r.hist; })[0], ln = null;
@@ -4785,8 +4869,72 @@ function grpRows(gid) { return PF.rows.filter(function (r) { return r.groupId ==
 function grpDone(gid) { var rs = grpRows(gid); return rs.length > 0 && rs.every(function (r) { return r.confirmed; }); }
 /* 小屋改過每件用量：改之前做好的件數照原本的量。cw.past[設計列] = { v 顏色, s [[件數, 每件扣多少（庫存單位）], …] }，之後做的用剩下的平均 */
 function pastOf(cw, r) { var h = cw && cw.past && cw.past[r.lineId]; return h && h.v === r.variantId && Array.isArray(h.s) ? h.s : null; }
+/* ---------- 部分換色：做好的每一件各用哪個顏色 ----------
+   cw.split[設計列] = [{ vid, n 幾件 }]，主色做剩下的。cw.pk = 做好的每一件選的顏色（從第 1 件排起，pkEnc_ 的格式）。
+   沒選的照材料庫的順序：先扣主色，再依序扣換的顏色。選的顏色和順序完全一樣時就不記 pk。 */
+function pkEnc_(o) {   // { 設計列: [顏色編號或空白] } → 縮短的寫法，顏色編號只存一次
+  var v = [], l = {}, any = false; Object.keys(o || {}).forEach(function (L) { any = true; l[L] = o[L].map(function (x) { if (!x) return '-'; var i = v.indexOf(x); if (i < 0) i = v.push(x) - 1; return i; }).join(' '); }); return any ? { v: v, l: l } : null;
+}
+function pkDec_(p) { var o = {}; if (p && p.l && Array.isArray(p.v)) Object.keys(p.l).forEach(function (L) { var s = String(p.l[L]); o[L] = s ? s.split(' ').map(function (x) { return p.v[x] || ''; }) : []; }); return o; }
+/** 這一列可以用的顏色 [{ v 顏色, c 幾件, ks [[第幾個換色（主色是 -1）, 幾件]] }]；沒有部分換色時是 null */
+function pkParts_(cw, L, n) {
+  var sp = cw && cw.split && cw.split[L], main = cw && cw.colors && cw.colors[L], left = n, out = [], hit = false; if (!Array.isArray(sp) || !sp.length || !main) return null;
+  out.push({ v: main, c: 0, ks: [[-1, 0]] });
+  sp.filter(function (x) { return x && x.vid; }).forEach(function (x, k) {
+    var c = Math.max(0, Math.min(left, Number(x.n) || 0)), o; if (!c || x.vid === main) return; hit = true; left -= c;
+    o = out.filter(function (y) { return y.v === x.vid; })[0]; if (!o) out.push(o = { v: x.vid, c: 0, ks: [] }); o.c += c; o.ks.push([k, c]);
+  });
+  out[0].c = left; out[0].ks[0][1] = left; return hit ? out : null;
+}
+function pkIx_(l, v) { for (var i = 0; i < l.length; i++) if (l[i].v === v) return i; return -1; }
+/** 做好 made 件時，每一件用的顏色 */
+function pkSeq_(cw, L, l, made, list) {
+  var pk = list || pkDec_(cw.pk)[L] || [], u = l.map(function () { return 0; }), out = [], i, k;
+  for (i = 0; i < made; i++) { k = pk[i] ? pkIx_(l, pk[i]) : -1; if (k >= 0 && u[k] < l[k].c) { u[k]++; out.push(l[k].v); } else out.push(''); }
+  for (i = 0, k = 0; i < made; i++) if (!out[i]) { while (k < l.length && u[k] >= l[k].c) k++; if (k >= l.length) break; u[k]++; out[i] = l[k].v; }
+  return out;
+}
+/** 材料列在做好 made 件時用了幾件 { c 一共幾件, d 用掉幾件 }；不是部分換色的列是 null */
+function pkRow_(cw, r, n, made) {
+  var a = String(r.lineId || '').split('#'), l = a[0] && pkParts_(cw, a[0], n), k = a[1] === undefined ? -1 : Number(a[1]), x, i, d; if (!l) return null;
+  for (i = 0; i < l.length; i++) for (x = 0, d = -1; x < l[i].ks.length; x++) if (l[i].ks[x][0] === k) {
+    if (d < 0) d = pkSeq_(cw, a[0], l, Math.min(made, n)).filter(function (v) { return v === l[i].v; }).length;
+    l[i].ks.slice(0, x).forEach(function (y) { d -= Math.min(d, y[1]); }); return { c: l[i].ks[x][1], d: Math.min(d, l[i].ks[x][1]) };
+  }
+  return null;
+}
+/** 件數從 a 變成 b：留下前面的，多的照 want（{ 設計列: 每一件的顏色 }），沒指定就照順序 */
+function pkMove_(cw, n, a, b, want) {
+  var o = {}, was = pkDec_(cw.pk); Object.keys(cw.split || {}).forEach(function (L) {
+    var l = pkParts_(cw, L, n), q, z; if (!l) return; q = want && Array.isArray(want[L]) ? want[L] : pkSeq_(cw, L, l, a, was[L] || []).slice(0, b);
+    q = pkSeq_(cw, L, l, b, q); z = pkSeq_(cw, L, l, b, []); if (q.join() !== z.join()) o[L] = q;
+  });
+  o = pkEnc_(o); if (o) cw.pk = o; else delete cw.pk; return cw;
+}
+/* 小屋的一件作品從 cur 件變成 w 件（專案變 dp 件，其中 x 件是認領的）：算出專案和這件作品之後的顏色。
+   mine＝這件作品原本每件的顏色，want＝小屋送來的（整串）。只看多了或少了哪幾件，已經扣好的不會換顏色。 */
+function pkPlan_(cw, n, made, dp, cur, w, x, mine, want) {
+  var o = { all: {}, was: {}, mine: {}, cw: null, over: '' }, any = false;
+  Object.keys(cw.split || {}).forEach(function (L) {
+    var l = pkParts_(cw, L, n), P, W, N, i, k, add, u; if (!l) return; any = true;
+    P = pkSeq_(cw, L, l, made); o.was[L] = P.slice(); W = (mine[L] || []).slice(0, cur); while (W.length < cur) W.push('');
+    N = want && Array.isArray(want[L]) ? want[L].slice(0, w).map(function (v) { return typeof v === 'string' ? v : ''; }) : W.slice(0, w); while (N.length < w) N.push('');
+    if (dp > 0) {
+      add = N.slice(); W.forEach(function (v) { i = add.indexOf(v); if (i < 0) i = add.indexOf(''); if (i < 0) i = 0; add.splice(i, 1); }); add = add.slice(add.length - dp);
+      for (i = 0; i < x; i++) W.push('');
+      u = P.concat(); add.forEach(function (v) { k = v ? pkIx_(l, v) : -1; if (v && k >= 0 && u.filter(function (y) { return y === v; }).length >= l[k].c) o.over = v; u.push(k < 0 ? '' : v); });
+      P = pkSeq_(cw, L, l, made + dp, u); W = W.concat(P.slice(made));
+    } else if (w < cur) {
+      var left = W.slice(); N.forEach(function (v) { i = left.indexOf(v); if (i < 0) i = left.indexOf(''); if (i < 0) i = 0; left.splice(i, 1); });
+      left.forEach(function (v, j) { i = W.lastIndexOf(v); W.splice(i, 1); if (j >= -dp) return; i = v ? P.lastIndexOf(v) : -1; P.splice(i < 0 ? P.length - 1 : i, 1); });
+    } else for (i = 0; i < x; i++) W.push('');
+    o.all[L] = P; o.mine[L] = W;
+  });
+  if (!any) return null; o.cw = pkMove_(JSON.parse(JSON.stringify(cw)), n, made, made + dp, o.all); return o;
+}
 /** 這一列做到第 made 件時，一共要扣多少 */
 function rowAt(cw, r, n, made) {
+  var pp = pkRow_(cw, r, n, made); if (pp) return !pp.c ? 0 : pp.d >= pp.c ? r4(Number(r.qty) || 0) : r4((Number(r.qty) || 0) * pp.d / pp.c);
   var q = Number(r.qty) || 0, h = pastOf(cw, r), k = 0, P = 0, left; made = Math.min(made, n); if (!n) return 0;
   if (!h) return r4(q * made / n);
   left = made; h.forEach(function (x) { k += x[0]; P += x[0] * x[1]; }); if (n > k && made > k) return made === n ? r4(q) : r4(P + (q - P) * (made - k) / (n - k));
@@ -4807,13 +4955,13 @@ function regenGroup(g) {
     if (!vid) return;
     var spx = lineSpec(x.line, cw);
     var label = (x.pt.name || '') + (x.pt.options.length > 1 && x.opt.name ? '（' + x.opt.name + '）' : '') + (spx ? (x.pt.name ? '・' : '') + spx : '');
-    // 部分換色：主色做剩下的件數，先扣主色；做到後面幾件才扣換的顏色
+    // 部分換色：主色做剩下的件數。在小屋選過顏色的件數照選的扣，其他先扣主色、再依序扣換的顏色
     var parts = [], left = n;
     lineSplits(x.line, cw).forEach(function (sp, k) { var c = Math.max(0, Math.min(left, Number(sp.n) || 0)); if (c && sp.vid !== vid) { parts.push({ vid: sp.vid, n: c, key: x.line.id + '#' + k }); left -= c; } });
     parts.unshift({ vid: vid, n: left, key: x.line.id });
-    var doneLeft = made;
+    var pcw = parts.length > 1 ? { colors: {}, split: cw.split, pk: (raw || cw).pk } : null; if (pcw) pcw.colors[x.line.id] = vid;
     parts.forEach(function (pp) {
-      var mk = Math.min(doneLeft, pp.n); doneLeft -= mk;
+      var mk = pcw ? (pkRow_(pcw, { lineId: pp.key }, n, made) || { d: 0 }).d : Math.min(made, pp.n);
       if (!pp.n && pp.key !== x.line.id) return;
       var nt = label + (pp.key !== x.line.id ? '・' + pp.n + ' 件換色' : '');
       // 對回原本的那一列：先比設計裡的列，再比「同顏色＋同部位名稱」，最後才只比顏色
@@ -4960,13 +5108,14 @@ function grpQuick(pid, gid, mode) {
   var made = mode === 'all' ? n : Math.max(0, Math.min(n, before + Number(mode)));
   if (made === before) return;
   var label = grpLabel(projDesignT(p), g), k = Math.abs(made - before), st0 = p.status;
+  var cw0 = cwOf(p, g), was = {}; if (cw0 && made < before) Object.keys(cw0.split || {}).forEach(function (L) { var l = pkParts_(cw0, L, n); if (l) was[L] = pkSeq_(cw0, L, l, before); });   // 復原「−1」時，加回去的那件要是同一個顏色
   var pl = mode === 'all' ? { projectId: pid, groupId: gid, made: n } : { projectId: pid, groupId: gid, delta: made - before };
   loading(true);
   call('projectQuick', Object.assign(pl, { requestId: uid() })).then(function (res) {
     mergeProject(res); render(); refreshOverlay();
     toastUndo(made > before ? '「' + label + '」已做 ' + fmt(made) + ' / ' + fmt(n) + ' 件，扣了 ' + fmt(k) + ' 件的材料' + prodNote(res) + (res.project.status === '已完成' && st0 !== '已完成' ? '。全部做滿，專案改成已完成了' : '')
       : '「' + label + '」改回 ' + fmt(made) + ' / ' + fmt(n) + ' 件，那 ' + fmt(k) + ' 件的材料已加回庫存' + prodNote(res), function () {
-      runUndo(call('projectQuick', { projectId: pid, groupId: gid, delta: before - made, requestId: uid() }).then(mergeProject));
+      runUndo(call('projectQuick', { projectId: pid, groupId: gid, delta: before - made, pk: made < before ? was : undefined, requestId: uid() }).then(mergeProject));
     });
     // 全部做滿時後台會自動改成已完成。還是製作中，就是還有其他材料沒扣（或後台還沒更新），先問
     if (made > before && projFull(projById(pid))) setTimeout(function () { projFinish(pid);
@@ -4989,24 +5138,11 @@ function pickDlg(opts) {
   });
 }
 function cwOf(p, g) { var d = jsonObj(p.design); return d && d.colorways ? d.colorways.filter(function (c) { return c.id === (g.cwId || g.id); })[0] || null : null; }
-/* 一件的材料：第 idx 件（從 0 開始）用到的每個顏色和數量（部分換色：先做主色，後面幾件才是換的顏色） */
+/* 一件的材料：第 idx 件（從 0 開始）用到的每個顏色和數量（部分換色：接著要用的那個顏色） */
 function scrapItems(p, g, idx) {
   var rows = (PMBY[p.id] || []).filter(function (r) { return r.groupId === g.id; }), n = Number(g.qty) || 0, cw = cwOf(p, g), out = [];
   if (!n) return out;
-  var bases = {};
-  rows.forEach(function (r) { var b = r.lineId ? r.lineId.split('#')[0] : '#' + r.id; (bases[b] = bases[b] || []).push(r); });
-  Object.keys(bases).forEach(function (b) {
-    var rs = bases[b];
-    if (b.charAt(0) === '#' || rs.length === 1 && rs[0].lineId === b) { var r0 = rs[0]; out.push({ variantId: r0.variantId, qty: r4(rowAt(cw, r0, n, idx + 1) - rowAt(cw, r0, n, idx)) }); return; }
-    var sp = (cw && cw.split && cw.split[b]) || [], parts = [], used = 0;
-    rs.filter(function (r) { return r.lineId !== b; }).forEach(function (r) { var k = Number(r.lineId.split('#')[1]), c = Number(sp[k] && sp[k].n) || 0; if (c) { parts.push({ r: r, n: c, k: k }); used += c; } });
-    parts.sort(function (x, y) { return x.k - y.k; });
-    var main = rs.filter(function (r) { return r.lineId === b; })[0];
-    if (main && n - used > 0) parts.unshift({ r: main, n: n - used });
-    var at = 0, hit = parts[parts.length - 1];
-    for (var i = 0; i < parts.length; i++) { if (idx < at + parts[i].n) { hit = parts[i]; break; } at += parts[i].n; }
-    if (hit) out.push({ variantId: hit.r.variantId, qty: r4((Number(hit.r.qty) || 0) / hit.n) });
-  });
+  rows.forEach(function (r) { out.push({ variantId: r.variantId, qty: r4(rowAt(cw, r, n, idx + 1) - rowAt(cw, r, n, idx)) }); });
   return out.filter(function (x) { return x.qty > 0; });
 }
 function grpScrap(pid, gid) {
@@ -8374,7 +8510,7 @@ ACT.saveBatch = async function () {
     f.conv = null; f.id = ''; f.base = ''; f.req = BT.req;
     // 有配色的材料列由設計重新算；沒有分到配色的（例如整批共用的包材）照件數比例帶過來
     f.rows = f.rows.filter(function (r) { return !r.groupId; }).map(function (r) { return Object.assign({}, r, { id: '', deductedQty: 0, confirmed: false, inQty: k0 && r.inQty !== '' ? String(r4(Number(r.inQty) * tot / k0)) : r.inQty }); });
-    d.colorways.forEach(function (c, i) { c.count = String(Number((BT.cw[i] || BT.cw[0]).n) || 0); c.made = '0'; delete c.past; delete c.scrap; delete c.scrapCost; });
+    d.colorways.forEach(function (c, i) { c.count = String(Number((BT.cw[i] || BT.cw[0]).n) || 0); c.made = '0'; delete c.past; delete c.pk; delete c.scrap; delete c.scrapCost; });
     delete d.log;
     Object.assign(p, { status: '尚未開始', startDate: BT.start, endDate: '', qty: String(tot), photos: [], laborHours: '', laborCost: '', packCost: '', otherCost: '' });
     var mats = projPayload().filter(function (r) { if (varById(r.variantId)) return true; gone++; return false; });
@@ -8412,6 +8548,7 @@ var HELP = {
   proj: [
     ['new', '建立作品專案', ['到「作品專案」，按「新增專案」，填專案名稱。', '在「使用材料」按「新增部位」，選材料和顏色。', '填<b>每 1 件</b>的用量，再填這個配色要做幾件。', '有包裝的話，點開「包裝材料」，按「加入包裝材料」。', '按「儲存」。'], '剛建立時不會扣庫存，已做件數增加時才會扣。', '新增專案', 'data-act="newProject"'],
     ['cw', '同一個作品做很多配色', ['編輯專案，在配色分頁最右邊按「＋」。', '填配色名稱和要做幾件。', '點材料的「換色」，選這個配色要用的顏色。', '按「儲存」。'], '第一個配色的用量是共用的。在其他配色改用量，只會影響那個配色。'],
+    ['split', '同一個配色，小地方有好幾種顏色（星星）', ['編輯專案，在那個材料下面按「部分換色」，選顏色，填有幾件用這個顏色。', '還有別的顏色就再按一次「部分換色」。沒填到的件數用原本的主色。', '按「儲存」。'], '例如 5 件裡，星星 2 件雞黃、2 件淺黃、1 件橘色。按「＋1 件」會先扣主色，再照順序扣換的顏色。想要做一件選一個顏色，請在小屋做好時點顏色，庫存就扣那個顏色；小屋選過的，這裡的「－1」和「作廢」也會照著算。要後台 38 和小屋 1.64.0 以上。'],
     ['style', '同一個部位有不同樣式（熊耳、兔耳）', ['編輯專案，在那個部位按「＋ 樣式」，填樣式名稱。', '在「這組做」選這個配色要做哪一個，每個樣式各填各的用量。', '按「儲存」。打開專案，在「使用材料」選配色，就看得到它做哪個樣式。', '同一個配色兩種都要做（例如 5 件裡 3 件熊耳、2 件大耳狗耳）：按「各做幾件」，填好按「確定」。「這組做」會兩個都打勾，寫各做幾件，用量都填在同一頁。', '其他部位的顏色和用量兩種一起改。做了幾件分開記：在專案頁的「配色與數量」，熊耳、大耳狗耳各有自己的「＋1 件」。', '要改件數就再按一次「各做幾件」，不能比做好的少；只做一種，另一個就填 0。', '以前分成兩個分頁的，打開就會自動合成一個。'], '我的鉤織小屋可以照這裡的樣式，換配色時自動換成對的做法。'],
     ['done', '做好一件，扣掉材料', ['打開專案，找到「配色與數量」。', '做好一件就按那個配色的「＋1 件」，會扣一件的材料。', '這個配色全部做好了，按「全部做完」。'], '按錯了按「－1」，材料會加回庫存。所有配色都做滿時，專案會自動改成「已完成」，按錯了按提示上的「復原」，或打開專案按「改回製作中」。如果還有沒分到配色、還沒扣的材料，會先問你，因為改成已完成時會一起扣。'],
     ['again', '做完後，隔一段時間再做', ['打開已完成的專案，按「再做一批」。以前就做滿、狀態還是「製作中」的，也可以直接按，會先問要不要改成已完成。', '填這次每個配色要做幾件，按「開始第 2 批」。', '材料、配色和用量會帶過來，件數從 0 開始，做好才扣庫存。'], '專案清單還是只有一個作品。每一批的件數、日期、成本、販售和送禮分開記，打開專案，點「每一批的紀錄」就能看以前的。小屋以前的作品留在原本那一批，新的一批請在那件作品的「材料」按「做新的一批」。「複製」是做另一個不同的作品時用的。'],
@@ -8446,7 +8583,7 @@ var HELP = {
     ['pin', '密碼、指紋和自動上鎖', '在「設定」的「安全」可以變更密碼、啟用指紋／臉部解鎖，或選多久沒用就上鎖。自己的電腦可以設成這台裝置不用輸入密碼。', '忘記密碼時，按密碼畫面的「忘記密碼？」。連結過 Google 的話，登入一次就能換新密碼。資料不會不見。', '去設定', 'data-act="helpPage" data-page="settings"'],
     ['font', '用自己喜歡的字體', ['準備字型檔（TTF、OTF、WOFF 或 WOFF2）。如果是 ZIP，先解壓縮。', '到「設定」按「字體」。', '按「匯入字型檔」，選剛剛的檔案，會馬上換過去。'], '每台裝置各自設定。字型檔只放在你的裝置和你自己的 Google 雲端硬碟，不會公開。手機系統設定的字體通常沒辦法直接帶進來，可以在「字體」畫面看「想跟著手機設定的字體」。電腦用 Chrome 或 Edge 時，可以按「選電腦裡的字體」。可以放很多個慢慢試，不喜歡的按旁邊的垃圾桶刪掉，電腦裡安裝的字體不會被刪。', '選字體', 'data-act="openFont"'],
     ['fontall', '一台匯入字體，其他裝置也能用', ['在一台裝置到「設定」按「字體」，再按「匯入字型檔」。會自動放一份到你的 Google 雲端硬碟，傳完前先不要關掉 APP。', '在另一台裝置打開「字體」，在「雲端的字體」點一下，就會下載並換過去。'], '以前匯入的字體，按「讓其他裝置也能用」就會放上去。每台要用哪個字體各自選。刪除時可以選「只刪這台」或「雲端也刪」。「選電腦裡的字體」只有名稱，只能在那台電腦用，要給其他裝置用請改成匯入字型檔。小屋有連結材料庫的話，也看得到同一份。', '選字體', 'data-act="openFont"'],
-    ['look', '換顏色、字體大小和首頁內容', '在「設定」選外觀主題、深色模式、字體大小和列表密度。首頁的統計區塊按「自訂」可以加入、移除和換順序。', '主題、自訂主題、深色模式、字體、字體大小和列表密度每台裝置各自設定，改了不會影響其他裝置。首頁統計是所有裝置一起用。', '自訂首頁統計', 'data-act="editBlocks"'],
+    ['look', '換顏色、字體大小和首頁內容', '在「設定」選外觀主題、深色模式、字體大小和列表密度。主題超過一排會自動收起來，按「看全部」展開，在最後面按「自訂」可以自己配色。首頁的統計區塊按「自訂」可以加入、移除和換順序。', '主題、自訂主題、深色模式、字體、字體大小和列表密度每台裝置各自設定，改了不會影響其他裝置。首頁統計是所有裝置一起用。', '自訂首頁統計', 'data-act="editBlocks"'],
     ['update', '更新到最新版', '有新版本時會自動更新，或在下方出現「有新版本」，按「更新」就好，更新後會留在原本的頁面。也可以自己到「設定」的「管理」按「檢查更新」，那裡也看得到現在的版本。', '如果上方出現「後台程式還沒更新」，代表 Apps Script 的 Logic.gs 也要換成最新的。']
   ]
 };
@@ -8600,6 +8737,7 @@ function fmDiff(l) {
   if (us.length < 2 || s.every(function (y) { return y === s[0]; })) return '';
   return '<div class="tiny" style="margin-top:4px">' + us.map(function (c) { return esc(fmSty(f.t, c)) + '：' + esc(vLabel(varById(lineColor(l, c)) || {}) || '') + ' ' + fmt(lineQty(l, c)) + ' ' + esc(lineUnit(l)) + (lineSpec(l, c) ? '・' + esc(lineSpec(l, c)) : ''); }).join('<br>') + '<br><a href="javascript:void 0" data-act="fmSame" data-l="' + l.id + '">改成都一樣</a></div>';
 }
+ACT.thTog = function () { THOPEN = THOPEN ? 0 : 1; try { localStorage.setItem('ml_thopen', String(THOPEN)); } catch (e) {} themeFit(); };
 ACT.fmSame = function (el) { var f = fmCur(), x = teFind(el.getAttribute('data-l')); if (f && x) f.l.forEach(function (c) { if (c !== f.l[0]) fmCopy(x.line, f.l[0], c); }); refreshOverlay(TF.ov || 'peditor'); };
 /* 刪掉樣式或整個部位：正在做它的配色一起處理。有做好的先擋下來 */
 function fmDrop(pt, oid) {   // 回傳不能刪的原因
@@ -8984,9 +9122,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000057';
-var APP_VERSION = '2.22.0';
-var APP_TIME = '2026-12-30 15:04';
+var APP_BUILD = '30000000000058';
+var APP_VERSION = '2.23.0';
+var APP_TIME = '2026-12-30 15:14';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
