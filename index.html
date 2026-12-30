@@ -484,7 +484,7 @@ button.qfpm{width:26px;height:26px;min-width:26px;padding:0;border-radius:50%;bo
 .list .li.shopli{flex-wrap:wrap}.list .li.shopli>.grow{flex:1 1 9em}.shopli>.shopb{margin-left:auto;gap:4px}
 .lftq>*{white-space:normal;overflow-wrap:anywhere}
 @media(max-width:420px){.list .li>.btn.ghost.sm{padding-left:2px;padding-right:2px}.list .li:has(>.btn.ghost.sm){gap:5px}.stat .n{font-size:min(1.6rem,6.4vw);overflow-wrap:anywhere}.txday .lfti{width:36px;height:36px}}
-.fmn{min-width:56px;padding-inline:10px}.fmmade{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}.list .li.fmh{border-bottom:0;padding-bottom:2px}.list .li.fms{padding-left:18px}.list .li.fms:not(.last){border-bottom-style:dashed}
+.fmn{min-width:56px;padding-inline:10px}.fmmade{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}.li.gqr{flex-wrap:wrap}.gqr>.grow{flex:1 1 200px;min-width:0}.gq{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;flex:0 0 356px;max-width:100%}.gq .btn,.gqd{width:100%;min-width:0;min-height:40px;padding:4px 2px;white-space:nowrap;justify-content:center;text-align:center}.gq .btn:disabled{opacity:.35;cursor:default}.gqd{display:flex;align-items:center;gap:3px;color:var(--ok);font-size:.85rem}.gqd svg{flex:none}@media(max-width:700px){.gq{flex:1 0 100%}}
 </style>
 
 </head>
@@ -5066,23 +5066,21 @@ function projGroupsHtml(p) {
   var totalMade = gs.reduce(function (a, g) { return a + savedMade(p, g, rows); }, 0), total = gs.reduce(function (a, g) { return a + (Number(g.qty) || 0); }, 0);
   return pdSec('cw', 'palette', '配色與數量', '<span class="more small">已做 ' + fmt(totalMade) + ' / ' + fmt(total) + ' 件</span>', '<div class="card list">' + fmGroups(p, gs).map(function (f) {
     if (f.gs.length < 2) return one(f.gs[0]);
-    var n = 0, k = 0, ph = ''; f.gs.forEach(function (g) { var c = cwOf(p, g); n += Number(g.qty) || 0; k += savedMade(p, g, rows); ph = ph || c && c.photos && c.photos[0] || ''; });
-    return '<div class="li fmh" style="cursor:default">' + (anyPh ? '<div class="mini">' + (ph ? img(ph, 120) : ic('palette')) + '</div>' : '') + '<div class="grow"><b>' + esc(f.name) + '</b><div class="tiny muted">已做 ' + fmt(k) + ' / ' + fmt(n) + ' 件</div></div></div>' + f.gs.map(function (g, i) { return one(g, f.sty(g), i === f.gs.length - 1); }).join('');
+    return f.gs.map(function (g) { return one(g, f.name + '・' + f.sty(g)); }).join('');   // 同一個配色分成好幾種樣式：排在一起，寫法和其他配色一樣
   }).join('') + '</div>');
-  function one(g, sub, last) {
+  function one(g, name) {
     var rs = rows.filter(function (r) { return r.groupId === g.id; }), n = Number(g.qty) || 0, made = savedMade(p, g, rows);
     var sold = (SBY[p.id] || []).filter(function (x) { return x.groupId === g.id; }).reduce(function (s, x) { return s + (Number(x.qty) || 0); }, 0);
     var gift = (GBY[p.id] || []).filter(function (x) { return x.groupId === g.id; }).reduce(function (s, x) { return s + (Number(x.qty) || 0); }, 0);
     var cwx = cwOf(p, g), scr = cwx ? Number(cwx.scrap) || 0 : 0;
     var ph = cwx && cwx.photos && cwx.photos[0];   // 配色縮圖：只用配色自己的照片；沒有就放調色盤圖示（整個專案都沒有就不放縮圖）
     var lock = p.deletedAt || p.status === '已取消' || p.status === '已完成';
-    return '<div class="li' + (sub ? ' fms' + (last ? ' last' : '') : '') + '" style="cursor:default;flex-wrap:wrap">' + (anyPh && !sub ? '<div class="mini">' + (ph ? img(ph, 120) : ic('palette')) + '</div>' : '') + '<div class="grow"><b>' + esc(sub || grpLabel(t, g)) + '</b>' +
+    function b(v, t, c, off, al) { return '<button class="btn sm' + (c || '') + '" data-act="grpQuick" data-g="' + esc(g.id) + '" data-v="' + v + '"' + (al ? ' aria-label="' + al + '"' : '') + (off ? ' disabled' : '') + '>' + t + '</button>'; }   // 四格位置固定，不能按的留在原位
+    return '<div class="li gqr" style="cursor:default">' + (anyPh ? '<div class="mini">' + (ph ? img(ph, 120) : ic('palette')) + '</div>' : '') + '<div class="grow"><b>' + esc(name || grpLabel(t, g)) + '</b>' +
       '<div class="tiny muted">已做 <b style="color:' + (made >= n ? 'var(--ok)' : 'var(--text)') + '">' + fmt(made) + '</b> / ' + fmt(n) + ' 件' + (sold ? '・賣 ' + fmt(sold) : '') + (gift ? '・送 ' + fmt(gift) : '') + (sold || gift ? '・剩 ' + fmt(made - sold - gift) : '') + (scr ? '・<span style="color:var(--danger)">作廢 ' + fmt(scr) + '</span>' : '') + '</div>' +
       '<div class="pbar"><i style="width:' + (n ? Math.min(100, made / n * 100) : 0) + '%"></i></div></div>' +
-      (lock || !rs.length ? '' : '<span class="row" style="gap:6px">' + (made > 0 ? '<button class="btn sm" data-act="grpQuick" data-g="' + esc(g.id) + '" data-v="-1" aria-label="少一件">－1</button>' : '') +
-        '<button class="btn sm scrapbtn" data-act="grpQuick" data-g="' + esc(g.id) + '" data-v="scrap">作廢</button>' +
-        (made < n ? '<button class="btn sm" data-act="grpQuick" data-g="' + esc(g.id) + '" data-v="1">＋1 件</button><button class="btn sm primary" data-act="grpQuick" data-g="' + esc(g.id) + '" data-v="all">全部做完</button>'
-          : '<span class="small" style="color:var(--ok)">' + ic('check') + ' 做完了</span>') + '</span>') + '</div>';
+      (lock || !rs.length ? '' : '<div class="gq">' + b('-1', '－1', '', made <= 0, '少一件') + b('scrap', '作廢', ' scrapbtn') + b('1', '＋1 件', '', made >= n) +
+        (made < n ? b('all', '全部做完', ' primary') : '<span class="gqd">' + ic('check') + '<span>做完了</span></span>') + '</div>') + '</div>';
   }
 }
 /* 小屋改過的用量：平常收起來；可以設定幾天後自動刪除（只刪紀錄，用量和庫存不變）。
@@ -8550,7 +8548,7 @@ var HELP = {
     ['cw', '同一個作品做很多配色', ['編輯專案，在配色分頁最右邊按「＋」。', '填配色名稱和要做幾件。', '點材料的「換色」，選這個配色要用的顏色。', '按「儲存」。'], '第一個配色的用量是共用的。在其他配色改用量，只會影響那個配色。'],
     ['split', '同一個配色，小地方有好幾種顏色（星星）', ['編輯專案，在那個材料下面按「部分換色」，選顏色，填有幾件用這個顏色。', '還有別的顏色就再按一次「部分換色」。沒填到的件數用原本的主色。', '按「儲存」。'], '例如 5 件裡，星星 2 件雞黃、2 件淺黃、1 件橘色。按「＋1 件」會先扣主色，再照順序扣換的顏色。想要做一件選一個顏色，請在小屋做好時點顏色，庫存就扣那個顏色；小屋選過的，這裡的「－1」和「作廢」也會照著算。要後台 38 和小屋 1.64.0 以上。'],
     ['style', '同一個部位有不同樣式（熊耳、兔耳）', ['編輯專案，在那個部位按「＋ 樣式」，填樣式名稱。', '在「這組做」選這個配色要做哪一個，每個樣式各填各的用量。', '按「儲存」。打開專案，在「使用材料」選配色，就看得到它做哪個樣式。', '同一個配色兩種都要做（例如 5 件裡 3 件熊耳、2 件大耳狗耳）：按「各做幾件」，填好按「確定」。「這組做」會兩個都打勾，寫各做幾件，用量都填在同一頁。', '其他部位的顏色和用量兩種一起改。做了幾件分開記：在專案頁的「配色與數量」，熊耳、大耳狗耳各有自己的「＋1 件」。', '要改件數就再按一次「各做幾件」，不能比做好的少；只做一種，另一個就填 0。', '以前分成兩個分頁的，打開就會自動合成一個。'], '我的鉤織小屋可以照這裡的樣式，換配色時自動換成對的做法。'],
-    ['done', '做好一件，扣掉材料', ['打開專案，找到「配色與數量」。', '做好一件就按那個配色的「＋1 件」，會扣一件的材料。', '這個配色全部做好了，按「全部做完」。'], '按錯了按「－1」，材料會加回庫存。所有配色都做滿時，專案會自動改成「已完成」，按錯了按提示上的「復原」，或打開專案按「改回製作中」。如果還有沒分到配色、還沒扣的材料，會先問你，因為改成已完成時會一起扣。'],
+    ['done', '做好一件，扣掉材料', ['打開專案，找到「配色與數量」。', '做好一件就按那個配色的「＋1 件」，會扣一件的材料。', '這個配色全部做好了，按「全部做完」。'], '按錯了按「－1」，材料會加回庫存；這個配色做完了也還可以按。所有配色都做滿時，專案會自動改成「已完成」，按錯了按提示上的「復原」，或打開專案按「改回製作中」。如果還有沒分到配色、還沒扣的材料，會先問你，因為改成已完成時會一起扣。'],
     ['again', '做完後，隔一段時間再做', ['打開已完成的專案，按「再做一批」。以前就做滿、狀態還是「製作中」的，也可以直接按，會先問要不要改成已完成。', '填這次每個配色要做幾件，按「開始第 2 批」。', '材料、配色和用量會帶過來，件數從 0 開始，做好才扣庫存。'], '專案清單還是只有一個作品。每一批的件數、日期、成本、販售和送禮分開記，打開專案，點「每一批的紀錄」就能看以前的。小屋以前的作品留在原本那一批，新的一批請在那件作品的「材料」按「做新的一批」。「複製」是做另一個不同的作品時用的。'],
     ['scrap', '做壞了', '在「配色與數量」按「作廢」，選原因。那一件的材料算用掉，不會加回庫存，已做件數不變。', '只是按錯「＋1 件」、材料還在的話，請按「－1」，不要按「作廢」。'],
     ['tools', '記下用了哪些工具，自己編輯工具清單', ['編輯專案，點開「工具紀錄」，按「新增工具」，再點「選擇工具」選一個，旁邊可以填尺寸。', '清單裡沒有的，選「＋ 新增工具…」打名稱，會記在清單裡，下次直接選。', '想改名、刪除或換順序，選「編輯工具清單…」，或到「設定」的「管理」按「工具管理」。'], '預設的工具也可以改名和刪除，刪掉的在「工具管理」下面可以加回來。改清單不會動到以前專案的工具紀錄。', '打開工具管理', 'data-act="openTools"'],
@@ -9122,9 +9120,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000058';
-var APP_VERSION = '2.23.0';
-var APP_TIME = '2026-12-30 15:14';
+var APP_BUILD = '30000000000059';
+var APP_VERSION = '2.24.0';
+var APP_TIME = '2026-12-30 15:52';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
