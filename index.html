@@ -1734,6 +1734,8 @@ function rowAt_(cw, r, n, made) {
   left = made; h.forEach(function (x) { k += x[0]; P += x[0] * x[1]; }); if (n > k && made > k) return made === n ? num_(q) : num_(P + (q - P) * (made - k) / (n - k));
   return num_(h.reduce(function (s, x) { var c = Math.min(left, x[0]); left -= c; return s + c * x[1]; }, 0));
 }
+/** 從已完成改回製作中：完成日期是按完成那天自動填的就清掉，自己填的留著 */
+function undoneDate_(rec) { var t = Date.parse(rec.completedAt); return !isNaN(t) && rec.endDate === new Date(t + 8 * 3600000).toISOString().slice(0, 10) ? '' : rec.endDate || ''; }
 function projectQuick_(p) {
   if (p.requestId && Platform.seenRequest(p.requestId)) return projectBundle_(Platform.seenRequest(p.requestId));
   var rec = byId_(Store.all('Projects'))[p.projectId];
@@ -1771,9 +1773,15 @@ function projectQuick_(p) {
     return o;
   });
   var status = p.status && PROJECT_STATUS[p.status] ? p.status : (made > 0 && rec.status === '尚未開始' ? '製作中' : rec.status);
+  if (!p.status) {
+    // 這一次剛好把每組配色都做滿：自動改成已完成。還有沒分到配色、沒扣的材料時不改，由畫面先問（改了會一起扣）
+    if (made > before && (status === '製作中' || status === '尚未開始') && groups.every(function (x) { return Number(x.made) >= (Number(x.qty) || 0); }) && mats.every(function (o) { var q = Number(o.qty) || 0; return Math.abs(q - (o.deduct !== undefined ? Number(o.deduct) || 0 : o.confirmed ? q : 0)) < 2e-6; })) status = '已完成';
+    if (made < before && rec.status === '已完成') status = '製作中';   // 按復原：少一件就不算完成了
+  }
   var tools = []; try { tools = JSON.parse(rec.tools || '[]'); } catch (e) { tools = []; }
   var pj = {}; Object.keys(rec).forEach(function (k) { pj[k] = rec[k]; });
   pj.photos = parsePhotos_(rec.photos); pj.tools = tools; pj.asMaterial = !!rec.asMaterial; pj.groups = groups; pj.design = design || ''; pj.status = status;
+  if (status === '製作中' && rec.status === '已完成') pj.endDate = undoneDate_(rec);
   var pieces = {}; pieces[g.id] = made - before;
   return saveProject_({ project: pj, materials: mats, scrap: p.scrap, scrapLabel: p.scrapLabel, requestId: p.requestId, pieces: pieces, from: p.from, fromBack: p.fromBack });
 }
@@ -4045,7 +4053,36 @@ function renderPjList() {
 }
 
 /* 專案詳細 */
+/* 復原用：這個專案現在的樣子 */
+function projSnap(pid) {
+  var op = projById(pid), tl = []; try { tl = JSON.parse(op.tools || '[]'); } catch (x) {}
+  return { project: Object.assign({}, op, { photos: photosOf(op), tools: tl, asMaterial: !!op.asMaterial, groups: jsonArr(op.groups).map(function (g) { return Object.assign({}, g, { made: savedMade(op, g, PMBY[pid] || []) }); }) }),
+    rows: (PMBY[pid] || []).map(function (r) { return { id: r.id, kind: r.kind || '', variantId: r.variantId, qty: r.qty, confirmed: !!r.confirmed, deduct: Number(r.deductedQty) || 0, note: r.note || '', groupId: r.groupId || '', lineId: r.lineId || '' }; }) };
+}
+/* 改成已完成之後的提示。有一起扣其他材料的（r2），復原時把那些材料加回來 */
+function projDoneSay(msg, pid, r2, was) {
+  toastUndo(msg, function () {
+    runUndo((r2 ? call('saveProject', { project: was.project, materials: was.rows, baseUpdatedAt: r2.project.updatedAt, requestId: uid() }) : call('projectQuick', { projectId: pid, groupId: jsonArr(projById(pid).groups)[0].id, delta: 0, status: '製作中', requestId: uid() })).then(function (x) { mergeProject(x); }), '已改回製作中');
+  });
+}
 var pdId = null;
+/* 每組配色都做滿了，狀態卻還沒改成已完成（例如最後一件是在小屋扣的）：狀態旁邊會有「改成已完成」 */
+function projFull(p) {
+  if (!p || p.deletedAt || p.status === '已完成' || p.status === '已取消') return false;
+  var gs = jsonArr(p.groups), rows = PMBY[p.id] || [], n = 0; return gs.length > 0 && gs.every(function (g) { var q = Number(g.qty) || 0; n += q; return savedMade(p, g, rows) >= q; }) && n > 0;
+}
+function projLeft(pid) { return (PMBY[pid] || []).filter(function (r) { return !r.groupId && Number(r.qty) > (r.confirmed ? Number(r.qty) : Number(r.deductedQty) || 0) + 1e-9; }).map(function (r) { return r.materialName; }); }
+/* 改成已完成前先問；做完傳回 true。o＝{ title 標題, ok 按鈕, more 多說一句 } */
+function projFinish(pid, o) {
+  var p = projById(pid), g = jsonArr(p && p.groups)[0]; if (!g) return Promise.resolve(false); o = o || {};
+  var left = projLeft(pid);
+  return ask({ title: o.title || '全部配色都做完了', body: '要把專案改成「已完成」嗎？改了之後會保存成本，作品也會加入作品相簿。' + (left.length ? '還沒扣的「' + left.slice(0, 3).join('、') + '」' + (left.length > 3 ? '等 ' + left.length + ' 種材料' : '') + '也會一起扣庫存。' : '') + (o.more || '以後想再做，打開專案按「再做一批」就好。'), ok: o.ok || '改成已完成', cancel: '先不要' }).then(function (ok) {
+    if (!ok) return false;
+    var was = projSnap(pid); loading(true);
+    return call('projectQuick', { projectId: pid, groupId: g.id, delta: 0, status: '已完成', requestId: uid() }).then(function (r2) { mergeProject(r2); render(); refreshOverlay(); if (o.quiet) toast('已完成，已加入作品相簿' + prodNote(r2)); else projDoneSay('「' + p.name + '」改成已完成了' + prodNote(r2), pid, left.length ? r2 : null, was); return true; })
+      .catch(function (e) { toast(errMsg(e), true); return false; }).then(function (v) { loading(false); return v; });
+  });
+}
 /* 打開小屋裡連到這個專案的作品：小屋會用專案編號自己找。小屋開過一次就會記下自己的網址（ch_home），沒有的話用同一個網站上的位置 */
 /* 小屋有沒有作品連到這個專案：同一台裝置的小屋會把名稱記在 ch_links；沒有紀錄時不能確定，傳回空的清單照樣問。沒連小屋、後台還沒更新、確定沒有時傳回 null */
 function houseWorksOf(id) {
@@ -4067,7 +4104,7 @@ function renderProjectDetail() {
   return head(esc(p.name) + (projTitle(p) !== p.name ? ' <span class="badge">第 ' + batchNo(p) + ' 批</span>' : '')) +
     (p.deletedAt ? '<div class="banner">這個專案在回收桶中</div>' : '') +
     (ph.length ? '<div class="gallery">' + ph.map(function (x) { return img(x, 1000, 'data-act="viewPhoto" data-pid2="' + esc(x) + '"'); }).join('') + '</div>' : '') +
-    '<div class="card"><dl class="kv">' + '<dt>狀態</dt><dd>' + pchip(p.status) + '</dd>' + kv('製作日期', p.startDate) + kv('完成日期', p.endDate) +
+    '<div class="card"><dl class="kv">' + '<dt>狀態</dt><dd>' + pchip(p.status) + (projFull(p) ? ' <button class="btn sm primary pfin" data-act="projFin" data-id="' + p.id + '">' + ic('check') + ' 改成已完成</button>' : p.status === '已完成' && !p.deletedAt && batchesOf(p)[0] === p && jsonArr(p.groups).length ? ' <button class="btn ghost sm" data-act="projBack" data-id="' + p.id + '">' + ic('undo') + ' 改回製作中</button>' : '') + '</dd>' + kv('製作日期', p.startDate) + kv('完成日期', p.endDate) +
       kv('製作數量', p.qty !== '' ? fmt(p.qty) + ' 件' : '') +
       (p.templateId && tplById(p.templateId) ? '<dt>版型</dt><dd><a href="javascript:void 0" data-act="tplOpen" data-id="' + esc(p.templateId) + '">' + esc(tplById(p.templateId).name) + '</a>' + (p.colorway ? '・' + esc(p.colorway) : '') + (styleText(tplById(p.templateId), jsonObj(p.tplOptions)) && p.tplOptions ? '・' + esc(styleText(tplById(p.templateId), jsonObj(p.tplOptions))) : '') + '</dd>' : '') +
       (p.asMaterial ? '<dt>當作材料</dt><dd>' + (prod ? '在材料庫：<a href="javascript:void 0" data-act="openMat" data-id="' + prod.id + '">' + esc(prod.name) + '</a>' + prodStock(prod) : '是（做好一件，材料庫就多一件）') + '</dd>' : '') +
@@ -4284,8 +4321,7 @@ function renderProjectEditor() {
     (p.status === '已取消' ? '<div class="banner" style="margin:-4px 0 12px">儲存時會把這個專案已扣的材料全部退回庫存。</div>' : '') +
     fld('作品照片', photoEditor('p', p.photos)) +
     '<label class="row small" style="margin:0 0 8px"><input type="checkbox" data-pb="asMaterial"' + (p.asMaterial ? ' checked' : '') + '> 做好的作品可以當作材料，用在其他作品（例如鉤好的小花）</label>' +
-    (p.asMaterial ? (p.producedMaterialId && matById(p.producedMaterialId) ? '<p class="tiny muted">在材料庫的「' + esc(matById(p.producedMaterialId).name) + '」：做好一件就多一件，每組配色是一個顏色；賣掉、送出會扣掉。照片會用上面的作品照片，也可以到材料自己換。</p>' : fld('放到哪個材料分類', '<select class="inp" data-pb="asMaterialCategoryId">' + opt(S.cats, p.asMaterialCategoryId, '（未分類）') + '</select>') +
-      '<p class="tiny muted" style="margin-top:-6px">按「＋1 件」材料庫就多 1 件（每組配色是一個顏色），賣掉、送出會扣掉；單價＝每件成本，照片用上面的作品照片。</p>') : '') +
+    (p.asMaterial && !(p.producedMaterialId && matById(p.producedMaterialId)) ? fld('放到哪個材料分類', '<select class="inp" data-pb="asMaterialCategoryId">' + opt(S.cats, p.asMaterialCategoryId, '（未分類）') + '</select>') : '') +
     '<div class="section"><h2>' + ic('yarn') + ' 使用材料（每件用量）<span class="more">' + lockBtn() + '</span></h2>' +
       designTabsHtml() + designPartsHtml('') +
       '<div class="row wrap"><button class="btn sm" data-act="teAddPart" data-k="">' + ic('plus') + ' 新增部位</button>' +
@@ -4343,6 +4379,7 @@ function projPayload() {
   p.design = PF.design.parts.length ? JSON.parse(JSON.stringify(PF.design, function (k, v) { return k === 'showSpec' || k === 'specTab' ? undefined : v; })) : '';
   return mats;
 }
+function projFullOld(o) { var gs = o.project.groups || [], n = 0; return gs.every(function (g) { n += Number(g.qty) || 0; return savedMade(o.project, g, o.rows.map(function (r) { return Object.assign({ deductedQty: r.deduct }, r); })) >= (Number(g.qty) || 0); }) && n > 0; }
 async function saveProjectEditor() {
   var p = PF.p;
   if (PF.newer) { peAskLoad(); return; }
@@ -4363,8 +4400,11 @@ async function saveProjectEditor() {
     if (p.design && res.project && !res.project.design) toast('後台沒有存到配色和規格設定，請把 Apps Script 的 Code.gs、Logic.gs 換成最新版、執行 setup，再部署新版本', true);
     upUsed([p.photos].concat(PF.design.colorways.map(function (c) { return c.photos || []; })));
     mergeProject(res);
+    var fin = '', full = projFull(res.project) && !(oldPj && (oldPj.project.status === '已完成' || projFullOld(oldPj)));   // 這次存檔才做滿的
+    if (full && !projLeft(res.project.id).length) { res = await call('projectQuick', { projectId: res.project.id, groupId: jsonArr(res.project.groups)[0].id, delta: 0, status: '已完成', requestId: uid() }); mergeProject(res); fin = '。全部做滿，專案改成已完成了'; }
+    else if (full) setTimeout(function () { projFinish(res.project.id); }, 400);
     closeOverlay('peditor');
-    var msg = (res.project.status === '已完成' ? '已儲存，已加入作品相簿' : '已儲存') + prodNote(res);
+    var msg = (fin ? '已儲存' + fin : res.project.status === '已完成' ? '已儲存，已加入作品相簿' : '已儲存') + prodNote(res);
     if (oldPj) toastUndo(msg, function () {
       var now = (PMBY[res.project.id] || []).map(function (r) { return r.id; });
       // 被這次編輯移除的材料列，復原時當成新的一列（庫存會自動再扣回去）
@@ -4838,24 +4878,17 @@ function grpQuick(pid, gid, mode) {
   var n = Number(g.qty) || 0, before = savedMade(p, g, all);
   var made = mode === 'all' ? n : Math.max(0, Math.min(n, before + Number(mode)));
   if (made === before) return;
-  var label = grpLabel(projDesignT(p), g), k = Math.abs(made - before);
+  var label = grpLabel(projDesignT(p), g), k = Math.abs(made - before), st0 = p.status;
   var pl = mode === 'all' ? { projectId: pid, groupId: gid, made: n } : { projectId: pid, groupId: gid, delta: made - before };
   loading(true);
   call('projectQuick', Object.assign(pl, { requestId: uid() })).then(function (res) {
     mergeProject(res); render(); refreshOverlay();
-    toastUndo(made > before ? '「' + label + '」已做 ' + fmt(made) + ' / ' + fmt(n) + ' 件，扣了 ' + fmt(k) + ' 件的材料' + prodNote(res)
+    toastUndo(made > before ? '「' + label + '」已做 ' + fmt(made) + ' / ' + fmt(n) + ' 件，扣了 ' + fmt(k) + ' 件的材料' + prodNote(res) + (res.project.status === '已完成' && st0 !== '已完成' ? '。全部做滿，專案改成已完成了' : '')
       : '「' + label + '」改回 ' + fmt(made) + ' / ' + fmt(n) + ' 件，那 ' + fmt(k) + ' 件的材料已加回庫存' + prodNote(res), function () {
       runUndo(call('projectQuick', { projectId: pid, groupId: gid, delta: before - made, requestId: uid() }).then(mergeProject));
     });
-    // 全部配色都做完了：問要不要把專案改成已完成
-    var cur = projById(pid), allDone = jsonArr(cur.groups).every(function (x) { return savedMade(cur, x, PMBY[cur.id] || []) >= (Number(x.qty) || 0); });
-    if (allDone && cur.status !== '已完成') setTimeout(function () {
-      ask({ title: '全部配色都做完了', body: '要把專案改成「已完成」嗎？改了之後會保存成本，作品也會加入作品相簿。以後想再做，打開專案按「再做一批」就好。', ok: '改成已完成', cancel: '先不要' }).then(function (ok) {
-        if (!ok) return;
-        loading(true);
-        call('projectQuick', { projectId: pid, groupId: gid, delta: 0, status: '已完成', requestId: uid() }).then(function (r2) { mergeProject(r2); render(); refreshOverlay(); toast('已完成，已加入作品相簿' + prodNote(r2)); })
-          .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
-      });
+    // 全部做滿時後台會自動改成已完成。還是製作中，就是還有其他材料沒扣（或後台還沒更新），先問
+    if (made > before && projFull(projById(pid))) setTimeout(function () { projFinish(pid);
     }, 400);
   }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
 }
@@ -8191,7 +8224,7 @@ function batchSum(l) {
   return l.reduce(function (s, p) { var c = projCost(p); s.made += batchMade(p, c); s.total += c.total; s.income += c.income; s.profit += c.profit; s.sold += c.sold; s.gifted += c.gifted; return s; }, { made: 0, total: 0, income: 0, profit: 0, sold: 0, gifted: 0 });
 }
 function batchCover(p) { var l = [p].concat(batchesOf(p)), i, ph; for (i = 0; i < l.length; i++) { ph = photosOf(l[i])[0]; if (ph) return ph; } return ''; }
-function batchCan(p) { return !p.deletedAt && (p.status === '已完成' || p.status === '已取消' && !!p.series) && batchesOf(p)[0] === p; }
+function batchCan(p) { return !p.deletedAt && (p.status === '已完成' || p.status === '已取消' && !!p.series || projFull(p)) && batchesOf(p)[0] === p; }
 function batchHtml(p) {
   var l = p.deletedAt ? [] : batchesOf(p); if (l.length < 2) return '';
   var top = l[0], s = batchSum(l), key = 'batch:' + p.series, m2 = function (n) { return money(Math.round(n * 100) / 100); };
@@ -8204,9 +8237,17 @@ function batchHtml(p) {
     }).join('') + '</div><dl class="kv" style="margin-top:10px">' + kv('總共做好', fmt(s.made) + ' 件') + (s.sold || s.gifted ? kv('賣出和送出', '賣 ' + fmt(s.sold) + ' 件，送 ' + fmt(s.gifted) + ' 件') : '') + kv('成本合計', m2(s.total)) + (s.income ? kv('收入合計', m2(s.income)) + kv('利潤合計', m2(s.profit)) : '') + '</dl></div></details>';
 }
 var BT = null;   // 正在填的「再做一批」
+ACT.projBack = function (el) {
+  var id = el.getAttribute('data-id'), p = projById(id), g = jsonArr(p && p.groups)[0]; if (!g) return; loading(true);
+  call('projectQuick', { projectId: id, groupId: g.id, delta: 0, status: '製作中', requestId: uid() }).then(function (r) {
+    mergeProject(r); render(); refreshOverlay(); toastUndo('「' + p.name + '」改回製作中了，庫存和件數不變', function () { runUndo(call('projectQuick', { projectId: id, groupId: g.id, delta: 0, status: '已完成', requestId: uid() }).then(function (x) { mergeProject(x); }), '已改成已完成'); });
+  }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+};
+ACT.projFin = function (el) { projFinish(el.getAttribute('data-id')); };
 ACT.newBatch = function (el) {
   var p = projById(el.getAttribute('data-id')); if (!p || !batchCan(p)) return;
   if (API_MODE && (Number(S.logicVer) || 0) < 28) { ask({ title: '後台要先更新', body: '「再做一批」需要後台 28。請先把 Apps Script 的 Logic.gs 換成最新的，再部署新版本。現在要再做的話，可以先用「複製」。', ok: '知道了', cancel: '關閉' }); return; }
+  if (projFull(p)) { projFinish(p.id, { title: '先把這一批改成已完成', ok: '改成已完成，再做一批', quiet: 1, more: '接著就可以填新的一批要做幾件。' }).then(function (ok) { if (ok) ACT.newBatch(el); }); return; }
   openProjectEditor(p.id, true);   // 舊格式的專案也會在這裡換成有配色的格式（只用在新的一批）
   var cws = PF.design.parts.length ? PF.design.colorways : [];
   BT = { id: p.id, req: uid(), no: batchNo(batchesOf(p)[0]) + 1, start: localDay(), cw: cws.length ? cws.map(function (c) { return { name: c.name || '配色', n: String(Number(c.count) || 0), ph: parsePh(c.photos) }; }) : [{ name: '', n: String(Number(p.qty) || 1), ph: '' }] };
@@ -8281,14 +8322,14 @@ var HELP = {
   proj: [
     ['new', '建立作品專案', ['到「作品專案」，按「新增專案」，填專案名稱。', '在「使用材料」按「新增部位」，選材料和顏色。', '填<b>每 1 件</b>的用量，再填這個配色要做幾件。', '有包裝的話按「加入包裝材料」。', '按「儲存」。'], '剛建立時不會扣庫存，已做件數增加時才會扣。', '新增專案', 'data-act="newProject"'],
     ['cw', '同一個作品做很多配色', ['編輯專案，在配色分頁最右邊按「＋」。', '填配色名稱和要做幾件。', '點材料的「換色」，選這個配色要用的顏色。', '按「儲存」。'], '第一個配色的用量是共用的。在其他配色改用量，只會影響那個配色。'],
-    ['done', '做好一件，扣掉材料', ['打開專案，找到「配色與數量」。', '做好一件就按那個配色的「＋1 件」，會扣一件的材料。', '這個配色全部做好了，按「全部做完」。'], '按錯了按「－1」，材料會加回庫存。所有配色都做完時，會問要不要改成「已完成」。'],
-    ['again', '做完後，隔一段時間再做', ['打開已完成的專案，按「再做一批」。', '填這次每個配色要做幾件，按「開始第 2 批」。', '材料、配色和用量會帶過來，件數從 0 開始，做好才扣庫存。'], '專案清單還是只有一個作品。每一批的件數、日期、成本、販售和送禮分開記，打開專案，點「每一批的紀錄」就能看以前的。小屋以前的作品留在原本那一批，新的一批請在那件作品的「材料」按「做新的一批」。「複製」是做另一個不同的作品時用的。'],
+    ['done', '做好一件，扣掉材料', ['打開專案，找到「配色與數量」。', '做好一件就按那個配色的「＋1 件」，會扣一件的材料。', '這個配色全部做好了，按「全部做完」。'], '按錯了按「－1」，材料會加回庫存。所有配色都做滿時，專案會自動改成「已完成」，按錯了按提示上的「復原」，或打開專案按「改回製作中」。如果還有沒分到配色、還沒扣的材料，會先問你，因為改成已完成時會一起扣。'],
+    ['again', '做完後，隔一段時間再做', ['打開已完成的專案，按「再做一批」。以前就做滿、狀態還是「製作中」的，也可以直接按，會先問要不要改成已完成。', '填這次每個配色要做幾件，按「開始第 2 批」。', '材料、配色和用量會帶過來，件數從 0 開始，做好才扣庫存。'], '專案清單還是只有一個作品。每一批的件數、日期、成本、販售和送禮分開記，打開專案，點「每一批的紀錄」就能看以前的。小屋以前的作品留在原本那一批，新的一批請在那件作品的「材料」按「做新的一批」。「複製」是做另一個不同的作品時用的。'],
     ['scrap', '做壞了', '在「配色與數量」按「作廢」，選原因。那一件的材料算用掉，不會加回庫存，已做件數不變。', '只是按錯「＋1 件」、材料還在的話，請按「－1」，不要按「作廢」。'],
     ['tools', '記下用了哪些工具，自己編輯工具清單', ['編輯專案，在「工具紀錄」按「新增工具」，再點「選擇工具」選一個，旁邊可以填尺寸。', '清單裡沒有的，選「＋ 新增工具…」打名稱，會記在清單裡，下次直接選。', '想改名、刪除或換順序，選「編輯工具清單…」，或到「設定」的「管理」按「工具管理」。'], '預設的工具也可以改名和刪除，刪掉的在「工具管理」下面可以加回來。改清單不會動到以前專案的工具紀錄。', '打開工具管理', 'data-act="openTools"'],
     ['cost', '算成本、記販售', '打開專案往下看，有總成本和每件成本。編輯專案可以填人工時數、時薪和其他費用。賣掉按「新增販售」，會算出利潤和剩幾件。', '材料要有填單價，成本才會準。預設時薪在「設定」裡改。'],
     ['left', '看現在還剩哪些成品', ['到下方「庫存紀錄」，按上面的「作品」。', '「剩餘」會列出每件作品還剩幾件。', '點一下作品會展開，看得到每個配色做好、送出、賣出幾件，還有送給誰。再點一下就收起來，按「打開專案」可以看整個專案。', '已經送完或賣完的，按「還有剩」，再選「已經沒有」就看得到。', '想看每一次的增減，按「紀錄」。同一件作品收成一張卡片，點一下就會展開。按「全部」可以只看「做好」、「送人」、「賣出」或「調整/用掉」。', '「做好」只有勾了「做好的作品可以當作材料」的專案才有。每件作品一共做了幾件，看「剩餘」。', '想換排法，按右上方的小圖示：橫線是一行一個，方格是一排多個。'], '以前記過的送禮和販售都會算進去。數量是照專案的已做件數算的，做好後要記得按「＋1 件」。出現「要檢查」時，代表有作品送出和賣出比做好的多，點開後按「打開專案」檢查已做件數。', '去庫存紀錄', 'data-act="helpPage" data-page="logs"'],
     ['gift', '作品送人，庫存一起扣', ['打開專案，在「送禮紀錄」按「新增送禮」。', '填數量和送給誰。下面會寫現在有幾件、送出後剩幾件。', '按「加入」，剩下的件數就會變少。'], '到「庫存紀錄」的「作品」看得到還剩幾件，按「紀錄」看得到送給誰。數量不夠時會先問你。改了或刪掉送禮紀錄，庫存會跟著加回或補扣，不用自己改。專案沒有勾選「做好的作品可以當作材料」也可以記，一樣會算還剩幾件，只是材料庫裡不會有這件成品。'],
-    ['asmat', '做好的小花用在別的作品', '編輯專案，勾選「做好的作品可以當作材料」，選要放到哪個分類。之後做好一件，材料庫就多一件，可以加進別的專案。賣掉或送人時會自動扣掉。', '材料的照片會自動用專案的作品照片（前 5 張），配色有自己的照片時，那個顏色也會用。專案換照片，材料會跟著換。你在材料自己換過或刪過照片後，就以你的為準，不會再自動換。'],
+    ['asmat', '做好的小花用在別的作品', '編輯專案，勾選「做好的作品可以當作材料」，選要放到哪個分類。之後做好一件，材料庫就多一件，可以加進別的專案。每組配色是一個顏色，單價是每件的成本。賣掉或送人時會自動扣掉。', '材料的照片會自動用專案的作品照片（前 5 張），配色有自己的照片時，那個顏色也會用。專案換照片，材料會跟著換。你在材料自己換過或刪過照片後，就以你的為準，不會再自動換。'],
     ['cancel', '不做了，把材料退回庫存', ['編輯專案，把「專案狀態」改成「已取消」。', '按「儲存」，這個專案扣過的材料會全部加回庫存。'], '直接按「刪除」<b>不會</b>退回庫存。要退回，請先改成「已取消」再刪除。小屋扣過的作品，請先在小屋按「退回庫存」。刪除時如果小屋有連著的作品，會問要不要一起刪。做過好幾批的，只會刪掉正在看的那一批。']
   ],
   house: [
@@ -8296,7 +8337,7 @@ var HELP = {
     ['make', '用專案建立小屋的作品', ['先在材料庫建好作品專案，填好配色、件數和用量。', '在小屋「新增作品」，按「從材料庫專案建立」。', '選專案或配色，名稱、件數、材料和用量會一起帶過去。'], '作品已經在小屋的話，打開作品的「材料」，按「選材料庫的專案」。用量和件數以材料庫的專案為準，這裡改了，小屋也會跟著變。'],
     ['mk', '在小屋新增作品，同時建好專案', ['在小屋「新增作品」，找到「也在材料庫建一個專案」，選「一起建」。', '填要做幾件，存好後材料庫就會有同名的專案，並自動連起來。'], '已經有的作品，在小屋的「材料」按「在材料庫建專案」就能補建。'],
     ['again', '再做一批時，小屋怎麼做', ['先在材料庫打開已完成的專案，按「再做一批」。', '在小屋打開原本那件作品，到「材料」按「做新的一批」。', '確認後會多一件作品，連到最新的一批，做法和圖解都帶過去，圈數和時間從 0 開始。'], '以前的作品、進度和扣過的庫存都留在原本那一批，不會變。看不到「做新的一批」的話，請先把小屋更新到 1.29.0。小屋還沒有這件作品時，在「新增作品」按「從材料庫專案建立」，選寫著新批次的那一個。'],
-    ['auto', '在小屋做好，直接扣庫存', ['在小屋的作品打開「材料」，按「確認用量並扣庫存」。', '選這次做好幾件，確認實際用量。', '看清楚會扣什麼，再按「扣庫存」。'], '連到專案的作品不用再按同意，專案的已做件數也會一起增加。如果先在這裡按「＋1 件」扣了，小屋的作品會顯示「材料庫已經扣了幾件」，在小屋按「這件做好了」就會對上，不會再扣一次。在小屋扣過的，<b>不要</b>再到材料庫按「＋1 件」，不然會多算一件。任何一種材料不夠時，全部都不會扣。'],
+    ['auto', '在小屋做好，直接扣庫存', ['在小屋的作品打開「材料」，按「確認用量並扣庫存」。', '選這次做好幾件，確認實際用量。', '看清楚會扣什麼，再按「扣庫存」。'], '連到專案的作品不用再按同意，專案的已做件數也會一起增加。如果先在這裡按「＋1 件」扣了，小屋的作品會顯示「材料庫已經扣了幾件」，在小屋按「這件做好了」就會對上，不會再扣一次。小屋開始鉤，專案會從「尚未開始」變成「製作中」；件數全部做滿，專案會變成「已完成」。你自己改過狀態，不會又被改回去。在小屋扣過的，<b>不要</b>再到材料庫按「＋1 件」，不然會多算一件。任何一種材料不夠時，全部都不會扣。'],
     ['per', '在小屋改每件用量', '連到專案的作品，可以在小屋改「每件用量」（小屋要先更新到有這個功能的版本），這裡的專案會一起改。已經做好的件數、扣過的材料和庫存都不變，之後做的才用新用量。', '配色的規則和這裡一樣：第一個配色的用量是共用的，其他沒調整過的配色會一起變；在其他配色改，只會影響那個配色。改錯了，打開專案，點開「小屋改過的用量」，按「復原」。那裡也可以設定幾天後自動刪除紀錄。只刪紀錄，用量和庫存不變，刪掉後就不能復原。'],
     ['qty', '在小屋改專案的件數', ['在小屋打開連到專案的作品，在「件數」或「材料」按「改專案的件數」。', '用「＋」「−」改成要做的件數，按「儲存」。'], '這裡的專案會一起改，庫存不會動。不能少於已經做好的件數。已經再做一批的專案，舊的那一批不能再加件數，請加在最新的一批。'],
     ['time', '小屋計時的時間，自動帶進專案', '連到專案的作品，在小屋計時的時間會自動填進專案的人工「時數」，成本跟著算。打開專案往下看「成本」，會寫小屋計時多久。', '時數自己改過，就會用你填的，不會被蓋掉；想恢復自動，把時數清空再儲存。選「填金額」並填了金額的專案，只顯示時間，不改成本。用做好的作品當材料時，那個材料的單價已經算過它的人工，所以只帶這次做的時間。'],
@@ -8664,9 +8705,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000052';
-var APP_VERSION = '2.17.1';
-var APP_TIME = '2026-12-30 09:36';
+var APP_BUILD = '30000000000053';
+var APP_VERSION = '2.18.0';
+var APP_TIME = '2026-12-30 11:05';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
