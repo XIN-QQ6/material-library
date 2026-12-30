@@ -128,7 +128,7 @@ textarea.inp{min-height:80px;resize:vertical}
 .vrow{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 12px 2px;margin-bottom:10px}
 .vrow .vh{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-weight:600}
 details.hti{display:inline}details.hti summary{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;margin:-10px 0;vertical-align:middle;cursor:pointer;list-style:none}details.hti summary::-webkit-details-marker{display:none}details.hti summary svg{width:20px;height:20px}details.hti>.htb{margin-top:8px;padding:10px 14px;border-radius:12px;background:var(--surface2);font-size:.875rem;line-height:1.6;white-space:normal;text-align:left;color:var(--text)}@media (max-width:560px){dl.kv .htb{margin-left:-4.2em}}.htb ol{margin:0;padding-left:1.4em}.htb li+li{margin-top:6px}
-details.hlog summary{cursor:pointer;list-style:none}details.hlog summary::-webkit-details-marker{display:none}details.hlog summary h2{margin-bottom:0;min-height:40px}details.hlog[open] summary h2{margin-bottom:8px}.hlar{display:inline-flex;transition:transform .15s}details.hlog[open] .hlar{transform:rotate(180deg)}
+details.cdet{margin-top:6px}details.cdet>summary{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer;list-style:none;font-size:.92em;color:var(--sub,inherit)}details.cdet>summary::-webkit-details-marker{display:none}details.cdet[open] .hlar{transform:rotate(180deg)}details.hlog.pef{margin-top:10px}details.hlog.pef summary h2{font-size:1em}details.hlog.pef .pefh{font-weight:400}details.hlog summary{cursor:pointer;list-style:none}details.hlog summary::-webkit-details-marker{display:none}details.hlog summary h2{margin-bottom:0;min-height:40px}details.hlog[open] summary h2{margin-bottom:8px}.hlar{display:inline-flex;transition:transform .15s}details.hlog[open] .hlar{transform:rotate(180deg)}
 details.more summary{cursor:pointer;color:var(--muted);font-size:.85rem;margin-bottom:10px}
 
 .photos{display:flex;gap:8px;flex-wrap:wrap}
@@ -4111,7 +4111,7 @@ function renderProjectDetail() {
       kv('備註', p.notes) + '</dl></div>' +
     houseWorkLink(p) + batchHtml(p) + (isOldProject(p) ? '<div class="card small row wrap" style="gap:8px;margin-top:12px"><span class="grow">這是舊格式的專案，轉換後可以用配色分頁、記錄已做幾件（用量和庫存不會改變）。</span><button class="btn sm primary" data-act="pjConvert" data-id="' + p.id + '">轉成新格式</button></div>' : '') +
     projGroupsHtml(p) + houseLogHtml(p) + projMatsByGroup(p, rows) +
-    '<div class="section"><h2>' + ic('tools') + ' 工具紀錄</h2><div class="card">' + (tools.length ? '<dl class="kv">' + tools.map(function (t) { return '<dt>' + esc(t.name || '工具') + '</dt><dd>' + esc([t.spec, t.note].filter(Boolean).join(' · ') || '—') + '</dd>'; }).join('') + '</dl>' : '<span class="muted small">沒有紀錄</span>') + '</div></div>' +
+    (tools.length ? '<div class="section"><h2>' + ic('tools') + ' 工具紀錄</h2><div class="card"><dl class="kv">' + tools.map(function (t) { return '<dt>' + esc(t.name || '工具') + '</dt><dd>' + esc([t.spec, t.note].filter(Boolean).join(' · ') || '—') + '</dd>'; }).join('') + '</dl></div></div>' : '') +
     projCostAndRest(p, c, sales, prod, n);
 }
 /* 專案頁的使用材料：有好幾組配色時，用分頁切換，只看那一組 */
@@ -4160,19 +4160,23 @@ function pfHouse(p) {
 function houseTmSay(m) { var h = Math.floor(m / 60), r = m % 60; return (h ? h + ' 小時' : '') + (h && r ? ' ' : '') + (r || !h ? r + ' 分' : ''); }
 function houseTmI(t) { return ' <details class="hti"><summary aria-label="這個時間怎麼來的"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.6v5.2M12 16v.2"/></svg></summary><div class="htb">' + t + '</div></details>'; }   // 圓圈驚嘆號，點了才展開說明
 var HTM_NOTE = '<ol><li><b>工時來源</b>：以小屋計時為準，持續鉤織會自動更新。</li><li><b>計算範圍</b>：只計算本次親自製作的工時。</li><li><b>作品材料</b>：已完成作品的人工已計入材料單價，不重複計算。</li><li><b>手動修改</b>：未修改時自動同步小屋工時；手動修改後則以填寫的時數為準。</li><li><b>恢復自動</b>：清空工時欄位並重新儲存，即可恢復自動同步。</li></ol>';
-function projCostAndRest(p, c, sales, prod, n) { return '' +
-    '<div class="section"><h2>' + ic('coin') + ' 成本</h2><div class="card"><dl class="kv">' + kv('材料成本', money(Math.round(c.mat * 100) / 100)) + kv('包裝成本', money(Math.round(c.pack * 100) / 100) + (c.packRows && Number(p.packCost) ? '（材料庫 ' + money(Math.round(c.packRows * 100) / 100) + '＋其他 ' + money(p.packCost) + '）' : '')) +
-      kv('人工成本', money(p.laborCost || 0) + (p.laborMode === 'hours' && p.laborHours !== '' ? '（' + fmt(p.laborHours) + ' 小時 × ' + money(p.laborRate || 0) + '）' : '')) + (n > 1 && Number(p.laborCost) ? kv('每件人工', money(Math.round(p.laborCost / n * 100) / 100)) : '') + (houseTm(p) ? '<dt>小屋計時</dt><dd>' + houseTmTxt(houseTm(p)) + '<span style="white-space:nowrap">（' + (houseTm(p).auto ? '已帶進人工時數' : '人工用你自己填的') + '）' + houseTmI(HTM_NOTE) + '</span>' + houseTmMore(houseTm(p)) + '</dd>' : '') + kv('其他費用', money(p.otherCost || 0)) + (c.scrap ? kv('作廢損耗', money(Math.round(c.scrap * 100) / 100)) : '') +
-      '<dt><b>總成本</b></dt><dd><b>' + money(Math.round(c.total * 100) / 100) + '</b>' + (c.estimate ? ' <span class="tiny muted">（預估）</span>' : '') + '</dd>' +
-      (n > 1 ? kv('每件成本', money(Math.round(c.unit * 100) / 100)) : '') + '</dl>' +
-      '<p class="tiny muted" style="margin:8px 0 0">' + (c.estimate ? '尚未完成：未確認的材料用目前平均成本預估。' : '已完成：保存當時的成本快照，之後材料價格變動不會改到這裡。') + '</p></div></div>' +
-    '<div class="section"><h2>' + ic('bag') + ' 販售紀錄' + (p.deletedAt ? '' : ' <a class="more" href="javascript:void 0" data-act="newSale">' + ic('plus') + ' 新增販售</a>') + '</h2><div class="card">' +
-      (sales.length ? '<div class="list">' + sales.map(function (s) {
+/* 專案頁的成本、販售：$0 或沒有紀錄的先不顯示；成本只看總成本和每件成本，點「明細」才列出來 */
+function projCostAndRest(p, c, sales, prod, n) {
+  var m2 = function (x) { return money(Math.round(x * 100) / 100); }, some = function (x) { return Math.abs(Number(x) || 0) > 0.004; }, ht = houseTm(p), key = 'cost:' + p.id, lab = Number(p.laborCost) || 0;
+  var det = (some(c.mat) ? kv('材料成本', m2(c.mat)) : '') + (some(c.pack) ? kv('包裝成本', m2(c.pack) + (c.packRows && Number(p.packCost) ? '（材料庫 ' + m2(c.packRows) + '＋其他 ' + money(p.packCost) + '）' : '')) : '') +
+    (lab || p.laborMode === 'hours' && Number(p.laborHours) ? kv('人工成本', money(lab) + (p.laborMode === 'hours' && p.laborHours !== '' ? '（' + fmt(p.laborHours) + ' 小時 × ' + money(p.laborRate || 0) + '）' : '')) + (n > 1 && lab ? kv('每件人工', m2(lab / n)) : '') : '') +
+    (ht ? '<dt>小屋計時</dt><dd>' + houseTmTxt(ht) + '<span style="white-space:nowrap">（' + (ht.auto ? '已帶進人工時數' : '人工用你自己填的') + '）' + houseTmI(HTM_NOTE) + '</span>' + houseTmMore(ht) + '</dd>' : '') +
+    (some(p.otherCost) ? kv('其他費用', money(p.otherCost)) : '') + (some(c.scrap) ? kv('作廢損耗', m2(c.scrap)) : '');
+  return (det || some(c.total) ? '<div class="section"><h2>' + ic('coin') + ' 成本</h2><div class="card"><dl class="kv">' +
+      '<dt><b>總成本</b></dt><dd><b>' + m2(c.total) + '</b>' + (c.estimate ? ' <span class="tiny muted">（預估）</span>' : '') + '</dd>' + (n > 1 ? kv('每件成本', m2(c.unit)) : '') + '</dl>' +
+      (det ? '<details class="cdet" data-hl="' + esc(key) + '"' + (S.hlOpen && S.hlOpen[key] ? ' open' : '') + '><summary><span class="grow">明細</span><span class="hlar">' + ic('down') + '</span></summary><dl class="kv">' + det + '</dl>' +
+        '<p class="tiny muted" style="margin:8px 0 0">' + (c.estimate ? '尚未完成：未確認的材料用目前平均成本預估。' : '已完成：保存當時的成本快照，之後材料價格變動不會改到這裡。') + '</p></details>' : '') + '</div></div>' : '') +
+    (sales.length || !p.deletedAt ? '<div class="section"><h2' + (sales.length ? '' : ' style="margin-bottom:0"') + '>' + ic('bag') + ' 販售紀錄' + (p.deletedAt ? '' : ' <a class="more" href="javascript:void 0" data-act="newSale">' + ic('plus') + ' 新增販售</a>') + '</h2>' +
+      (sales.length ? '<div class="card"><div class="list">' + sales.map(function (s) {
         return '<div class="li" style="cursor:default"><div class="grow">' + esc(s.date) + (s.note ? ' · ' + esc(s.note) : '') + '<div class="tiny muted">售價 ' + money(s.price) + ' × ' + fmt(s.qty) + '</div></div><b>' + money((Number(s.qty) || 0) * (Number(s.price) || 0)) + '</b>' +
           (p.deletedAt ? '' : '<button class="btn ghost sm" data-act="delSale" data-id="' + s.id + '">' + ic('trash') + '</button>') + '</div>';
-      }).join('') + '</div>' : '<span class="muted small">尚未販售</span>') +
-      '<dl class="kv" style="margin-top:10px">' + kv('已售', fmt(c.sold) + ' 件' + (c.gifted ? '，送出 ' + fmt(c.gifted) + ' 件' : '') + (p.qty !== '' ? '，剩 ' + fmt(c.left) + ' 件' : '')) + kv('販售收入', money(c.income)) +
-      '<dt>利潤</dt><dd><b style="color:' + (c.profit >= 0 ? 'var(--ok)' : 'var(--danger)') + '">' + money(Math.round(c.profit * 100) / 100) + '</b> <span class="tiny muted">＝收入－每件成本×已售</span></dd></dl></div></div>' +
+      }).join('') + '</div><dl class="kv" style="margin-top:10px">' + kv('已售', fmt(c.sold) + ' 件' + (c.gifted ? '，送出 ' + fmt(c.gifted) + ' 件' : '') + (p.qty !== '' ? '，剩 ' + fmt(c.left) + ' 件' : '')) + kv('販售收入', money(c.income)) +
+        '<dt>利潤</dt><dd><b style="color:' + (c.profit >= 0 ? 'var(--ok)' : 'var(--danger)') + '">' + m2(c.profit) + '</b> <span class="tiny muted">＝收入－每件成本×已售</span></dd></dl></div>' : '') + '</div>' : '') +
     giftSection(p, c) +
     '<div class="row wrap actbar" style="justify-content:space-between">' + (p.deletedAt
       ? '<button class="btn" data-act="restoreProject" data-id="' + p.id + '">' + ic('undo') + ' 還原</button>'
@@ -4306,7 +4310,7 @@ function renderProjectEditor() {
   var packAll = estPack + (Number(p.packCost) || 0);
   pfHouse(p); var labor = laborOf(p);
   var total = est + packAll + labor + (Number(p.otherCost) || 0);
-  PF._est = est; PF._pack = packAll;
+  PF._est = est; PF._pack = packAll; PF._pack0 = estPack;
   return head(PF.id ? '編輯專案' : '新增專案') +
     fld('專案名稱', '<input class="inp" data-pb="name" value="' + esc(p.name) + '">' + (PF.id && projById(PF.id) && batchesOf(projById(PF.id)).length > 1 ? '<div class="tiny muted">改名稱時，其他批次會一起改。</div>' : ''), true) +
     (p.templateId && tplById(p.templateId) ? '<div class="card small row" style="margin:-4px 0 12px">' + ic('palette') + '<span class="grow">版型：' + esc(tplById(p.templateId).name) + '</span>' +
@@ -4329,18 +4333,18 @@ function renderProjectEditor() {
       cwSummaryHtml() + renderMatTotals() +
       (ug.some(function (r) { return r.kind !== 'pack'; }) ? '<div class="small muted" style="margin:14px 0 6px">其他材料（不分配色）</div>' : '') + rowsHtml +
       '<a href="javascript:void 0" class="small" data-act="pfAddRow" style="display:inline-block;margin-top:8px">' + ic('plus') + ' 加入不分配色的材料</a></div>' +
-    '<div class="section"><h2>' + ic('gift') + ' 包裝材料（每件）</h2>' + designPartsHtml('pack') +
+    pfFold('pack', 'gift', '包裝材料（每件）', pfHas('pack'), '', designPartsHtml('pack') +
       '<button class="btn sm" data-act="teAddPart" data-k="pack">' + ic('plus') + ' 加入包裝材料</button>' + packHtml +
-      '<a href="javascript:void 0" class="small" data-act="pfAddPack" style="display:inline-block;margin-top:8px">' + ic('plus') + ' 加入不分配色的包裝</a></div>' +
-    '<div class="section"><h2>' + ic('tools') + ' 工具紀錄' + (p.tools.length > 1 && !(PF._many[0] || PF._many[1]) ? '<span class="more">' + lockBtn() + '</span>' : '') + '</h2><div data-sl="pftools">' + p.tools.map(function (t, i) {
+      '<a href="javascript:void 0" class="small" data-act="pfAddPack" style="display:inline-block;margin-top:8px">' + ic('plus') + ' 加入不分配色的包裝</a>') +
+    pfFold('tool', 'tools', '工具紀錄', pfHas('tool'), p.tools.length > 1 && !(PF._many[0] || PF._many[1]) ? '<span class="more">' + lockBtn() + '</span>' : '', '<div data-sl="pftools">' + p.tools.map(function (t, i) {
       var hd = p.tools.length > 1 && !DRAGLOCK;
       return '<div class="toolrow dri' + (hd ? ' h' : '') + '" data-i="' + i + '">' + (hd ? dh('pf') : '') + toolSelect(i, t.name) +
         '<input class="inp" data-pt="' + i + '" data-f="spec" value="' + esc(t.spec) + '" placeholder="尺寸／規格">' +
         '<button class="icon-btn" data-act="pfRmTool" data-i="' + i + '" aria-label="刪除">' + ic('trash') + '</button>' +
         (t.note || t.showNote ? '<input class="inp toolnote" data-pt="' + i + '" data-f="note" value="' + esc(t.note) + '" placeholder="備註">'
           : '<a href="javascript:void 0" class="toolnote small" data-act="pfToolNote" data-i="' + i + '">' + ic('plus') + ' 備註</a>') + '</div>';
-    }).join('') + '</div><button class="btn sm" data-act="pfAddTool">' + ic('plus') + ' 新增工具</button></div>' +
-    '<div class="section"><h2>' + ic('coin') + ' 其他成本</h2>' +
+    }).join('') + '</div><button class="btn sm" data-act="pfAddTool">' + ic('plus') + ' 新增工具</button>') +
+    pfFold('cost', 'coin', '其他成本', pfHas('cost'), '',
       '<div class="field"><label class="row" style="justify-content:space-between">人工成本<span class="seg">' +
         '<button class="' + (p.laborMode === 'hours' ? 'on' : '') + '" data-act="pfLaborMode" data-v="hours">用時數</button>' +
         '<button class="' + (p.laborMode !== 'hours' ? 'on' : '') + '" data-act="pfLaborMode" data-v="">填金額</button></span></label>' +
@@ -4352,10 +4356,20 @@ function renderProjectEditor() {
         : '<input class="inp" type="number" step="any" min="0" data-pb="laborCost" value="' + esc(p.laborCost) + '">') + '</div>' +
       '<div class="cols2">' +
       fld('其他包裝費', '<input class="inp" type="number" step="any" min="0" data-pb="packCost" value="' + esc(p.packCost) + '" placeholder="材料庫以外">') +
-      fld('其他費用', '<input class="inp" type="number" step="any" min="0" data-pb="otherCost" value="' + esc(p.otherCost) + '">') + '</div>' +
-      '<div class="card small" id="pf_total">材料 ' + money(Math.round(est * 100) / 100) + ' ＋ 包裝 ' + money(Math.round(packAll * 100) / 100) + ' ＋ 人工 ' + money(Math.round(labor * 100) / 100) + ' ＋ 其他 ' + money(p.otherCost || 0) + ' ＝ <b>預估總成本 ' + money(Math.round(total * 100) / 100) + '</b></div></div>' +
+      fld('其他費用', '<input class="inp" type="number" step="any" min="0" data-pb="otherCost" value="' + esc(p.otherCost) + '">') + '</div>') +
+      '<div class="card small" id="pf_total" style="margin:12px 0">材料 ' + money(Math.round(est * 100) / 100) + ' ＋ 包裝 ' + money(Math.round(packAll * 100) / 100) + ' ＋ 人工 ' + money(Math.round(labor * 100) / 100) + ' ＋ 其他 ' + money(p.otherCost || 0) + ' ＝ <b>預估總成本 ' + money(Math.round(total * 100) / 100) + '</b></div>' +
     fld('備註', '<textarea class="inp" data-pb="notes">' + esc(p.notes) + '</textarea>') +
     '<div data-tbar="1" style="position:sticky;bottom:0;background:var(--bg);padding:10px 0"><div id="pe_new">' + peNewHtml() + '</div><div class="row" style="justify-content:flex-end;gap:10px"><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="saveProject">' + ic('save') + ' 儲存</button></div></div>';
+}
+/* 包裝、工具、其他成本：沒填時先收成一行，點開才填；有填的照常打開 */
+function pfFold(k, icon, title, has, more, body) {
+  if (!PF._k) PF._k = uid(); if (has) return '<div class="section"><h2>' + ic(icon) + ' ' + title + more + '</h2>' + body + '</div>';
+  var key = 'pe:' + PF._k + k; return '<details class="hlog section pef" data-hl="' + key + '"' + (S.hlOpen && S.hlOpen[key] ? ' open' : '') + '><summary><h2>' + ic(icon) + ' ' + title + ' <span class="small muted pefh">還沒填</span><span class="grow"></span><span class="hlar">' + ic('down') + '</span></h2></summary>' + body + '</details>';
+}
+function pfHas(k) {   // 這次打開後填過的，刪掉也先不要自己收起來
+  var p = PF.p, on = k === 'pack' ? PF.rows.some(function (r) { return r.kind === 'pack'; }) || !!(PF.design && (PF.design.parts || []).some(function (x) { return x.kind === 'pack'; })) : k === 'tool' ? p.tools.length > 0
+    : Number(p.laborHours) > 0 || Number(p.laborCost) > 0 || Number(p.packCost) > 0 || Number(p.otherCost) > 0 || !!(PF.id && projById(PF.id) && houseTm(projById(PF.id)));
+  PF._has = PF._has || {}; return PF._has[k] = on || !!PF._has[k];
 }
 function projPayload() {
   designSync();   // 打完用量直接按儲存時，材料列要先照新的用量算
@@ -5180,7 +5194,7 @@ function giftSection(p, c) {
         '<div class="tiny muted">' + esc(g.date) + (g.note ? ' · ' + esc(g.note) : '') + '</div></div><span>' + fmt(g.qty) + ' 件</span>' +
         (p.deletedAt ? '' : '<button class="btn ghost sm" data-act="delGift" data-id="' + g.id + '">' + ic('trash') + '</button>') + '</div>';
     }).join('') + '</div>' +
-      '<dl class="kv" style="margin-top:10px">' + kv('送出', fmt(c.gifted) + ' 件') + kv('送禮成本', money(Math.round(c.giftCost * 100) / 100)) + '</dl>'
+      '<dl class="kv" style="margin-top:10px">' + kv('送出', fmt(c.gifted) + ' 件' + (!c.sold && p.qty !== '' ? '，剩 ' + fmt(c.left) + ' 件' : '')) + kv('送禮成本', money(Math.round(c.giftCost * 100) / 100)) + '</dl>'
       : '<span class="muted small">還沒有送禮紀錄</span>') + '</div></details>';
 }
 var GIFT_EDIT = null, GIFT_D = null, GIFT_REQ = '';   // 正在修改的送禮紀錄（新增時是 null）；GIFT_REQ＝這一次新增的編號，斷線重按不會記兩筆；GIFT_D＝打到一半的內容，畫面重畫時不會不見
@@ -7238,7 +7252,8 @@ document.addEventListener('input', function (e) {
     else if (pr !== null && f !== 'inUnit') PF.rows[Number(pr)][f] = t.type === 'checkbox' ? t.checked : t.value;
     if (pt !== null) PF.p.tools[Number(pt)][f] = t.value;
     if (pb === 'laborHours') PF.p.laborSet = true;
-    if (pb === 'laborHours' || pb === 'laborRate') {
+    if (pb === 'packCost') PF._pack = (PF._pack0 || 0) + (Number(PF.p.packCost) || 0);
+    if (pb === 'laborHours' || pb === 'laborRate' || pb === 'laborCost' || pb === 'packCost' || pb === 'otherCost') {
       var lab = laborOf(PF.p), sp = $('#pf_labor'), tt = $('#pf_total');
       if (sp) sp.textContent = pfLabTxt(PF.p, lab);
       if (tt) tt.innerHTML = '材料 ' + money(Math.round((PF._est || 0) * 100) / 100) + ' ＋ 包裝 ' + money(Math.round((PF._pack || 0) * 100) / 100) + ' ＋ 人工 ' + money(Math.round(lab * 100) / 100) +
@@ -8320,13 +8335,13 @@ var HELP = {
     ['logs', '查庫存為什麼變了', ['到下方「庫存紀錄」，同一天的會收在一起，點日期可以收起或打開。', '每一格都有寫從哪裡加減：「專案」是材料庫的作品專案，「小屋」是小屋的作品，其他是自己手動改的。點一格會展開看完整的。', '同一天、同一個專案、同一個顏色會合成一格，寫一共扣多少和幾筆，點開看每一筆。', '想查某一種線用去哪裡，按右上方的毛線球（依材料），點那個材料的卡片。', '想只看一種紀錄，按「全部」再選，例如「購買補貨」。', '想換排法，按右上方的小圖示：橫線是一行一個，方格是一排多個。材料和作品一起換，每台裝置各自記住。'], '綠色「＋」是變多，紅色「−」是變少，「剩」和「結餘」是那次之後還有多少。做好的作品在「作品」分頁。', '看紀錄怎麼看', 'data-act="txHelp"']
   ],
   proj: [
-    ['new', '建立作品專案', ['到「作品專案」，按「新增專案」，填專案名稱。', '在「使用材料」按「新增部位」，選材料和顏色。', '填<b>每 1 件</b>的用量，再填這個配色要做幾件。', '有包裝的話按「加入包裝材料」。', '按「儲存」。'], '剛建立時不會扣庫存，已做件數增加時才會扣。', '新增專案', 'data-act="newProject"'],
+    ['new', '建立作品專案', ['到「作品專案」，按「新增專案」，填專案名稱。', '在「使用材料」按「新增部位」，選材料和顏色。', '填<b>每 1 件</b>的用量，再填這個配色要做幾件。', '有包裝的話，點開「包裝材料」，按「加入包裝材料」。', '按「儲存」。'], '剛建立時不會扣庫存，已做件數增加時才會扣。', '新增專案', 'data-act="newProject"'],
     ['cw', '同一個作品做很多配色', ['編輯專案，在配色分頁最右邊按「＋」。', '填配色名稱和要做幾件。', '點材料的「換色」，選這個配色要用的顏色。', '按「儲存」。'], '第一個配色的用量是共用的。在其他配色改用量，只會影響那個配色。'],
     ['done', '做好一件，扣掉材料', ['打開專案，找到「配色與數量」。', '做好一件就按那個配色的「＋1 件」，會扣一件的材料。', '這個配色全部做好了，按「全部做完」。'], '按錯了按「－1」，材料會加回庫存。所有配色都做滿時，專案會自動改成「已完成」，按錯了按提示上的「復原」，或打開專案按「改回製作中」。如果還有沒分到配色、還沒扣的材料，會先問你，因為改成已完成時會一起扣。'],
     ['again', '做完後，隔一段時間再做', ['打開已完成的專案，按「再做一批」。以前就做滿、狀態還是「製作中」的，也可以直接按，會先問要不要改成已完成。', '填這次每個配色要做幾件，按「開始第 2 批」。', '材料、配色和用量會帶過來，件數從 0 開始，做好才扣庫存。'], '專案清單還是只有一個作品。每一批的件數、日期、成本、販售和送禮分開記，打開專案，點「每一批的紀錄」就能看以前的。小屋以前的作品留在原本那一批，新的一批請在那件作品的「材料」按「做新的一批」。「複製」是做另一個不同的作品時用的。'],
     ['scrap', '做壞了', '在「配色與數量」按「作廢」，選原因。那一件的材料算用掉，不會加回庫存，已做件數不變。', '只是按錯「＋1 件」、材料還在的話，請按「－1」，不要按「作廢」。'],
-    ['tools', '記下用了哪些工具，自己編輯工具清單', ['編輯專案，在「工具紀錄」按「新增工具」，再點「選擇工具」選一個，旁邊可以填尺寸。', '清單裡沒有的，選「＋ 新增工具…」打名稱，會記在清單裡，下次直接選。', '想改名、刪除或換順序，選「編輯工具清單…」，或到「設定」的「管理」按「工具管理」。'], '預設的工具也可以改名和刪除，刪掉的在「工具管理」下面可以加回來。改清單不會動到以前專案的工具紀錄。', '打開工具管理', 'data-act="openTools"'],
-    ['cost', '算成本、記販售', '打開專案往下看，有總成本和每件成本。編輯專案可以填人工時數、時薪和其他費用。賣掉按「新增販售」，會算出利潤和剩幾件。', '材料要有填單價，成本才會準。預設時薪在「設定」裡改。'],
+    ['tools', '記下用了哪些工具，自己編輯工具清單', ['編輯專案，點開「工具紀錄」，按「新增工具」，再點「選擇工具」選一個，旁邊可以填尺寸。', '清單裡沒有的，選「＋ 新增工具…」打名稱，會記在清單裡，下次直接選。', '想改名、刪除或換順序，選「編輯工具清單…」，或到「設定」的「管理」按「工具管理」。'], '預設的工具也可以改名和刪除，刪掉的在「工具管理」下面可以加回來。改清單不會動到以前專案的工具紀錄。', '打開工具管理', 'data-act="openTools"'],
+    ['cost', '算成本、記販售', '打開專案往下看，有總成本和每件成本，點「明細」看材料、人工和其他各多少，沒有的不會列出來。編輯專案，點開「其他成本」可以填人工時數、時薪和其他費用。賣掉按「新增販售」，會算出利潤和剩幾件。', '材料要有填單價，成本才會準。預設時薪在「設定」裡改。'],
     ['left', '看現在還剩哪些成品', ['到下方「庫存紀錄」，按上面的「作品」。', '「剩餘」會列出每件作品還剩幾件。', '點一下作品會展開，看得到每個配色做好、送出、賣出幾件，還有送給誰。再點一下就收起來，按「打開專案」可以看整個專案。', '已經送完或賣完的，按「還有剩」，再選「已經沒有」就看得到。', '想看每一次的增減，按「紀錄」。同一件作品收成一張卡片，點一下就會展開。按「全部」可以只看「做好」、「送人」、「賣出」或「調整/用掉」。', '「做好」只有勾了「做好的作品可以當作材料」的專案才有。每件作品一共做了幾件，看「剩餘」。', '想換排法，按右上方的小圖示：橫線是一行一個，方格是一排多個。'], '以前記過的送禮和販售都會算進去。數量是照專案的已做件數算的，做好後要記得按「＋1 件」。出現「要檢查」時，代表有作品送出和賣出比做好的多，點開後按「打開專案」檢查已做件數。', '去庫存紀錄', 'data-act="helpPage" data-page="logs"'],
     ['gift', '作品送人，庫存一起扣', ['打開專案，在「送禮紀錄」按「新增送禮」。', '填數量和送給誰。下面會寫現在有幾件、送出後剩幾件。', '按「加入」，剩下的件數就會變少。'], '到「庫存紀錄」的「作品」看得到還剩幾件，按「紀錄」看得到送給誰。數量不夠時會先問你。改了或刪掉送禮紀錄，庫存會跟著加回或補扣，不用自己改。專案沒有勾選「做好的作品可以當作材料」也可以記，一樣會算還剩幾件，只是材料庫裡不會有這件成品。'],
     ['asmat', '做好的小花用在別的作品', '編輯專案，勾選「做好的作品可以當作材料」，選要放到哪個分類。之後做好一件，材料庫就多一件，可以加進別的專案。每組配色是一個顏色，單價是每件的成本。賣掉或送人時會自動扣掉。', '材料的照片會自動用專案的作品照片（前 5 張），配色有自己的照片時，那個顏色也會用。專案換照片，材料會跟著換。你在材料自己換過或刪過照片後，就以你的為準，不會再自動換。'],
@@ -8335,12 +8350,12 @@ var HELP = {
   house: [
     ['link', '第一次連結小屋', ['在材料庫的「設定」按「我的鉤織小屋」，再按「產生連結碼」。', '按「複製連結碼」。', '打開小屋，到「設定」按「連結材料庫」，貼上後按「連結」。'], '每台裝置的小屋都要用同一串連結碼連結一次，用 Google 登入的新裝置會自動連好。連結碼只顯示一次，請不要給別人。重新產生的話，舊的會失效，每台都要重貼。', '打開我的鉤織小屋', 'data-act="openHouse"'],
     ['make', '用專案建立小屋的作品', ['先在材料庫建好作品專案，填好配色、件數和用量。', '在小屋「新增作品」，按「從材料庫專案建立」。', '選專案或配色，名稱、件數、材料和用量會一起帶過去。'], '作品已經在小屋的話，打開作品的「材料」，按「選材料庫的專案」。用量和件數以材料庫的專案為準，這裡改了，小屋也會跟著變。'],
-    ['mk', '在小屋新增作品，同時建好專案', ['在小屋「新增作品」，找到「也在材料庫建一個專案」，選「一起建」。', '填要做幾件，存好後材料庫就會有同名的專案，並自動連起來。'], '已經有的作品，在小屋的「材料」按「在材料庫建專案」就能補建。'],
+    ['mk', '在小屋新增作品，同時建好專案', ['在小屋「新增作品」，填名稱和要做幾件。', '存好後，材料庫就會有同名的專案，並自動連起來。'], '不想一起建的話，在小屋按「更多」，把「也在材料庫建一個專案」改成「不用」。已經有的作品，在小屋的「材料」按「在材料庫建專案」就能補建。'],
     ['again', '再做一批時，小屋怎麼做', ['先在材料庫打開已完成的專案，按「再做一批」。', '在小屋打開原本那件作品，到「材料」按「做新的一批」。', '確認後會多一件作品，連到最新的一批，做法和圖解都帶過去，圈數和時間從 0 開始。'], '以前的作品、進度和扣過的庫存都留在原本那一批，不會變。看不到「做新的一批」的話，請先把小屋更新到 1.29.0。小屋還沒有這件作品時，在「新增作品」按「從材料庫專案建立」，選寫著新批次的那一個。'],
     ['auto', '在小屋做好，直接扣庫存', ['在小屋的作品打開「材料」，按「確認用量並扣庫存」。', '選這次做好幾件，確認實際用量。', '看清楚會扣什麼，再按「扣庫存」。'], '連到專案的作品不用再按同意，專案的已做件數也會一起增加。如果先在這裡按「＋1 件」扣了，小屋的作品會顯示「材料庫已經扣了幾件」，在小屋按「這件做好了」就會對上，不會再扣一次。小屋開始鉤，專案會從「尚未開始」變成「製作中」；件數全部做滿，專案會變成「已完成」。你自己改過狀態，不會又被改回去。在小屋扣過的，<b>不要</b>再到材料庫按「＋1 件」，不然會多算一件。任何一種材料不夠時，全部都不會扣。'],
     ['per', '在小屋改每件用量', '連到專案的作品，可以在小屋改「每件用量」（小屋要先更新到有這個功能的版本），這裡的專案會一起改。已經做好的件數、扣過的材料和庫存都不變，之後做的才用新用量。', '配色的規則和這裡一樣：第一個配色的用量是共用的，其他沒調整過的配色會一起變；在其他配色改，只會影響那個配色。改錯了，打開專案，點開「小屋改過的用量」，按「復原」。那裡也可以設定幾天後自動刪除紀錄。只刪紀錄，用量和庫存不變，刪掉後就不能復原。'],
-    ['qty', '在小屋改專案的件數', ['在小屋打開連到專案的作品，在「件數」或「材料」按「改專案的件數」。', '用「＋」「−」改成要做的件數，按「儲存」。'], '這裡的專案會一起改，庫存不會動。不能少於已經做好的件數。已經再做一批的專案，舊的那一批不能再加件數，請加在最新的一批。'],
-    ['time', '小屋計時的時間，自動帶進專案', '連到專案的作品，在小屋計時的時間會自動填進專案的人工「時數」，成本跟著算。打開專案往下看「成本」，會寫小屋計時多久。', '時數自己改過，就會用你填的，不會被蓋掉；想恢復自動，把時數清空再儲存。選「填金額」並填了金額的專案，只顯示時間，不改成本。用做好的作品當材料時，那個材料的單價已經算過它的人工，所以只帶這次做的時間。'],
+    ['qty', '在小屋改專案的件數', ['在小屋打開連到專案的作品，按作品上面的件數，再按右上角的鉛筆。', '用「＋」「−」改成要做的件數，按「儲存」。'], '這裡的專案會一起改，庫存不會動。不能少於已經做好的件數。已經再做一批的專案，舊的那一批不能再加件數，請加在最新的一批。'],
+    ['time', '小屋計時的時間，自動帶進專案', '連到專案的作品，在小屋計時的時間會自動填進專案的人工「時數」，成本跟著算。打開專案往下看「成本」，點「明細」，會寫小屋計時多久。', '時數自己改過，就會用你填的，不會被蓋掉；想恢復自動，把時數清空再儲存。選「填金額」並填了金額的專案，只顯示時間，不改成本。用做好的作品當材料時，那個材料的單價已經算過它的人工，所以只帶這次做的時間。'],
     ['pic', '作品照片和小屋同步', '連到專案的作品，照片會在兩邊互相出現，圖解不會。在其中一邊刪掉時，小屋會先問另一邊要不要一起刪。專案最多 15 張照片，多的只留在小屋。', '在專案頁按「打開小屋的作品」，可以直接看圖解和進度。'],
     ['del', '刪掉專案時，小屋的作品怎麼辦', '在專案按「刪除」時會問你。選「專案和小屋作品一起刪」，小屋的作品會移到小屋的垃圾桶；選「只刪專案，小屋作品留著」，作品和進度都不變。', '兩種都可以反悔：專案在材料庫的「回收桶」移回，作品在小屋的垃圾桶復原。已扣的庫存不會自動退回。'],
     ['back', '扣錯了，退回庫存', ['在小屋的作品打開「材料」，點專案那一列。', '按「退回庫存」，這件作品扣掉的材料會全部加回去，已做件數也會減少。'], '從哪邊扣的，就從哪邊退：小屋扣的在小屋退，材料庫按「＋1 件」扣的在材料庫按「－1」。'],
@@ -8705,9 +8720,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000053';
-var APP_VERSION = '2.18.0';
-var APP_TIME = '2026-12-30 11:05';
+var APP_BUILD = '30000000000054';
+var APP_VERSION = '2.19.0';
+var APP_TIME = '2026-12-30 13:32';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
