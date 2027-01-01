@@ -446,8 +446,12 @@ button.qfpm{width:26px;height:26px;min-width:26px;padding:0;border-radius:50%;bo
 .cwpgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
 .cwpk{padding:0;border:0;border-radius:12px;overflow:hidden;aspect-ratio:1;cursor:pointer;background:var(--surface2)}
 .cwpk img{width:100%;height:100%;object-fit:cover;display:block}
+.txpen{flex:none;width:32px;height:32px;margin:-4px -6px -4px 0;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}.txpen .ico{width:16px;height:16px}.txpen:hover{background:var(--surface2)}
+.txone{display:flex;align-items:flex-end;gap:8px}.txone>div{flex:1;min-width:0}
+.qfmemo.inp{flex:1;min-width:0;min-height:0;height:40px;padding:4px 12px}.actbar.qfact{flex-wrap:nowrap;gap:8px}.actbar.qfact .btn{flex:none;white-space:nowrap}
 .qfside{flex:none;text-align:right}.qfside .qfbox{justify-content:flex-end}
-@media(max-width:560px){.dvrow.qfwide{flex-wrap:wrap}.dvrow.qfwide>.grow{flex:1 1 calc(100% - 64px)}.dvrow.qfwide>.qfside{margin-left:auto}}
+@media(max-width:560px){.qfrow .qfeq,.qfrow .qfper{display:none}.dvrow.qfrow{gap:8px}.qfrow .mini{width:36px;height:36px}.dvrow.qfrow .grow>div:first-child{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25;overflow-wrap:anywhere}.qftwo .qfbox{gap:2px}.qftwo .qfbox .qfin{width:50px;padding:2px 4px;font-size:13px}.qftwo .qfbox .qfin[data-qf]{width:56px}.qftwo .qfbox .qfin[data-qfc],.qftwo .qfbox .qfin[data-qmc]{width:50px}.qftwo .qfdel{width:24px;min-width:24px;margin-left:0}}
+@media(max-width:350px){.qftwo .qfbox .qfin,.qftwo .qfbox .qfin[data-qf],.qftwo .qfbox .qfin[data-qfc],.qftwo .qfbox .qfin[data-qmc]{width:42px}}
 .qfnote{font-size:12px;line-height:1.5;color:var(--muted);white-space:nowrap}.qfnote:empty{display:none}
 .qfubar{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:0 0 8px}.qfubar>.small{white-space:nowrap}
 .qfnow{font-size:12px;color:var(--muted);margin-right:4px;white-space:nowrap}
@@ -488,7 +492,7 @@ button.qfpm{width:26px;height:26px;min-width:26px;padding:0;border-radius:50%;bo
 .mtot .row{flex-wrap:wrap}.mtot .row>span:first-child{flex:1 1 9em}.mtot .row>span:last-child{margin-left:auto}
 .list .li.shopli{flex-wrap:wrap}.list .li.shopli>.grow{flex:1 1 9em}.shopli>.shopb{margin-left:auto;gap:4px}
 .lftq>*{white-space:normal;overflow-wrap:anywhere}
-@media(max-width:420px){.list .li>.btn.ghost.sm{padding-left:2px;padding-right:2px}.list .li:has(>.btn.ghost.sm){gap:5px}.stat .n{font-size:min(1.6rem,6.4vw);overflow-wrap:anywhere}.txday .lfti{width:36px;height:36px}}
+@media(max-width:420px){.list .li>.btn.ghost.sm{padding-left:2px;padding-right:2px}.list .li:has(>.btn.ghost.sm){gap:5px}.stat .n{font-size:min(1.6rem,6.4vw);overflow-wrap:anywhere}.stat .n.long{font-size:min(1.3rem,4.6vw)}.txday .lfti{width:36px;height:36px}}
 .fmn{min-width:56px;padding-inline:10px}.fmmade{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}.li.gqr{flex-wrap:wrap}.gqr>.grow{flex:1 1 200px;min-width:0}.gq{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;flex:0 0 356px;max-width:100%}.gq .btn,.gqd{width:100%;min-width:0;min-height:40px;padding:4px 2px;white-space:nowrap;justify-content:center;text-align:center}.gq .btn:disabled{opacity:.35;cursor:default}.gqd{display:flex;align-items:center;gap:3px;color:var(--ok);font-size:.85rem}.gqd svg{flex:none}@media(max-width:700px){.gq{flex:1 0 100%}}
 </style>
 
@@ -660,6 +664,7 @@ var ACTIONS = {
   },
   discardPhotos: function (p) { (p.ids || []).slice(0, 50).forEach(function (id) { trashLater_(String(id)); }); return { ok: true }; },
   listTransactions: listTransactions_,
+  setTxNote: setTxNote_,
   syncInfo: function () { return { lastChange: Platform.lastChange() }; },
   stockMove: stockMove_,
   stockMoves: stockMoves_,
@@ -964,7 +969,7 @@ function stockMoves_(p) {
   });
   var out = [];
   moves.forEach(function (x, i) {
-    var r = stockMove_({ type: type, variantId: x.variantId, qty: x.qty, unitPrice: x.unitPrice, requestId: p.requestId ? p.requestId + ':' + i : '', reason: type === '購買補貨' ? '補貨（快速填）' : type === '報廢' ? '報廢（快速填）' : '使用（快速填）' });
+    var r = stockMove_({ type: type, variantId: x.variantId, qty: x.qty, unitPrice: x.unitPrice, note: p.note, requestId: p.requestId ? p.requestId + ':' + i : '', reason: type === '購買補貨' ? '補貨（快速填）' : type === '報廢' ? '報廢（快速填）' : '使用（快速填）' });
     out.push(r.variant);
   });
   return { variants: out };
@@ -1079,6 +1084,21 @@ function listTransactions_(p) {
   list = list.slice().sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
   var offset = p.offset || 0, limit = p.limit || 50;
   return { total: list.length, items: list.slice(offset, offset + limit) };
+}
+
+/* 補寫、修改、刪除一筆紀錄的備註：只改文字，不動數量。
+   table：Transactions（庫存紀錄）、Gifts、Sales（沒有扣材料庫的送禮、販售） */
+function setTxNote_(p) {
+  var table = { Transactions: 1, Gifts: 1, Sales: 1 }[p.table] === 1 ? p.table : 'Transactions';
+  var rec = byId_(Store.all(table))[p.id];
+  if (!rec) throw new Error('找不到這筆紀錄，請重新整理');
+  var note = str_(p.note).slice(0, 500);
+  rec.note = note;
+  Store.update(table, rec);
+  if (table === 'Transactions' && rec.type === '購買補貨' && rec.requestId) Store.all('Batches').forEach(function (b) {   // 購買批次寫的是同一個備註，一起改
+    if (b.requestId === rec.requestId && b.variantId === rec.variantId) { b.note = note; Store.update('Batches', b); }
+  });
+  return { id: rec.id, table: table, note: note, requestId: rec.requestId || '', variantId: rec.variantId || '' };
 }
 
 /* ---------- 初始資料 ---------- */
@@ -1294,14 +1314,14 @@ function saveProject_(p) {
 }
 
 /* ---------- 直接改某個顏色（數量改變會自動留紀錄） ---------- */
-function setVarQty_(v, m, q, requestId) {
+function setVarQty_(v, m, q, requestId, note) {
   var oldQ = Number(v.quantity) || 0;
   if (q === '' || isNaN(q)) throw new Error('請輸入數量');
   if (q < 0) throw new Error('數量不可小於 0');
   if (Math.abs(q - oldQ) < 1e-9) return false;
   v.quantity = q; v.updatedAt = Platform.now();
   Store.update('Variants', v);
-  addTx_(oldQ === 0 ? '期初庫存' : '盤點調整', m, v, num_(q - oldQ), '直接修改數量', requestId);
+  addTx_(oldQ === 0 ? '期初庫存' : '盤點調整', m, v, num_(q - oldQ), '直接修改數量', requestId, { note: str_(note) });
   return true;
 }
 function saveVariant_(p) {
@@ -1326,7 +1346,7 @@ function setQuantities_(p) {
   (Array.isArray(p.items) ? p.items : []).forEach(function (it) {
     var v = vMap[it.id]; if (!v || v.deletedAt) return;
     var ch = false;
-    if (it.quantity !== undefined && it.quantity !== '') ch = setVarQty_(v, mMap[v.materialId], num_(it.quantity), p.requestId);
+    if (it.quantity !== undefined && it.quantity !== '') ch = setVarQty_(v, mMap[v.materialId], num_(it.quantity), p.requestId, p.note);
     // 快速填也可以一起改單價
     if (it.unitCost !== undefined && it.unitCost !== '' && !isNaN(Number(it.unitCost))) {
       if (Number(it.unitCost) < 0) throw new Error('單價不可小於 0');
@@ -2715,7 +2735,7 @@ function renderHome() {
       (recent.length ? '<div class="grid">' + recent.map(function (m) { return matCard(m, varsOf(m.id)); }).join('') + '</div>'
         : '<div class="card empty"><div class="big">' + ic('basket', 'bigico') + '</div>還沒有材料，按「快速新增」建立第一筆吧！</div>') + '</div>';
 }
-function stat(n, label, style) { return '<div class="card stat"><div class="n" ' + (style || '') + '>' + n + '</div><div class="l">' + label + '</div></div>'; }
+function stat(n, label, style) { return '<div class="card stat"><div class="n' + (String(n).length > 9 ? ' long' : '') + '" ' + (style || '') + '>' + n + '</div><div class="l">' + label + '</div></div>'; }
 function varRow(m, v) {
   var p = photosOf(v)[0] || coverOf(m);
   return '<div class="li" data-act="openMat" data-id="' + m.id + '"><div class="mini">' + (p ? img(p, 120) : catIcon(m)) + '</div>' +
@@ -2938,19 +2958,19 @@ function renderDetail() {
         var vl = locById(v.locationId), p = photosOf(v)[0];
         var hide = vs.length > 6 && S.dq && !vHit(v, S.dq);
         var qf = S.qfill === m.id;
-        return '<div class="li dvrow dri' + (qf ? ' qfrow' + (S.qfMode && S.qfMode !== '購買補貨' ? '' : ' qfwide') : '') + '" data-i="' + vi + '" data-vi="' + vi + '"' + (hide ? ' style="display:none"' : '') + (qf ? ' style="cursor:default"' : ' data-act="openVar" data-id="' + v.id + '"') + '>' + (vs.length > 1 && !qf && !m.deletedAt ? dh('dv') : '') + (vs.length > 1 && vShow('photo') ? '<div class="mini">' + (p ? img(p, 120) : ic('palette')) + '</div>' : '') +
+        return '<div class="li dvrow dri' + (qf ? ' qfrow' + (S.qfMode && S.qfMode !== '購買補貨' ? '' : ' qftwo') : '') + '" data-i="' + vi + '" data-vi="' + vi + '"' + (hide ? ' style="display:none"' : '') + (qf ? ' style="cursor:default"' : ' data-act="openVar" data-id="' + v.id + '"') + '>' + (vs.length > 1 && !qf && !m.deletedAt ? dh('dv') : '') + (vs.length > 1 && vShow('photo') ? '<div class="mini">' + (p ? img(p, 120) : ic('palette')) + '</div>' : '') +
           '<div class="grow"><div style="font-weight:600">' + esc(vLabel(v) || (vs.length > 1 ? '（未命名規格）' : m.name)) + '</div>' +
-          (function () { var t = [v.unitCost !== '' && !qf && vShow('price') ? '單價 ' + (vShow('pconv') ? costText(v, m) : money(v.unitCost) + '／' + esc(unitOf(v, m) || '單位')) : '', v.purchaseDate && vShow('date') ? '購於 ' + v.purchaseDate : '', vl && vShow('loc') ? '' + ic('pin') + ' ' + vl.name : ''].filter(Boolean).join(' · '); return t ? '<div class="tiny muted">' + t + '</div>' : ''; })() + '</div>' +
+          (function () { var t = [v.unitCost !== '' && !qf && vShow('price') ? '單價 ' + (vShow('pconv') ? costText(v, m) : money(v.unitCost) + '／' + esc(unitOf(v, m) || '單位')) : '', v.purchaseDate && vShow('date') ? '購於 ' + v.purchaseDate : '', vl && vShow('loc') ? '' + ic('pin') + ' ' + vl.name : ''].filter(Boolean).join(' · '); return t ? '<div class="tiny muted">' + t + '</div>' : ''; })() + (qf ? '<div class="qfnote" data-qn="' + v.id + '">' + qfNote(v, m) + '</div>' : '') + '</div>' +
           (qf && S.qfMode ? qfMoveBox(v, m)
-            : qf ? '<div class="qfside"><div class="qfbox">' + '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qfc="' + v.id + '" value="' + esc(S.qfv && S.qfv['c:' + v.id] !== undefined ? S.qfv['c:' + v.id] : v.unitCost) + '" placeholder="0">' + '<span class="small">元/' + esc(unitOf(v, m)) + '</span>' +
+            : qf ? '<div class="qfside"><div class="qfbox">' + '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qfc="' + v.id + '" value="' + esc(S.qfv && S.qfv['c:' + v.id] !== undefined ? S.qfv['c:' + v.id] : v.unitCost) + '" placeholder="0">' + '<span class="small">元<span class="qfper">/' + esc(unitOf(v, m)) + '</span></span>' +
               '<span style="width:6px"></span>' + '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qf="' + v.id + '" value="' + esc(S.qfv && S.qfv[v.id] !== undefined ? S.qfv[v.id] : qfShow(v.quantity, qfConv(v, m))) + '">' + '<span class="small">' + esc((qfConv(v, m) || { use: unitOf(v, m) }).use) + '</span>' +
-              (vs.length > 1 ? '<button class="icon-btn qfdel" data-act="qfDel" data-id="' + v.id + '" aria-label="刪除這個顏色" title="刪除這個顏色（可以按復原）">' + ic('trash') + '</button>' : '') + '</div><div class="qfnote" data-qn="' + v.id + '">' + qfNote(v, m) + '</div></div>'
+              (vs.length > 1 ? '<button class="icon-btn qfdel" data-act="qfDel" data-id="' + v.id + '" aria-label="刪除這個顏色" title="刪除這個顏色（可以按復原）">' + ic('trash') + '</button>' : '') + '</div></div>'
             : '<div style="text-align:right">' + (vShow('qconv') ? qtyHtml(v, m) : fmt(v.quantity) + ' ' + esc(unitOf(v, m))) + (isLow(v) ? '<br><span class="badge low">低庫存</span>' : '') + '</div>' + (vs.length > 1 ? '<span class="muted">›</span>' : '')) + '</div>';
       }).join('') + '</div></div>' +
-    '<div class="row wrap actbar" style="justify-content:space-between">' +
+    '<div class="row wrap actbar' + (!m.deletedAt && S.qfill === m.id ? ' qfact' : '') + '" style="justify-content:space-between">' +
       (m.deletedAt
         ? '<button class="btn" data-act="restore" data-id="' + m.id + '">' + ic('undo') + ' 還原</button>'
-        : S.qfill === m.id ? '<span></span><span class="row" style="gap:10px"><button class="btn" data-act="qfOff">取消</button><button class="btn primary" data-act="qfSave">' + ic('save') + (vs.length > 1 ? ' 全部儲存' : ' 儲存') + '</button></span>'
+        : S.qfill === m.id ? (S.qfMemoOn ? '<input class="inp qfmemo" id="qf_memo" maxlength="500" aria-label="這次的備註" placeholder="備註" value="' + esc(S.qfMemo || '') + '">' : '<button class="icon-btn" data-act="qfNoteOn" aria-label="加備註" title="加備註">' + ic('plus') + '</button>') + '<span class="row" style="gap:8px;flex:none"><button class="btn" data-act="qfOff">取消</button><button class="btn primary" data-act="qfSave">' + ic('save') + (vs.length > 1 ? ' 全部儲存' : ' 儲存') + '</button></span>'
         : '<button class="btn danger" data-act="softDelete" data-id="' + m.id + '">' + ic('trash') + ' 移到回收桶</button><span class="row" style="gap:10px"><button class="btn" data-act="copyMat" data-id="' + m.id + '">' + ic('copy') + ' 複製</button><button class="btn primary" data-act="edit" data-id="' + m.id + '">' + ic('edit') + ' 編輯</button></span>') +
     '</div>' +
     '';
@@ -3615,7 +3635,7 @@ function workOuts(items, complete) {
       if ((byM[p.producedMaterialId] || []).some(function (x) { return x - at > -2000 && x - at < 20000; })) return;   // 同一個動作扣過庫存
       if (!complete && m && g.createdAt >= m.createdAt && g.createdAt < oldest) return;   // 可能有更早的紀錄還沒載入，先不放，免得重複
       var gr = jsonArr(p.groups), c = gr.filter(function (x) { return x.id === g.groupId; })[0] || (gr.length === 1 ? gr[0] : null);
-      out.push({ out: z[0], date: g.date, createdAt: g.createdAt, qty: Number(g.qty) || 0, name: p.name, title: projTitle(p), pid: p.id, cw: c ? grpLabel(projDesignT(p), c) : '', to: String(g.to || '').trim(), more: [g.occasion, g.note] });
+      out.push({ out: z[0], id: g.id, tb: z[0] === '送人' ? 'Gifts' : 'Sales', note: g.note, date: g.date, createdAt: g.createdAt, qty: Number(g.qty) || 0, name: p.name, title: projTitle(p), pid: p.id, cw: c ? grpLabel(projDesignT(p), c) : '', to: String(g.to || '').trim(), more: [g.occasion, g.note] });
     });
   });
   return out.sort(function (a, b) { return a.date === b.date ? (a.createdAt < b.createdAt ? 1 : -1) : a.date < b.date ? 1 : -1; });
@@ -3673,7 +3693,7 @@ function logCards(groups, line) {
     return '<div class="lftb' + (on ? ' on' : '') + '"><button class="lft" aria-expanded="' + on + '" data-act="workOpen" data-id="' + esc(g.k) + '"><span class="lfti">' + (ph ? img(ph, 120) : ic(line === matLine ? 'yarn' : 'frame')) + '</span><span class="lftn"><span class="nm">' + esc(g.name) + '</span>' +
       '<span class="lftq muted">' + g.l.length + ' 筆・最近 ' + esc(shortDay(g.last)) + '</span></span><span class="lftar">' + ic(on ? 'up' : 'down') + '</span></button>' +
       (on ? '<div class="lftl">' + g.l.map(function (t) {
-        var x = line(t); return '<div class="lfto"><span class="lftd">' + esc(shortDay(t.date)) + '</span><span class="grow">' + esc(x.a) + '<span class="tiny muted" style="display:block">' + esc(x.b.filter(Boolean).join('・')) + '</span></span><b class="' + (x.n > 0 ? 'delta-p' : x.n < 0 ? 'delta-n' : 'muted') + '">' + (x.n > 0 ? '+' : x.n < 0 ? '−' : '') + fmt(Math.abs(x.n)) + (x.u ? ' ' + esc(x.u) : '') + '</b></div>';
+        var x = line(t); return '<div class="lfto"><span class="lftd">' + esc(shortDay(t.date)) + '</span><span class="grow">' + esc(x.a) + '<span class="tiny muted" style="display:block">' + esc(x.b.filter(Boolean).join('・')) + '</span></span><b class="' + (x.n > 0 ? 'delta-p' : x.n < 0 ? 'delta-n' : 'muted') + '">' + (x.n > 0 ? '+' : x.n < 0 ? '−' : '') + fmt(Math.abs(x.n)) + (x.u ? ' ' + esc(x.u) : '') + '</b>' + txPen(t) + '</div>';
       }).join('') + (g.p || g.m && !g.m.deletedAt ? '<div style="text-align:right;margin-top:8px"><button class="btn sm primary" data-act="' + (g.p ? 'openProject' : 'openMat') + '" data-id="' + (g.p || g.m).id + '">' + (g.p ? '打開專案' : '打開材料') + '</button></div>' : '') + '</div>' : '') + '</div>';
   }).join('') + '</div>';
 }
@@ -3722,12 +3742,47 @@ function matDayHtml(items) {
       }).join('') + '</div>' : '') + '</div>';
   }).join('');
 }
+/* 每一筆右邊的小鉛筆：補寫、修改或刪掉備註 */
+function txPen(t) {
+  var has = String(t.note || '').trim();
+  return t.id ? '<button class="txpen" data-act="txNote" data-t="' + (t.tb || 'Transactions') + '" data-id="' + esc(t.id) + '" aria-label="' + (has ? '改備註' : '加備註') + '" title="' + (has ? '改備註' : '加備註') + '">' + ic('edit') + '</button>' : '';
+}
+var TN = null;   // 正在寫的備註
+function noteReady() {   // 後台太舊時，備註會存不進去，先說清楚
+  if (API_MODE && !S.offline && (Number(S.logicVer) || 0) < 40) { ask({ title: '後台要先更新', body: '這個備註需要後台 40。請先把 Apps Script 的 Logic.gs 換成最新的，再部署新版本。', ok: '知道了' }); return false; }
+  return true;
+}
+function txFind(tb, id) {
+  var l = tb === 'Gifts' ? S.gifts : tb === 'Sales' ? S.sales : (TXC.all ? TXC.all.items : []).concat(varTx.items || []);
+  return l.filter(function (x) { return x.id === id; })[0];
+}
+function txNoteSet(r) {   // 存好後，畫面上同一筆都換成新的備註
+  var put = function (l) { (l || []).forEach(function (x) { if (x.id === r.id) x.note = r.note; }); };
+  if (r.table === 'Gifts') put(S.gifts); else if (r.table === 'Sales') put(S.sales);
+  else {
+    put(TXC.all && TXC.all.items); put(varTx.items); put(S.tx.items);
+    if (r.requestId) (varTx.batches || []).forEach(function (b) { if (b.requestId === r.requestId && b.variantId === r.variantId) b.note = r.note; });
+  }
+  txFromCache(); render(); refreshOverlay();
+}
+function renderTxNote() {
+  return head('備註') + '<p class="small muted" style="margin:0 0 10px">' + esc(TN.what) + '</p>' +
+    '<div class="field"><textarea class="inp" id="tn_v" rows="3" maxlength="500" aria-label="備註" placeholder="例如：蝦皮買的">' + esc(TN.v) + '</textarea></div>' +
+    '<div class="row" style="gap:10px">' + (TN.old ? '<button class="btn danger" data-act="txNoteDel">' + ic('trash') + ' 刪除</button>' : '') + '<span class="grow"></span><button class="btn" data-act="close">取消</button><button class="btn primary" data-act="txNoteSave">' + ic('save') + ' 儲存</button></div>';
+}
+function txNoteSend(v) {
+  var n = TN, send = function (x) { return call('setTxNote', { table: n.tb, id: n.id, note: x, requestId: uid() }).then(txNoteSet); };
+  if (v === n.old) { closeOverlay('txnote'); return; }
+  loading(true);
+  send(v).then(function () { closeOverlay('txnote'); toastUndo(v ? '已存好備註' : '已刪除備註', function () { runUndo(send(n.old), '已復原備註'); }); })
+    .catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
+}
 function txMoreHtml(c) {
   var t = c.t, s = txSource(t), m = matById(t.materialId), n = c.l.length;
   return '<div class="lftm small"><div class="row"><span class="grow"><b>' + esc(t.materialName) + '</b>' + (t.variantName ? '<span class="muted">・' + esc(t.variantName) + '</span>' : '') + '</span>' + (m && !m.deletedAt ? '<button class="btn sm primary" data-act="openMat" data-id="' + esc(m.id) + '">打開材料</button>' : '') + '</div>' +
-    '<div style="line-height:1.7;margin-top:4px">' + (s.s ? '來源：' + esc(s.s) + '<br>' : '') + (n > 1 ? '這天' + (c.sum > 0 ? '一共加 ' : '一共扣 ') + txQty(t, c.sum) + '，' + n + ' 筆</div><div class="lftl" style="padding:6px 0 0">' + c.l.map(function (x) {
-      return '<div class="lfto"><span class="lftd">' + esc(txTime(x) || shortDay(x.date)) + '</span><span class="grow">' + esc([txSource(x).d || x.type, x.note].filter(Boolean).join('・')) + '<span class="tiny muted" style="display:block">結餘 ' + fmt(x.qtyAfter) + ' ' + esc(x.unit) + '</span></span>' + txQty(x) + '</div>';
-    }).join('') + '</div>' : '<span class="muted">' + esc([t.type, s.d, t.note].filter(Boolean).join('・')) + '</span><br>' + txQty(t) + '，結餘 ' + fmt(t.qtyAfter) + ' ' + esc(t.unit) + '</div>') + '</div>';
+    (n > 1 ? '' : '<div class="txone">') + '<div style="line-height:1.7;margin-top:4px">' + (s.s ? '來源：' + esc(s.s) + '<br>' : '') + (n > 1 ? '這天' + (c.sum > 0 ? '一共加 ' : '一共扣 ') + txQty(t, c.sum) + '，' + n + ' 筆</div><div class="lftl" style="padding:6px 0 0">' + c.l.map(function (x) {
+      return '<div class="lfto"><span class="lftd">' + esc(txTime(x) || shortDay(x.date)) + '</span><span class="grow">' + esc([txSource(x).d || x.type, x.note].filter(Boolean).join('・')) + '<span class="tiny muted" style="display:block">結餘 ' + fmt(x.qtyAfter) + ' ' + esc(x.unit) + '</span></span>' + txQty(x) + txPen(x) + '</div>';
+    }).join('') + '</div>' : '<span class="muted">' + esc([t.type, s.d, t.note].filter(Boolean).join('・')) + '</span><br>' + txQty(t) + '，結餘 ' + fmt(t.qtyAfter) + ' ' + esc(t.unit) + '</div>' + txPen(t) + '</div>') + '</div>';
 }
 function matGroups(items) {
   var by = {}, out = [];
@@ -3776,13 +3831,13 @@ function txRow(t) {
     (src.s ? '<div class="small txsrc">來源：' + esc(src.s) + '</div>' : '') +
     '<div class="tiny muted">' + esc(t.date) + (src.d ? ' · ' + esc(src.d) : '') + (t.note ? ' · ' + esc(t.note) : '') + '</div></div>' +
     '<div style="text-align:right"><div class="' + (d >= 0 ? 'delta-p' : 'delta-n') + '">' + (d > 0 ? '+' : '') + fmt(d) + ' ' + esc(t.unit) + '</div>' +
-    '<div class="tiny muted">結餘 ' + fmt(t.qtyAfter) + '</div></div></div>';
+    '<div class="tiny muted">結餘 ' + fmt(t.qtyAfter) + '</div></div>' + txPen(t) + '</div>';
 }
 function renderTxHelp() {
   var row = function (a, b, c) { return '<tr><td>' + a + '</td><td>' + b + '</td><td style="text-align:center"><b class="' + (c === '＋' ? 'delta-p' : 'delta-n') + '">' + c + '</b></td></tr>'; };
   var sec = function (k, t) { k = 'txh:' + k; var on = S.hlOpen && S.hlOpen[k] !== undefined ? S.hlOpen[k] : k === (S.tx.view === 'work' ? 'txh:work' : 'txh:src'); return '<details class="hlog section" data-hl="' + k + '"' + (on ? ' open' : '') + '><summary><h2>' + t + '<span class="grow"></span><span class="hlar">' + ic('down') + '</span></h2></summary><div class="card">'; };
   return head(ic('info') + ' 庫存紀錄怎麼看') +
-    '<div class="card small" style="line-height:1.7"><b class="delta-p">＋</b> 庫存變多　<b class="delta-n">−</b> 庫存變少<br><span class="muted">「剩」和「結餘」是登記那一筆之後還有多少。補登以前的日期時，會照日期排，數字可能不會一筆接一筆。</span><br>右上方的小圖示：' + ic('caldate') + ' 依日期，' + ic('yarn') + ' 依材料，' + ic('grid') + ' 一排多個，' + ic('list') + ' 一行一個。排法只套用在這台裝置。<br>按「全部」可以只看一種紀錄，選好後按鈕會寫現在選的。</div>' +
+    '<div class="card small" style="line-height:1.7"><b class="delta-p">＋</b> 庫存變多　<b class="delta-n">−</b> 庫存變少<br><span class="muted">「剩」和「結餘」是登記那一筆之後還有多少。補登以前的日期時，會照日期排，數字可能不會一筆接一筆。</span><br>右上方的小圖示：' + ic('caldate') + ' 依日期，' + ic('yarn') + ' 依材料，' + ic('grid') + ' 一排多個，' + ic('list') + ' 一行一個。排法只套用在這台裝置。<br>按「全部」可以只看一種紀錄，選好後按鈕會寫現在選的。<br>點開一筆，按右邊的 ' + ic('edit') + ' 可以加備註、修改或刪掉，不會動到數量。</div>' +
     sec('src', '「來源」是從哪裡加減的') + '<table class="helptab"><tr><th>來源寫的</th><th>意思</th></tr>' +
       [['小屋作品「…」', '在小屋扣材料或退回'], ['作品專案「…」', '在材料庫的專案按「＋1 件」、「－1」或改用量'], ['手動補貨、手動登記使用、手動登記報廢、手動盤點', '在材料上按按鈕登記'], ['編輯材料、手動改數量', '直接改了數量'], ['按了「復原」', '取消剛剛那一步']].map(function (x) { return '<tr><td><b>' + x[0] + '</b></td><td>' + x[1] + '</td></tr>'; }).join('') + '</table>' +
       '<p class="tiny muted" style="margin:8px 0 0">比較早的紀錄當時沒有記下配色、件數或原因，所以只會寫專案；能確定是小屋哪件作品的才會補上。</p></div></details>' +
@@ -6344,7 +6399,7 @@ var ACT = {
   },
   vcSpec: function () { VC.showSpec = true; refreshOverlay('var'); var x = $('.overlay [data-vc="spec"]'); if (x) x.focus(); },
   vcSave: function () { saveVarCard(); },
-  qfOn: function () { S.qfill = detailId; S.qfv = {}; S.qfMode = ''; refreshOverlay(); },
+  qfOn: function () { qfMemoOff(); S.qfill = detailId; S.qfv = {}; S.qfMode = ''; refreshOverlay(); },
   qfMode: function (el) {
     var v = el.getAttribute('data-v') || '';
     if (v === (S.qfMode || '')) return;
@@ -6379,7 +6434,7 @@ var ACT = {
       toastUndo('已刪除「' + lab + '」（在回收桶）', function () { runUndo(call('restoreVariant', { id: id, requestId: uid() }).then(function (r2) { mergeMaterial(r2); }), '已移回「' + lab + '」'); });
     }).catch(function (e) { toast(errMsg(e), true); }).then(function () { loading(false); });
   },
-  qfOff: function () { S.qfill = ''; S.qfv = {}; S.qfMode = ''; refreshOverlay(); },
+  qfOff: function () { qfMemoOff(); S.qfill = ''; S.qfv = {}; S.qfMode = ''; refreshOverlay(); },
   qfSave: function () {
     if (S.qfMode) return qfSaveMove();
     var items = qfPending();
@@ -6388,10 +6443,11 @@ var ACT = {
     if (items.some(function (x) { return x.unitCost !== undefined && (isNaN(x.unitCost) || Number(x.unitCost) < 0); })) { toast('單價不可小於 0', true); return Promise.resolve(false); }
     loading(true);
     var mk = stockUndo(items.map(function (x) { return x.id; }), null, '', '快速填數量');
-    return call('setQuantities', { items: items, requestId: uid() }).then(function (res) {
+    return call('setQuantities', { items: items, note: qfMemo(), requestId: uid() }).then(function (res) {
       var undo = mk(res.variants || []);
       (res.variants || []).forEach(function (nv) { S.vars = S.vars.map(function (x) { return x.id === nv.id ? nv : x; }); });
-      S.qfill = ''; S.qfv = {}; reindex(); render(); refreshOverlay(); toastUndo('已更新 ' + (res.variants || []).length + ' 個顏色', undo);
+      var lost = qfMemo() && !items.some(function (x) { return x.quantity !== undefined; }); qfMemoOff();
+      S.qfill = ''; S.qfv = {}; reindex(); render(); refreshOverlay(); toastUndo('已更新 ' + (res.variants || []).length + ' 個顏色' + (lost ? '。只改單價不會有庫存紀錄，備註沒有存' : ''), undo);
       return true;
     }).catch(function (e) { toast(errMsg(e), true); return false; }).then(function (r) { loading(false); return r; });
   },
@@ -6523,6 +6579,17 @@ var ACT = {
   matView: function (el) { S.logMenu = false; S.matView = el.getAttribute('data-v'); loadTx(true); render(); },
   txRetry: function () { TXC.more = 'load'; render(); txRest(); },
   dayOpen: function (el) { var d = el.getAttribute('data-d'); S.dayOpen = S.dayOpen || {}; S.dayOpen[d] = !el.getAttribute('data-on'); render(); cardFocus('.txdh', 'data-d', d); },
+  txNote: function (el) {
+    var tb = el.getAttribute('data-t'), id = el.getAttribute('data-id'), t = txFind(tb, id); if (!t || !noteReady()) return;
+    var p = tb === 'Transactions' ? null : projById(t.projectId), q = Number(t.delta);
+    TN = { tb: tb, id: id, old: String(t.note || ''), v: String(t.note || ''), what: (p ? [shortDay(t.date), p.name, (tb === 'Gifts' ? (t.to ? '送給' + t.to : '送人') : '賣出') + ' ' + fmt(t.qty) + ' 件'] :
+      [shortDay(t.date), t.materialName, t.variantName, (q > 0 ? '+' : q < 0 ? '−' : '') + fmt(Math.abs(q)) + ' ' + (t.unit || '')]).filter(Boolean).join('・') };
+    var u = $('.toast.undo'); if (u) { u.remove(); UNDO = null; }   // 上一次的「復原」不要蓋到儲存按鈕
+    openOverlay('txnote', renderTxNote); setTimeout(function () { softFocus($('#tn_v')); }, 60);
+  },
+  txNoteSave: function () { txNoteSend($('#tn_v').value.trim()); },
+  txNoteDel: function () { txNoteSend(''); },
+  qfNoteOn: function () { if (!noteReady()) return; S.qfMemoOn = true; refreshOverlay(); var i = $('#qf_memo'); if (i) i.focus(); },
   txOpen: function (el) { var k = el.getAttribute('data-id'), y = el.getBoundingClientRect().top; S.txOpen = S.txOpen === k ? '' : k; render(); cardFocus('.lft', 'data-id', k, y); },
   workOpen: function (el) { var k = el.getAttribute('data-id'); S.workOpen = S.workOpen || {}; S.workOpen[k] = !S.workOpen[k]; render(); cardFocus('.lft', 'data-id', k); },
   leftOpen: function (el) { var k = el.getAttribute('data-id'); S.lftOpen = S.lftOpen === k ? '' : k; var y = el.getBoundingClientRect().top; render(); cardFocus('.lft', 'data-id', k, y); },
@@ -7354,7 +7421,7 @@ function leaveAsk(k, o) {
   var key = 'ask' + uid(), qf = qfHas(o);
   var sb = qf ? null : [].slice.call(o.querySelectorAll('button[data-act]')).filter(function (b) { var a = b.getAttribute('data-act'); return /^save|Save$/.test(a) && a !== 'qfSave' && !b.disabled; }).pop();
   ACT['_no_' + key] = function () { closeOverlay(key); };
-  ACT['_dis_' + key] = function () { closeOverlay(key); if (qf) { S.qfill = ''; S.qfv = {}; } closeOverlay(k); if (k === 'filter') render(); refreshOverlay(); };
+  ACT['_dis_' + key] = function () { closeOverlay(key); if (qf) { S.qfill = ''; S.qfv = {}; qfMemoOff(); } closeOverlay(k); if (k === 'filter') render(); refreshOverlay(); };
   ACT['_sv_' + key] = function () {
     closeOverlay(key);
     if (qf) { ACT.qfSave().then(function (done) { if (done) closeOverlay(k); }); return; }
@@ -7374,6 +7441,10 @@ function leaveAsk(k, o) {
       (qf || sb ? '<button class="btn primary" data-act="_sv_' + key + '">' + ic('save') + ' 儲存後關閉</button>' : '') + '</div>';
   });
 }
+/* 快速填數量的備註：平常收成「＋」，寫了就記在這次存的每一個顏色 */
+function qfMemoOff() { S.qfMemoOn = false; S.qfMemo = ''; }
+function qfMemo() { return S.qfMemoOn ? String(S.qfMemo || '').trim() : ''; }
+document.addEventListener('input', function (e) { if (e.target.id === 'qf_memo') S.qfMemo = e.target.value; });
 function qfSaveMove() {
   var items = qfPending(), type = S.qfMode, nm = { '購買補貨': '補貨', '手動使用': '使用', '報廢': '報廢' }[type];
   if (!items.length) { toast('還沒有填數量'); return Promise.resolve(false); }
@@ -7383,10 +7454,10 @@ function qfSaveMove() {
     if (sh) { var vv = varById(sh.id); toast('「' + vLabel(vv) + '」只剩 ' + (function (c) { return fmt(qfShow(vv.quantity, c)) + ' ' + (c ? c.use : unitOf(vv, MBY[vv.materialId])); })(qfConv(vv, MBY[vv.materialId])) + '，不夠' + nm, true); return Promise.resolve(false); } }
   loading(true);
   var rq = uid(), mk = stockUndo(items.map(function (x) { return x.id; }), null, rq, '快速' + nm);
-  return call('stockMoves', { type: type, moves: items.map(function (x) { return { variantId: x.id, qty: x.qty, unitPrice: x.unitPrice }; }), requestId: rq }).then(function (res) {
+  return call('stockMoves', { type: type, moves: items.map(function (x) { return { variantId: x.id, qty: x.qty, unitPrice: x.unitPrice }; }), note: qfMemo(), requestId: rq }).then(function (res) {
     var undo = mk(res.variants || []);
     (res.variants || []).forEach(function (nv) { S.vars = S.vars.map(function (x) { return x.id === nv.id ? nv : x; }); });
-    S.qfv = {}; reindex(); render(); refreshOverlay();
+    S.qfv = {}; qfMemoOff(); reindex(); render(); refreshOverlay();
     toastUndo('已' + nm + ' ' + items.length + ' 個顏色', undo);
     return true;
   }).catch(function (e) { toast(errMsg(e), true); return false; }).then(function (r) { loading(false); return r; });
@@ -7412,20 +7483,20 @@ function qfUnitBar(m) {
 /* 填的時候，下面寫換算後是多少、剩多少 */
 function qfNote(v, m) {
   var c = qfConv(v, m), k = S.qfv || {}, val = S.qfMode ? k['m:' + v.id] : k[v.id], u = unitOf(v, m);
+  if (S.qfMode && !(c && Number(val) > 0)) return '現有 ' + fmt(qfShow(v.quantity, c));
   if (!c || val === undefined || String(val).trim() === '' || isNaN(val)) return '';
   if (!S.qfMode) return qfShow(v.quantity, c) === String(Number(val)) || Number(val) < 0 ? '' : '＝ ' + fmt(qfStock(v, c, val)) + ' ' + esc(u);
-  if (!(Number(val) > 0)) return '';
   var q = qfStock(v, c, val), left = r4((Number(v.quantity) || 0) + (S.qfMode === '購買補貨' ? q : -q));
   if (left < -1e-9) return '<span style="color:var(--danger)">只剩 ' + fmt(qfShow(v.quantity, c)) + ' ' + esc(c.use) + '，不夠</span>';
-  return '＝ ' + fmt(q) + ' ' + esc(u) + '，' + (S.qfMode === '購買補貨' ? '變成 ' : '剩 ') + fmt(qfShow(left, c)) + ' ' + esc(c.use);
+  return '<span class="qfeq">＝ ' + fmt(q) + ' ' + esc(u) + '，</span>' + (S.qfMode === '購買補貨' ? '變成 ' : '剩 ') + fmt(qfShow(left, c)) + ' ' + esc(c.use);
 }
 function qfNoteUp(id) { var el = document.querySelector('.overlay [data-qn="' + id + '"]'), v = varById(id); if (el && v) el.innerHTML = qfNote(v, MBY[v.materialId]); }
 /* 補貨／使用／報廢：「現有」＋這次的數量（補貨多一格單價） */
 function qfMoveBox(v, m) {
   var c = qfConv(v, m), u = esc(c ? c.use : unitOf(v, m)), k = S.qfv || {};
-  return '<div class="qfside"><div class="qfbox"><span class="qfnow">現有 ' + fmt(qfShow(v.quantity, c)) + '</span>' +
+  return '<div class="qfside"><div class="qfbox">' +
     '<input class="inp qfin qfm" type="number" step="any" min="0" inputmode="decimal" data-qm="' + v.id + '" value="' + esc(k['m:' + v.id] || '') + '" placeholder="' + (S.qfMode === '購買補貨' ? '買' : S.qfMode === '報廢' ? '報廢' : '用') + '"><span class="small">' + u + '</span>' +
-    (S.qfMode === '購買補貨' ? '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qmc="' + v.id + '" value="' + esc(k['mc:' + v.id] || '') + '" placeholder="' + esc(v.unitCost === '' ? '單價' : fmt(v.unitCost)) + '"><span class="small">元' + (c ? '/' + esc(unitOf(v, m)) : '') + '</span>' : '') + '</div><div class="qfnote" data-qn="' + v.id + '">' + qfNote(v, m) + '</div></div>';
+    (S.qfMode === '購買補貨' ? '<input class="inp qfin" type="number" step="any" min="0" inputmode="decimal" data-qmc="' + v.id + '" value="' + esc(k['mc:' + v.id] || '') + '" placeholder="' + esc(v.unitCost === '' ? '單價' : fmt(v.unitCost)) + '"><span class="small">元' + (c ? '<span class="qfper">/' + esc(unitOf(v, m)) + '</span>' : '') + '</span>' : '') + '</div></div>';
 }
 function qfPending() {
   if (S.qfMode) {
@@ -7950,7 +8021,7 @@ function checkOffPin(pin) {
    沒網路時，用和後台一模一樣的商業邏輯（Logic.gs）在這台裝置先算好、先改好畫面，
    同時把每個動作排隊；有網路後依序送到後台，新資料的編號會自動換成後台給的編號。 */
 var OFFDB = null;   // 離線時這台裝置上的資料表
-var OFF_SKIP = { lockInfo: 1, unlock: 1, unlockDevice: 1, setPin: 1, disablePin: 1, registerDevice: 1, removeDevices: 1, syncInfo: 1 };
+var OFF_SKIP = { setTxNote: 1, lockInfo: 1, unlock: 1, unlockDevice: 1, setPin: 1, disablePin: 1, registerDevice: 1, removeDevices: 1, syncInfo: 1 };
 var OFF_READ = { listTransactions: 1, listBatches: 1, houseList: 1 };
 var OFF_LABEL = { saveMaterial: '儲存材料', deleteMaterial: '刪除材料', restoreMaterial: '還原材料', purgeMaterial: '永久刪除材料', saveCategory: '儲存分類', deleteCategory: '刪除分類',
   saveLocation: '儲存位置', deleteLocation: '刪除位置', stockMove: '庫存異動', stockMoves: '快速補貨／使用／報廢', saveShopping: '待購清單', toggleShopping: '待購清單勾選', deleteShopping: '刪除待購', clearDoneShopping: '清除已完成待購',
@@ -8601,11 +8672,11 @@ var HELP = {
   ],
   stock: [
     ['move', '登記使用、補貨、報廢、盤點', ['打開材料，有很多顏色時再點那個顏色。', '按「使用」、「補貨」、「報廢」或「盤點」。', '填數量，畫面會先顯示異動後剩多少。', '按下方的「確認」。'], '「盤點」是數完實際剩多少，直接填實際數量。補貨時填了價格，會自動算平均成本。'],
-    ['fast', '一次改很多顏色的數量', ['打開材料，按「快速填數量」。', '上方選「盤點」、「補貨」、「使用」或「報廢」。', '有設單位換算的材料，可以在「用哪個單位填」選，例如「捆」或「公尺」。', '只填有變動的顏色，其他留著不動。', '按「全部儲存」。'], '例如 1 捆 ＝ 65 公尺，用掉 20 公尺就選「公尺」填 20，庫存會自動扣 0.31 捆。選過的單位會記住。點開一個顏色，「數量」旁邊也可以選單位。沒看到「用哪個單位填」的話，請先編輯材料，按「新增使用單位」。補貨的單價一樣填 1 個庫存單位多少錢。'],
+    ['fast', '一次改很多顏色的數量', ['打開材料，按「快速填數量」。', '上方選「盤點」、「補貨」、「使用」或「報廢」。', '有設單位換算的材料，可以在「用哪個單位填」選，例如「捆」或「公尺」。', '只填有變動的顏色，其他留著不動。', '按「全部儲存」。', '想寫備註，先按最下面的「＋」，打好字再儲存。這次存的顏色都會記上。'], '例如 1 捆 ＝ 65 公尺，用掉 20 公尺就選「公尺」填 20，庫存會自動扣 0.31 捆。選過的單位會記住。點開一個顏色，「數量」旁邊也可以選單位。沒看到「用哪個單位填」的話，請先編輯材料，按「新增使用單位」。補貨的單價一樣填 1 個庫存單位多少錢。'],
     ['pic', '照片是空的，或出現相機圖案', ['照片一次載太多張時，Google 雲端硬碟會暫時擋住幾張。畫面會自己再試，不用重新上傳。', '出現有箭頭的相機：試了幾次還是沒載到，過一下會再試，也可以重新整理。照片還在。', '出現打叉的相機：這張照片在雲端硬碟裡找不到了，請編輯那個顏色，重新放照片。']],
     ['low', '快用完時提醒我', ['編輯材料，在「低庫存提醒門檻」填數字，例如 2。有很多顏色時，每個顏色各有一格「低庫存門檻」。', '數量小於或等於這個數字時，首頁就會提醒。']],
     ['shop', '用待購清單買材料', ['打開「待購清單」，輸入要買的東西，或按「從材料庫選擇」。', '有低庫存的材料時，可以按「加入所有低庫存」一次加進來。', '買回來後按那一項的「補貨」，填數量並確認，庫存會增加，那一項也會打勾。'], '', '打開待購清單', 'data-act="openShop"'],
-    ['logs', '查庫存為什麼變了', ['到下方「庫存紀錄」，同一天的會收在一起，點日期可以收起或打開。', '每一格都有寫從哪裡加減：「專案」是材料庫的作品專案，「小屋」是小屋的作品，其他是自己手動改的。點一格會展開看完整的。', '同一天、同一個專案、同一個顏色會合成一格，寫一共扣多少和幾筆，點開看每一筆。', '想查某一種線用去哪裡，按右上方的毛線球（依材料），點那個材料的卡片。', '想只看一種紀錄，按「全部」再選，例如「購買補貨」。', '想換排法，按右上方的小圖示：橫線是一行一個，方格是一排多個。材料和作品一起換，每台裝置各自記住。'], '綠色「＋」是變多，紅色「−」是變少，「剩」和「結餘」是那次之後還有多少。做好的作品在「作品」分頁。', '看紀錄怎麼看', 'data-act="txHelp"']
+    ['logs', '查庫存為什麼變了', ['到下方「庫存紀錄」，同一天的會收在一起，點日期可以收起或打開。', '每一格都有寫從哪裡加減：「專案」是材料庫的作品專案，「小屋」是小屋的作品，其他是自己手動改的。點一格會展開看完整的。', '同一天、同一個專案、同一個顏色會合成一格，寫一共扣多少和幾筆，點開看每一筆。', '想查某一種線用去哪裡，按右上方的毛線球（依材料），點那個材料的卡片。', '想只看一種紀錄，按「全部」再選，例如「購買補貨」。', '想補寫備註，點開那一筆，按右邊的小鉛筆。之後可以再改或刪掉，不會動到數量。', '想換排法，按右上方的小圖示：橫線是一行一個，方格是一排多個。材料和作品一起換，每台裝置各自記住。'], '綠色「＋」是變多，紅色「−」是變少，「剩」和「結餘」是那次之後還有多少。做好的作品在「作品」分頁。', '看紀錄怎麼看', 'data-act="txHelp"']
   ],
   proj: [
     ['new', '建立作品專案', ['到「作品專案」，按「新增專案」，填專案名稱。', '在「使用材料」按「新增部位」，選材料和顏色。', '填<b>每 1 件</b>的用量，再填這個配色要做幾件。', '有包裝的話，點開「包裝材料」，按「加入包裝材料」。', '按「儲存」。'], '剛建立時不會扣庫存，已做件數增加時才會扣。', '新增專案', 'data-act="newProject"'],
@@ -9184,9 +9255,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000061';
-var APP_VERSION = '2.26.0';
-var APP_TIME = '2026-12-31 11:29';
+var APP_BUILD = '30000000000062';
+var APP_VERSION = '2.27.0';
+var APP_TIME = '2026-12-31 11:51';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
