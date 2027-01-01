@@ -3499,15 +3499,16 @@ function txHouseRow(t) {
   return best && best.status === '已同意' && p && String(t.reason).split('：').slice(1).join('：') === p.name || best && best.status === '已同意' && p && String(t.reason).split('：').slice(1).join('：') === projTitle(p) ? best : null;
 }
 function txGift(t) { return /^少了 \S+ 件（(送給|送人|送出)/.test(t.reason || ''); }
+var TX_BACK = '在小屋按了「退回庫存」';
 function txSource(t) {   // { s 來源, d 補充 }
   var r = String(t.reason || ''), d = Number(t.delta), m, h, hs = function (w) { return '小屋作品「' + w + '」'; }, pj = function (n) { return '作品專案「' + n + '」'; };
   var cut = function (x) { var i = x.lastIndexOf('｜'); return i < 0 ? [x, ''] : [x.slice(0, i), x.slice(i + 1)]; };   // 專案名稱｜配色和件數
   var add = function () { return [].slice.call(arguments).filter(Boolean).join('・'); };
   if (t.type === '作品專案使用') {
-    if ((m = /^小屋「([\s\S]*)」(扣材料|退回|用量改少，加回|沒扣成功，加回)：([\s\S]*)$/.exec(r))) { h = cut(m[3]); return { s: hs(m[1]), d: add(m[2], pj(h[0]), h[1]) }; }
+    if ((m = /^小屋「([\s\S]*)」(扣材料|退回|用量改少，加回|已做件數改少，加回|沒扣成功，加回)：([\s\S]*)$/.exec(r))) { h = cut(m[3]); return { s: hs(m[1]), d: add(m[2] === '退回' ? TX_BACK : m[2], pj(h[0]), h[1]) }; }
     if ((m = /^(作品使用|包裝使用|用量減少，加回庫存|專案取消，加回庫存|從專案移除，加回庫存)：([\s\S]*)$/.exec(r))) {
-      h = cut(m[2]); var x = txHouseRow(t), w = { '作品使用': '', '包裝使用': '包裝材料' }[m[1]]; if (w === undefined) w = m[1];
-      return x ? { s: hs(x.workName), d: add(d > 0 ? x.back ? '退回' : '用量改少，加回' : '扣材料', pj(h[0]), h[1], m[1] === '包裝使用' ? '包裝材料' : '') } : { s: pj(h[0]), d: add(w, h[1]) };
+      h = cut(m[2]); var x = txHouseRow(t), w = { '作品使用': '扣材料', '包裝使用': '扣包裝材料', '用量減少，加回庫存': /件$/.test(h[1]) ? '已做件數改少，加回' : '專案的用量改少，加回', '專案取消，加回庫存': '專案取消，加回', '從專案移除，加回庫存': '從專案拿掉這個材料，加回' }[m[1]]; if (w === undefined) w = m[1];
+      return x ? { s: hs(x.workName), d: add(d > 0 ? x.back ? TX_BACK : '用量改少，加回' : '扣材料', pj(h[0]), h[1], m[1] === '包裝使用' ? '包裝材料' : '') } : { s: pj(h[0]), d: add(w, h[1]) };
     }
     if (txGift(t) && (m = /^少了 (\S+) 件（([\s\S]*?)）：([\s\S]*)$/.exec(r))) {   // 送人：寫送給誰。送禮紀錄後來改了名字，就用新的
       var gw = m[2].split('，'), go = String(t.requestId || '').indexOf('gift:') === 0 && S.gifts.filter(function (x) { return x.id === t.requestId.slice(5); })[0];
@@ -3517,8 +3518,8 @@ function txSource(t) {   // { s 來源, d 補充 }
     if ((m = /^作品(做好|數量減少) (\S+) 件：([\s\S]*)$/.exec(r))) return { s: pj(m[3]), d: m[1] === '做好' ? '做好 ' + m[2] + ' 件' : '減少 ' + m[2] + ' 件（當時沒有記下原因）' };   // 比較早的紀錄
     return { s: '作品專案', d: r };
   }
-  if (String(t.requestId || '').indexOf('house:') === 0 && (m = /^小屋(退回|（比專案多用）|（比專案少用）|)：([\s\S]*)$/.exec(r))) return { s: hs(m[2]), d: m[1] === '退回' ? '退回' : m[1] ? m[1].slice(1, -1) + (d > 0 ? '，加回' : '') : '扣材料' };
-  if (t.type === '報廢' && (m = /^(作廢 1 件|取消作廢)：([\s\S]*)$/.exec(r))) return { s: '作品專案', d: r };
+  if (String(t.requestId || '').indexOf('house:') === 0 && (m = /^小屋(退回|（[\s\S]*?）|)：([\s\S]*)$/.exec(r))) { h = m[1].slice(1, -1); h = { '比專案多用': '實際用量比預計多', '比專案少用': '實際用量比預計少，加回' }[h] || h; if (m[1] && m[1] !== '退回' && d > 0 && h.indexOf('加回') < 0) h += '，加回'; return m[1] === '退回' ? { s: hs(m[2]), d: TX_BACK + (d < 0 ? '，抵掉之前少扣的' : '') } : m[1] ? { s: hs(m[2]), d: h, w: h } : { s: hs(m[2]), d: '扣材料' }; }
+  if (t.type === '報廢' && (m = /^(作廢 1 件|取消作廢)：([\s\S]*)$/.exec(r))) return { s: pj(m[2]), d: m[1] };
   if (r === '復原上一步') return { s: '按了「復原」', d: '' };
   if (r === '移除規格') return { s: '刪除顏色／規格', d: '' };
   if (r === '移回顏色／規格') return { s: '從回收桶移回', d: '' };
@@ -3714,7 +3715,7 @@ function icSeg(act, name, cur, opts) {
 function txCells(l) {
   var by = {}, out = [];
   l.forEach(function (t) {
-    var d = Number(t.delta), s = txSource(t), k = t.type === '作品專案使用' && s.s && s.s !== '作品專案' || /^house:/.test(t.requestId || '') && s.s ? [t.date, t.materialId, t.variantId, t.unit, s.s, d > 0 ? 1 : d < 0 ? -1 : 0].join('|') : t.id, c = by[k];
+    var d = Number(t.delta), s = txSource(t), k = t.type === '作品專案使用' && s.s && s.s !== '作品專案' || /^house:/.test(t.requestId || '') && s.s ? [t.date, t.materialId, t.variantId, t.unit, s.s, d > 0 ? 1 : d < 0 ? -1 : 0, s.w || ''].join('|') : t.id, c = by[k];
     if (!c) { c = by[k] = { k: k, t: t, l: [], sum: 0 }; out.push(c); }
     c.l.push(t); c.sum = Math.round((c.sum + d) * 1e6) / 1e6;
   });
@@ -3722,7 +3723,7 @@ function txCells(l) {
 }
 function txTime(t) { var c = String(t.createdAt || ''); return /T.*Z$/.test(c) && day(c) === t.date ? new Date(Date.parse(c) + 8 * 3600000).toISOString().slice(11, 16) : ''; }
 /* 小格上直接寫的來源；並排時名稱放前面一點，才不會被截掉。點開看完整的 */
-function txFrom(t) { var s = txSource(t).s || t.type; return LOG_ONE ? s : s.replace(/^作品專案「([\s\S]+)」$/, '專案：$1').replace(/^小屋作品「([\s\S]+)」$/, '小屋：$1'); }
+function txFrom(t) { var z = txSource(t), s = z.s || t.type; return (z.w ? z.w + '・' : '') + (LOG_ONE ? s : s.replace(/^作品專案「([\s\S]+)」$/, '專案：$1').replace(/^小屋作品「([\s\S]+)」$/, '小屋：$1')); }
 function txPhoto(t) { return photosOf(varById(t.variantId))[0] || photosOf(matById(t.materialId))[0] || ''; }
 function txQty(t, sum) { var d = sum === undefined ? Number(t.delta) : sum; return '<b class="' + (d >= 0 ? 'delta-p' : 'delta-n') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + fmt(Math.abs(d)) + ' ' + esc(t.unit) + '</b>'; }
 function txDays(list) {   // 照日期分組，新的在前；同一天照登記的先後
@@ -3839,10 +3840,10 @@ function renderTxHelp() {
   return head(ic('info') + ' 庫存紀錄怎麼看') +
     '<div class="card small" style="line-height:1.7"><b class="delta-p">＋</b> 庫存變多　<b class="delta-n">−</b> 庫存變少<br><span class="muted">「剩」和「結餘」是登記那一筆之後還有多少。補登以前的日期時，會照日期排，數字可能不會一筆接一筆。</span><br>右上方的小圖示：' + ic('caldate') + ' 依日期，' + ic('yarn') + ' 依材料，' + ic('grid') + ' 一排多個，' + ic('list') + ' 一行一個。排法只套用在這台裝置。<br>按「全部」可以只看一種紀錄，選好後按鈕會寫現在選的。<br>點開一筆，按右邊的 ' + ic('edit') + ' 可以加備註、修改或刪掉，不會動到數量。</div>' +
     sec('src', '「來源」是從哪裡加減的') + '<table class="helptab"><tr><th>來源寫的</th><th>意思</th></tr>' +
-      [['小屋作品「…」', '在小屋扣材料或退回'], ['作品專案「…」', '在材料庫的專案按「＋1 件」、「－1」或改用量'], ['手動補貨、手動登記使用、手動登記報廢、手動盤點', '在材料上按按鈕登記'], ['編輯材料、手動改數量', '直接改了數量'], ['按了「復原」', '取消剛剛那一步']].map(function (x) { return '<tr><td><b>' + x[0] + '</b></td><td>' + x[1] + '</td></tr>'; }).join('') + '</table>' +
+      [['小屋作品「…」', '在小屋扣材料或退回。下面會寫原因，例如「作廢：耳朵」「星星改用別的線」；「實際用量比預計多」是你填的用量比專案寫的多'], ['作品專案「…」', '在材料庫的專案按「＋1 件」、「－1」或改用量'], ['手動補貨、手動登記使用、手動登記報廢、手動盤點', '在材料上按按鈕登記'], ['編輯材料、手動改數量', '直接改了數量'], ['按了「復原」', '取消剛剛那一步']].map(function (x) { return '<tr><td><b>' + x[0] + '</b></td><td>' + x[1] + '</td></tr>'; }).join('') + '</table>' +
       '<p class="tiny muted" style="margin:8px 0 0">比較早的紀錄當時沒有記下配色、件數或原因，所以只會寫專案；能確定是小屋哪件作品的才會補上。</p></div></details>' +
     sec('mat', '材料（毛線、配件…）') + '<p class="small" style="margin:0 0 8px">「依日期」把同一天的收在一起。同一天、同一個專案、同一個顏色會合成一格，寫「共」扣多少和幾筆，點開看每一筆；扣的和加回的分開算。每一格都有寫來源：「專案」是材料庫的作品專案，「小屋」是小屋的作品。點一格看完整的。「依材料」把同一種材料收成一張卡片，點開看每一次用去哪裡。</p><table class="helptab"><tr><th>你做了什麼</th><th>紀錄寫的</th><th></th></tr>' +
-      row('補貨買進來', '購買補貨', '＋') + row('作品按「＋1 件」', '作品專案使用', '−') + row('按「−1」（按錯了）', '用量減少，加回庫存', '＋') +
+      row('補貨買進來', '購買補貨', '＋') + row('作品按「＋1 件」', '作品專案使用', '−') + row('按「−1」（按錯了）', '已做件數改少，加回', '＋') +
       row('按「作廢」', '報廢：作廢 1 件', '−') + row('手動用掉', '手動使用', '−') + row('盤點', '盤點調整', '＋／−') + '</table></div></details>' +
     sec('work', '作品') + '<p class="small" style="margin:0 0 8px">「剩餘」會列出每件作品還剩幾件，全部專案都算。點一下會展開，看得到每個配色做好、送出、賣出幾件，還有送給誰。「用掉」是用在別的作品，或手動扣掉的。</p><p class="small" style="margin:0 0 8px">「紀錄」把同一件作品收成一張卡片，點一下看每一次的增減。按「全部」可以只看做好、送人、賣出或調整/用掉。</p><p class="small" style="margin:0 0 8px"><b>做好</b>：作品變多。只有勾了「做好的作品可以當作材料」的專案，按「＋1 件」時才會有這種紀錄和結餘；沒勾的專案只有送人和賣出。想知道每件作品一共做了幾件，看「剩餘」，全部專案都有算。</p><p class="small" style="margin:0 0 8px"><b>調整/用掉</b>：按「−1」、用在別的作品、改或刪掉送禮和販售紀錄後加回，還有以前沒記下原因的減少。做好後又按「−1」的，兩筆會寫「已取消」和「取消做好」，放在這裡，不算做好。</p><table class="helptab"><tr><th>你做了什麼</th><th>紀錄寫的</th><th></th></tr>' +
       row('按「＋1 件」', '做好', '＋') + row('按「新增送禮」', '送人，會寫送給誰', '−') + row('按「新增販售」', '賣出', '−') + row('按「−1」', '減少', '−') + row('刪掉送禮或販售紀錄', '加回', '＋') + row('用在別的作品', '用在作品專案「…」', '−') + '</table></div></details>';
@@ -9255,9 +9256,9 @@ function showFirstPin() {
 /* APP_BUILD 是版本序號，只用來比較新舊，每次更新都要比上一版大（前面的 3 讓舊的日期寫法也認得出這是新版）；APP_TIME 是做好這版的台灣時間，只用來顯示。 */
 /* 自動更新：GitHub 換了新的 index.html，APP 回到前景或每 30 分鐘檢查一次。
    沒有打開的視窗就直接換新版；正在編輯就先顯示提示，等你存完再按。 */
-var APP_BUILD = '30000000000062';
-var APP_VERSION = '2.27.0';
-var APP_TIME = '2026-12-31 11:51';
+var APP_BUILD = '30000000000063';
+var APP_VERSION = '2.28.0';
+var APP_TIME = '2027-01-01 20:29';
 var UPD_AT = 0, UPD_READY = false, LAST_USE = 0;
 ['pointerdown', 'keydown', 'scroll', 'touchmove'].forEach(function (ev) { window.addEventListener(ev, function () { LAST_USE = Date.now(); }, { passive: true, capture: true }); });
 function idleNow() { return !stack.length && !DR && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); }
